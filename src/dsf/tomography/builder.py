@@ -15,17 +15,19 @@ from binny.analysis import (
 )
 from binny.surveys import build_survey_tomography
 from binny.tomography import (
-    Tomography,
+    Tomography as BinnyTomography,
+)
+from binny.tomography import (
     build_predefined_tomography,
     build_tomography_from_spec,
 )
 
 from dsf.utils.types import BinPairs, TomographyInputs
 
-__all__ = ["TomographyBuilder"]
+__all__ = ["Tomography"]
 
 
-class TomographyBuilder:
+class Tomography:
     """Prepare lens and source tomography using Binny."""
 
     def __init__(
@@ -85,7 +87,7 @@ class TomographyBuilder:
         return data
 
     @classmethod
-    def _build_sample(cls, config: Mapping[str, Any]) -> Tomography:
+    def _build_sample(cls, config: Mapping[str, Any]) -> BinnyTomography:
         """Build a survey, parent distribution, or predefined bins with Binny."""
         config = dict(config)
 
@@ -142,7 +144,7 @@ class TomographyBuilder:
                 normalize_bins=spec.get("normalize_bins", False),
             )
 
-            return Tomography(
+            return BinnyTomography(
                 z=result.z,
                 nz=result.nz,
                 bins=result.bins,
@@ -176,7 +178,7 @@ class TomographyBuilder:
         raise ValueError("Custom tomography requires 'z' and 'nz', or 'z' and 'bins'.")
 
     @staticmethod
-    def _population_stats(result: Tomography) -> dict[str, Any]:
+    def _population_stats(result: BinnyTomography) -> dict[str, Any]:
         """Return Binny population statistics using survey number densities."""
         density = result.spec.get("sample_properties", {}).get("number_density", {})
 
@@ -253,8 +255,8 @@ class TomographyBuilder:
 
     def _selected_pairs(
         self,
-        lens_result: Tomography,
-        source_result: Tomography,
+        lens_result: BinnyTomography,
+        source_result: BinnyTomography,
     ) -> BinPairs:
         """Select lens-source bin pairs using Binny."""
         filters = [

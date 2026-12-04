@@ -1,12 +1,12 @@
-"""Unit tests for ``dsf.tomography.tomo_builder``."""
+"""Unit tests for ``dsf.tomography.builder``."""
 
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from dsf.tomography import tomo_builder
-from dsf.tomography.tomo_builder import TomographyBuilder
+from dsf.tomography import builder as tomography_module
+from dsf.tomography.builder import Tomography
 
 
 def make_result(
@@ -49,7 +49,7 @@ def test_tomography_builder_stores_configuration():
         "overrides": {"source": True},
     }
 
-    builder = TomographyBuilder(
+    builder = Tomography(
         lens=lens,
         source=source,
         overlap_threshold=0.25,
@@ -75,12 +75,12 @@ def test_sample_passes_expected_arguments_to_binny(monkeypatch):
         return result
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "build_survey_tomography",
         fake_build_survey_tomography,
     )
 
-    sample_result = TomographyBuilder._build_sample(
+    sample_result = Tomography._build_sample(
         {
             "survey": "desi",
             "role": "lens",
@@ -107,7 +107,7 @@ def test_sample_passes_expected_arguments_to_binny(monkeypatch):
 
 def test_default_tomography_configuration():
     """Tests that default lens and source configurations are correct."""
-    builder = TomographyBuilder()
+    builder = Tomography()
 
     assert builder.lens == {"survey": "desi", "sample": "lrg"}
     assert builder.source == {"survey": "lsst", "year": "1", "role": "source"}
@@ -119,7 +119,7 @@ def test_default_tomography_configuration():
 def test_invalid_overlap_threshold(threshold):
     """Tests that invalid overlap thresholds are rejected."""
     with pytest.raises(ValueError, match="overlap_threshold"):
-        TomographyBuilder(overlap_threshold=threshold)
+        Tomography(overlap_threshold=threshold)
 
 
 def test_pair_selection_overlap_threshold(monkeypatch):
@@ -142,12 +142,12 @@ def test_pair_selection_overlap_threshold(monkeypatch):
         return DummyFilter()
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "make_bin_combo_filter",
         fake_make_bin_combo_filter,
     )
 
-    builder = TomographyBuilder(
+    builder = Tomography(
         overlap_threshold=0.25,
         source_behind_lens=False,
     )
@@ -187,12 +187,12 @@ def test_pair_selection_source_ordering(monkeypatch):
             return [(0, 1)]
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "make_bin_combo_filter",
         lambda tomo, other: DummyFilter(),
     )
 
-    builder = TomographyBuilder(source_behind_lens=True)
+    builder = Tomography(source_behind_lens=True)
     pairs = builder._selected_pairs(object(), object())
 
     assert pairs == [(0, 1)]
@@ -223,18 +223,18 @@ def test_prepare_bins_no_pairs(monkeypatch):
     )
 
     monkeypatch.setattr(
-        TomographyBuilder,
+        Tomography,
         "_build_sample",
         classmethod(lambda cls, config: result),
     )
     monkeypatch.setattr(
-        TomographyBuilder,
+        Tomography,
         "_selected_pairs",
         lambda self, lens, source: [],
     )
 
     with pytest.raises(RuntimeError, match="No lens-source bin pairs"):
-        TomographyBuilder().prepare_bins()
+        Tomography().prepare_bins()
 
 
 def test_prepare_bins_output_structure(monkeypatch):
@@ -247,17 +247,17 @@ def test_prepare_bins_output_structure(monkeypatch):
     )
 
     monkeypatch.setattr(
-        TomographyBuilder,
+        Tomography,
         "_build_sample",
         classmethod(lambda cls, config: result),
     )
     monkeypatch.setattr(
-        TomographyBuilder,
+        Tomography,
         "_selected_pairs",
         lambda self, lens, source: [(0, 0)],
     )
 
-    prepared = TomographyBuilder().prepare_bins()
+    prepared = Tomography().prepare_bins()
 
     assert prepared["bin_pairs"] == [(0, 0)]
     assert prepared["lens_result"] is result
@@ -283,19 +283,19 @@ def test_predefined_tomography_preserves_population_fractions(monkeypatch):
         1: np.array([0.0, 0.0, 1.0]),
     }
     fractions = {0: 0.6, 1: 0.4}
-    original_build = tomo_builder.build_predefined_tomography
+    original_build = tomography_module.build_predefined_tomography
 
     def fake_build_predefined_tomography(**kwargs):
         calls.append(kwargs)
         return original_build(**kwargs)
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "build_predefined_tomography",
         fake_build_predefined_tomography,
     )
 
-    sample = TomographyBuilder._build_sample(
+    sample = Tomography._build_sample(
         {
             "z": z,
             "bins": bins,
@@ -337,12 +337,12 @@ def test_parent_nz_delegates_to_binny_spec(monkeypatch):
         return result
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "build_tomography_from_spec",
         fake_build_tomography_from_spec,
     )
 
-    sample = TomographyBuilder._build_sample({"z": z, "nz": nz, "config": spec})
+    sample = Tomography._build_sample({"z": z, "nz": nz, "config": spec})
 
     assert sample is result
     assert len(calls) == 1
@@ -367,12 +367,12 @@ def test_population_stats_preserves_comoving_density(monkeypatch):
         return {"density_per_bin": {0: 0.0005}}
 
     monkeypatch.setattr(
-        tomo_builder,
+        tomography_module,
         "population_stats",
         fake_population_stats,
     )
 
-    stats = TomographyBuilder._population_stats(result)
+    stats = Tomography._population_stats(result)
 
     assert stats["density_per_bin"] == {0: 0.0005}
     assert len(calls) == 1
@@ -382,7 +382,7 @@ def test_population_stats_preserves_comoving_density(monkeypatch):
 
 def test_default_tomography_with_real_binny():
     """Tests that real Binny survey presets produce valid tomography inputs."""
-    prepared = TomographyBuilder().prepare_bins()
+    prepared = Tomography().prepare_bins()
 
     lens = prepared["lens_result"]
     source = prepared["source_result"]

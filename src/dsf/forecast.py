@@ -8,7 +8,7 @@ inputs for Fisher or DALI analyses. It connects three pieces of the forecast:
 - the covariance matrix matched to the selected lens-source bin pairs.
 
 The builder is intentionally model-agnostic. It assumes that the data vector is
-computed with ``DeltaSigmaCalculator``, but it does not assume a fixed physical
+computed with ``DataVector``, but it does not assume a fixed physical
 parameterization. Users provide a function that maps a parameter vector into the
 cosmology and profile parameters used by the Delta Sigma calculation.
 
@@ -25,9 +25,9 @@ import numpy as np
 import pyccl as ccl
 from derivkit import ForecastKit
 
-from dsf.covariance.cov_builder import DeltaSigmaCovarianceBuilder
-from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
-from dsf.tomography.tomo_builder import TomographyBuilder
+from dsf.covariance.builder import Covariance
+from dsf.data_vector.calculator import DataVector
+from dsf.tomography.builder import Tomography
 from dsf.utils.types import ArrayLike, FloatArray, ScalarOrPerBin, ThetaMapper
 from dsf.utils.validators import (
     validate_forecast_vector_and_covariance,
@@ -35,11 +35,11 @@ from dsf.utils.validators import (
 )
 
 __all__ = [
-    "DeltaSigmaForecastBuilder",
+    "Forecast",
 ]
 
 
-class DeltaSigmaForecastBuilder:
+class Forecast:
     """Prepare Delta Sigma data vectors and covariance inputs for forecasts.
 
     This class is the user-facing forecast layer for Delta Sigma analyses. It
@@ -100,10 +100,10 @@ class DeltaSigmaForecastBuilder:
                 ``pk2d_kwargs``.
             parameter_names: Optional names for the entries of ``theta0``.
             tomography_kwargs: Optional keyword arguments passed to
-                ``TomographyBuilder``, including ``lens`` and ``source``
-                configurations. Defaults are defined by ``TomographyBuilder``.
+                ``Tomography``, including ``lens`` and ``source``
+                configurations. Defaults are defined by ``Tomography``.
             covariance_kwargs: Optional keyword arguments passed to
-                ``DeltaSigmaCovarianceBuilder``.
+                ``Covariance``.
             trim_edge_points: Number of edge points removed from each lens-bin
                 redshift distribution before averaging Delta Sigma.
             verbose: Whether progress messages are printed while preparing the
@@ -112,9 +112,7 @@ class DeltaSigmaForecastBuilder:
         self.cosmo = cosmo
         self.pk2d_func = pk2d_func
         self.pk2d_kwargs = dict(pk2d_kwargs or {})
-        self.calculator = DeltaSigmaCalculator(
-            lambda **kwargs: pk2d_func(**kwargs)["pk_deltasigma"]
-        )
+        self.calculator = DataVector(lambda **kwargs: pk2d_func(**kwargs)["pk_deltasigma"])
         self.theta0 = np.asarray(theta0, dtype=float)
         self.parameter_names = validate_parameter_names(parameter_names, self.theta0)
         self.theta_mapper = theta_mapper
@@ -170,7 +168,7 @@ class DeltaSigmaForecastBuilder:
             **model_inputs["pk2d_kwargs"],
         )
 
-        tomography = TomographyBuilder(**self.tomography_kwargs).prepare_bins()
+        tomography = Tomography(**self.tomography_kwargs).prepare_bins()
 
         self._log(
             "[1/5] Done: tomography built "
@@ -180,7 +178,7 @@ class DeltaSigmaForecastBuilder:
 
         self._log("[2/5] Initializing Delta Sigma covariance builder...")
 
-        cov_builder = DeltaSigmaCovarianceBuilder(
+        cov_builder = Covariance(
             cosmo=fiducial_cosmo,
             tomography=tomography,
             rp_bin_edges=self.rp_bin_edges,
@@ -288,7 +286,7 @@ class DeltaSigmaForecastBuilder:
             if covariance is not None:
                 raise RuntimeError(
                     "A forecast is already cached. Create a new "
-                    "DeltaSigmaForecastBuilder instance before supplying a new "
+                    "Forecast instance before supplying a new "
                     "covariance matrix."
                 )
             return self._forecast

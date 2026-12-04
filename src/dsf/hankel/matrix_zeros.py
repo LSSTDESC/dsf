@@ -1,6 +1,6 @@
 """Hankel transforms for projected radial statistics.
 
-This module provides the ``HankelTransformMatrixZeros`` class, which converts
+This module provides the ``HankelMatrixZeros`` class, which converts
 Fourier-space spectra into projected radial-space quantities using precomputed
 Hankel operator grids along the Bessel zeros. It is useful for computing
 projected correlation functions, covariance matrices, and higher-order
@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 from scipy.special import jv
 
-from dsf.hankel.hankel_transform_base import HankelTransformBase
+from dsf.hankel.base import HankelBase
 from dsf.hankel.hankel_utils import (
     RadialWeightMethod,
     _validate_radial_weight_method,
@@ -38,7 +38,7 @@ from dsf.utils.validators import (
 )
 
 
-class HankelTransformMatrixZeros(HankelTransformBase):
+class HankelMatrixZeros(HankelBase):
     """Project Fourier-space spectra into radial-space statistics.
 
     The class builds Bessel-function grids for the requested orders and uses

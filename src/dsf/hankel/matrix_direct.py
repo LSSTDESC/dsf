@@ -1,12 +1,12 @@
 """Direct matrix Hankel transforms for projected radial statistics.
 
-This module provides the ``HankelTransformMatrixDirect`` class, which converts
+This module provides the ``HankelMatrixDirect`` class, which converts
 Fourier-space spectra into projected radial-space quantities using precomputed
 Hankel operator grids along a predefined radial grid. It is useful for computing
 projected correlation functions, covariance matrices, and higher-order
 radial tensors that appear in weak-lensing and Delta Sigma calculations.
 
-This class inherits from ``HankelTransformMatrixZeros`` in order to reuse the
+This class inherits from ``HankelMatrixZeros`` in order to reuse the
 public matrix API. However, the grid construction and projection methods are
 overridden.
 """
@@ -18,12 +18,12 @@ from collections.abc import Iterable
 import numpy as np
 from scipy.special import jv
 
-from dsf.hankel.hankel_transform_matrix_zeros import (
-    HankelTransformMatrixZeros,
-)
 from dsf.hankel.hankel_utils import (
     RadialWeightMethod,
     _validate_radial_weight_method,
+)
+from dsf.hankel.matrix_zeros import (
+    HankelMatrixZeros,
 )
 from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
@@ -34,7 +34,7 @@ from dsf.utils.validators import (
 )
 
 
-class HankelTransformMatrixDirect(HankelTransformMatrixZeros):
+class HankelMatrixDirect(HankelMatrixZeros):
     """Project Fourier-space spectra into radial-space statistics.
 
     The class builds Bessel-function grids for the requested orders and uses

@@ -1,4 +1,4 @@
-"""Unit tests for ``dsf.covariance.cov_builder``."""
+"""Unit tests for ``dsf.covariance.builder``."""
 
 from types import SimpleNamespace
 
@@ -6,12 +6,12 @@ import numpy as np
 import pyccl as ccl
 import pytest
 
-from dsf.covariance.cov_builder import DeltaSigmaCovarianceBuilder
+from dsf.covariance.builder import Covariance
 
 
 def test_selected_pairs_returns_stored_pairs_as_integer_tuples():
     """Tests that stored bin pairs are returned as integer tuples."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     assert builder.selected_pairs() == [(0, 2), (1, 3)]
@@ -19,7 +19,7 @@ def test_selected_pairs_returns_stored_pairs_as_integer_tuples():
 
 def test_selected_pairs_casts_requested_pairs_to_integer_tuples():
     """Tests that requested bin pairs are cast to integer tuples."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     actual = builder.selected_pairs([(0.0, 2.0), ("1", "3")])
@@ -29,7 +29,7 @@ def test_selected_pairs_casts_requested_pairs_to_integer_tuples():
 
 def test_selected_pairs_rejects_unselected_pairs():
     """Tests that requested pairs must belong to the selected tomography."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 4)]
 
     with pytest.raises(ValueError, match="not among the selected bin pairs"):
@@ -38,22 +38,22 @@ def test_selected_pairs_rejects_unselected_pairs():
 
 def test_bin_value_returns_scalar_value_for_all_bins():
     """Tests that scalar bin values are returned unchanged."""
-    assert DeltaSigmaCovarianceBuilder.bin_value(1.5, 3) == 1.5
+    assert Covariance.bin_value(1.5, 3) == 1.5
 
 
 def test_bin_value_selects_sequence_value_by_bin_index():
     """Tests that sequence bin values are selected by index."""
-    assert DeltaSigmaCovarianceBuilder.bin_value([1.0, 2.0, 3.0], 1) == 2.0
+    assert Covariance.bin_value([1.0, 2.0, 3.0], 1) == 2.0
 
 
 def test_bin_value_selects_mapping_value_by_bin_index():
     """Tests that mapping bin values are selected by index."""
-    assert DeltaSigmaCovarianceBuilder.bin_value({0: 1.0, 2: 3.0}, 2) == 3.0
+    assert Covariance.bin_value({0: 1.0, 2: 3.0}, 2) == 3.0
 
 
 def test_block_diagonal_from_outputs_preserves_pair_order():
     """Tests that block-diagonal assembly preserves output pair order."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     outputs = {
         (0, 2): {"cov": np.array([[1.0, 0.1], [0.1, 2.0]])},
         (1, 3): {"cov": np.array([[3.0]])},
@@ -81,7 +81,7 @@ def test_correlation_matrix_delegates_to_hankel():
         def correlation_matrix(self, covariance):
             return covariance + 1.0
 
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.hankel = DummyHankel()
 
     actual = builder.correlation_matrix(np.eye(2))
@@ -96,7 +96,7 @@ def test_diagonal_error_delegates_to_hankel():
         def diagonal_error(self, covariance):
             return np.sqrt(np.diag(covariance))
 
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.hankel = DummyHankel()
 
     actual = builder.diagonal_error(np.diag([4.0, 9.0]))
@@ -106,7 +106,7 @@ def test_diagonal_error_delegates_to_hankel():
 
 def test_gm_block_diagonal_uses_gm_outputs():
     """Tests that gm block diagonal uses gm covariance outputs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
 
     def gm_covariance_for_pairs(bin_pairs=None):
         return {
@@ -124,7 +124,7 @@ def test_gm_block_diagonal_uses_gm_outputs():
 
 def test_gg_block_diagonal_uses_gg_outputs():
     """Tests that gg block diagonal uses gg covariance outputs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
 
     def gg_covariance_for_pairs(bin_pairs=None):
         return {
@@ -142,7 +142,7 @@ def test_gg_block_diagonal_uses_gg_outputs():
 
 def test_cross_block_diagonal_uses_cross_outputs():
     """Tests that cross block diagonal uses gm-gg covariance outputs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
 
     def cross_covariance_for_pairs(bin_pairs=None):
         return {
@@ -169,7 +169,7 @@ def test_cross_block_diagonal_uses_cross_outputs():
 
 def test_joint_block_diagonal_uses_joint_outputs():
     """Tests that joint block diagonal uses joint covariance outputs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
 
     def covariance_for_pairs(bin_pairs=None):
         return {
@@ -187,7 +187,7 @@ def test_joint_block_diagonal_uses_joint_outputs():
 
 def test_gm_covariance_for_pairs_uses_selected_pairs():
     """Tests that gm covariance is evaluated for selected pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     def gm_covariance_for_pair(lens_bin, source_bin):
@@ -205,7 +205,7 @@ def test_gm_covariance_for_pairs_uses_selected_pairs():
 
 def test_gg_covariance_for_pairs_uses_selected_pairs():
     """Tests that gg covariance is evaluated for selected pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     def gg_covariance_for_pair(lens_bin, source_bin):
@@ -223,7 +223,7 @@ def test_gg_covariance_for_pairs_uses_selected_pairs():
 
 def test_cross_covariance_for_pairs_uses_selected_pairs():
     """Tests that cross covariance is evaluated for selected pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     def cross_covariance_for_pair(lens_bin, source_bin):
@@ -241,7 +241,7 @@ def test_cross_covariance_for_pairs_uses_selected_pairs():
 
 def test_covariance_for_pairs_uses_selected_pairs():
     """Tests that full covariance is evaluated for selected pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 2), (1, 3)]
 
     def covariance_for_pair(lens_bin, source_bin):
@@ -259,7 +259,7 @@ def test_covariance_for_pairs_uses_selected_pairs():
 
 def test_pair_ingredients_rejects_unselected_pair():
     """Tests that covariance ingredients reject unselected tomographic pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 4)]
 
     with pytest.raises(ValueError, match="not among the selected bin pairs"):
@@ -268,7 +268,7 @@ def test_pair_ingredients_rejects_unselected_pair():
 
 def test_covariance_for_pair_rejects_unselected_pair():
     """Tests that joint covariance rejects unselected tomographic pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 4)]
 
     with pytest.raises(ValueError, match="not among the selected bin pairs"):
@@ -285,7 +285,7 @@ def test_covariance_for_pair_rejects_unselected_pair():
 )
 def test_covariance_blocks_reject_unselected_pair(method_name):
     """Tests that individual covariance blocks reject unselected pairs."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 4)]
 
     method = getattr(builder, method_name)
@@ -296,7 +296,7 @@ def test_covariance_blocks_reject_unselected_pair(method_name):
 
 def test_pair_ingredients_accepts_selected_pair(monkeypatch):
     """Tests that selected pairs use their original tomographic indices."""
-    builder = object.__new__(DeltaSigmaCovarianceBuilder)
+    builder = object.__new__(Covariance)
     builder.bin_pairs = [(0, 4)]
 
     def lens_ingredients(index):
@@ -313,7 +313,7 @@ def test_pair_ingredients_accepts_selected_pair(monkeypatch):
 def covariance_builder_inputs(monkeypatch):
     """Minimal constructor inputs that avoid computing a Hankel transform."""
     monkeypatch.setattr(
-        DeltaSigmaCovarianceBuilder,
+        Covariance,
         "hankel_transform",
         lambda self, config: None,
     )
@@ -350,7 +350,7 @@ def test_builder_selects_spectra_and_bias(
     spectra = {"pk_gg": pk_gg, "pk_gm": pk_gm} if supply_galaxy_spectra else {}
     bias = {} if supply_galaxy_spectra else {"galaxy_bias": 2.3}
 
-    builder = DeltaSigmaCovarianceBuilder(**covariance_builder_inputs, **spectra, **bias)
+    builder = Covariance(**covariance_builder_inputs, **spectra, **bias)
 
     assert builder.galaxy_bias == (None if supply_galaxy_spectra else 2.3)
     assert builder.pk_gg is (pk_gg if supply_galaxy_spectra else None)
@@ -362,7 +362,7 @@ def test_builder_rejects_supplied_spectra_with_galaxy_bias(covariance_builder_in
     with pytest.raises(
         ValueError, match="galaxy_bias cannot be combined with custom power spectra"
     ):
-        DeltaSigmaCovarianceBuilder(
+        Covariance(
             **covariance_builder_inputs,
             pk_gg=object(),
             pk_gm=object(),
@@ -386,7 +386,7 @@ def test_default_lens_spectra_match_nonlinear_matter_power(covariance_builder_in
     }
 
     k = np.array([0.05, 0.2, 1.0])
-    builder = DeltaSigmaCovarianceBuilder(**inputs, galaxy_bias=galaxy_bias, k=k)
+    builder = Covariance(**inputs, galaxy_bias=galaxy_bias, k=k)
 
     ingredients = builder.lens_ingredients(0)
 
@@ -441,7 +441,7 @@ def test_custom_lens_spectra_are_used_without_additional_galaxy_bias(
         is_logp=False,
     )
 
-    builder = DeltaSigmaCovarianceBuilder(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
+    builder = Covariance(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
     ingredients = builder.lens_ingredients(0)
 
     z = lens_result.z
@@ -471,7 +471,7 @@ def test_custom_lens_spectra_are_used_without_additional_galaxy_bias(
 def test_builder_rejects_incomplete_custom_spectra(covariance_builder_inputs, spectrum_name):
     """Test that custom galaxy spectra must be supplied together."""
     with pytest.raises(ValueError):
-        DeltaSigmaCovarianceBuilder(
+        Covariance(
             **covariance_builder_inputs,
             **{spectrum_name: object()},
         )
@@ -498,8 +498,8 @@ def test_custom_spectra_match_equivalent_galaxy_bias(covariance_builder_inputs):
     pk_gg = galaxy_bias**2 * pk_mm
     pk_gm = galaxy_bias * pk_mm
 
-    default_builder = DeltaSigmaCovarianceBuilder(**inputs, galaxy_bias=galaxy_bias, k=k)
-    custom_builder = DeltaSigmaCovarianceBuilder(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
+    default_builder = Covariance(**inputs, galaxy_bias=galaxy_bias, k=k)
+    custom_builder = Covariance(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
 
     default = default_builder.lens_ingredients(0)
     custom = custom_builder.lens_ingredients(0)
@@ -545,7 +545,7 @@ def test_custom_lens_spectra_preserve_scale_dependence(covariance_builder_inputs
         is_logp=False,
     )
 
-    builder = DeltaSigmaCovarianceBuilder(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
+    builder = Covariance(**inputs, pk_gg=pk_gg, pk_gm=pk_gm, k=k)
     ingredients = builder.lens_ingredients(0)
 
     z = lens_result.z
@@ -593,8 +593,8 @@ def test_custom_galaxy_spectra_change_lens_ingredients(covariance_builder_inputs
 
     pk_gm = make_pk(3.0)
 
-    builder_low = DeltaSigmaCovarianceBuilder(**inputs, pk_gg=make_pk(5.0), pk_gm=pk_gm, k=k)
-    builder_high = DeltaSigmaCovarianceBuilder(**inputs, pk_gg=make_pk(10.0), pk_gm=pk_gm, k=k)
+    builder_low = Covariance(**inputs, pk_gg=make_pk(5.0), pk_gm=pk_gm, k=k)
+    builder_high = Covariance(**inputs, pk_gg=make_pk(10.0), pk_gm=pk_gm, k=k)
 
     low = builder_low.lens_ingredients(0)
     high = builder_high.lens_ingredients(0)
@@ -608,7 +608,7 @@ def test_covariance_k_grid_covers_hankel_grid(covariance_builder_inputs, monkeyp
     """Test that the covariance spectrum grid covers the Hankel matrix grid."""
     from types import SimpleNamespace
 
-    from dsf.hankel.hankel_transform import HankelTransform
+    from dsf.hankel.transform import HankelTransform
 
     k = np.geomspace(1e-4, 30.0, 100)
     matrix_k = np.array([0.9e-4, 1e-3, 30.1])
@@ -616,7 +616,7 @@ def test_covariance_k_grid_covers_hankel_grid(covariance_builder_inputs, monkeyp
     hankel = object.__new__(HankelTransform)
     hankel.backend = SimpleNamespace(k={2: matrix_k})
 
-    builder = DeltaSigmaCovarianceBuilder(
+    builder = Covariance(
         **covariance_builder_inputs,
         k=k,
         hankel=hankel,

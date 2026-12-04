@@ -1,19 +1,19 @@
 """Public layer for all Hankel transform operations.
 
 This module provides the ``HankelTransform`` class, an interface for
-the ``HankelTransformFFTLog``, ``HankelTransformMatrixDirect``, and
-``HankelTransformMatrixZeros`` classes. It provides public methods to
+the ``HankelFFTLog``, ``HankelMatrixDirect``, and
+``HankelMatrixZeros`` classes. It provides public methods to
 compute projected and spherical correlation functions, as well as covariance
 matrices, from these underlying Hankel transform implementations.
 
 Each of the three available backends can be useful for different purposes.
 
-- ``HankelTransformFFTLog``: Supports projected and spherical 1D correlation
+- ``HankelFFTLog``: Supports projected and spherical 1D correlation
   functions. Fastest option for most 1D applications.
-- ``HankelTransformMatrixZeros``: Supports projected 1D and 2D Hankel
+- ``HankelMatrixZeros``: Supports projected 1D and 2D Hankel
   transforms using zero-crossing methods. Requires fine-tuning of the
   zero-crossing points upon generation. Can exhibit ringing at small scales.
-- ``HankelTransformMatrixDirect``: Supports projected 1D and 2D Hankel
+- ``HankelMatrixDirect``: Supports projected 1D and 2D Hankel
   transforms using direct matrix operator methods. Requires fine-tuning
   of the k-sampling upon generation. Robust against ringing at small scales,
   but can exhibit minor ringing at large scales.
@@ -32,21 +32,21 @@ from typing import Literal
 
 import numpy as np
 
-from dsf.hankel.hankel_transform_fftlog import HankelTransformFFTLog
-from dsf.hankel.hankel_transform_matrix_direct import (
-    HankelTransformMatrixDirect,
+from dsf.hankel.fftlog import HankelFFTLog
+from dsf.hankel.matrix_direct import (
+    HankelMatrixDirect,
 )
-from dsf.hankel.hankel_transform_matrix_zeros import (
-    HankelTransformMatrixZeros,
+from dsf.hankel.matrix_zeros import (
+    HankelMatrixZeros,
 )
 from dsf.utils.interpolators import interpolate_linear, interpolate_loglog
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 
 HankelBackend = Literal["fftlog", "matrix_zeros", "matrix_direct"]
 _BACKENDS = {
-    "fftlog": HankelTransformFFTLog,
-    "matrix_zeros": HankelTransformMatrixZeros,
-    "matrix_direct": HankelTransformMatrixDirect,
+    "fftlog": HankelFFTLog,
+    "matrix_zeros": HankelMatrixZeros,
+    "matrix_direct": HankelMatrixDirect,
 }
 
 

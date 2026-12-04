@@ -1,7 +1,7 @@
 """Power spectrum-backed density profiles for Delta Sigma.
 
 This module builds generic CCL ``Pk2D`` objects representing density-weighted
-matter power spectra. These objects are used by the standalone ``DeltaSigma``
+matter power spectra. These objects are used by the standalone ``Projection``
 class to compute excess surface density profiles using a Hankel transform.
 
 The returned profiles are not halo mass-dependent halo profiles. They are
@@ -89,7 +89,7 @@ def linear_twohalo_density_profile(
 
         \rho_\mathrm{m}(a) P_\mathrm{lin}(k, a),
 
-    which is used by ``DeltaSigma`` to calculate the linear two-halo
+    which is used by ``Projection`` to calculate the linear two-halo
     excess surface density.
 
     Args:
@@ -112,7 +112,7 @@ def nonlinear_twohalo_density_profile(
 
         \rho_\mathrm{m}(a) P_\mathrm{nl}(k, a),
 
-    which is used by ``DeltaSigma`` to calculate the nonlinear two-halo
+    which is used by ``Projection`` to calculate the nonlinear two-halo
     excess surface density.
 
     Args:

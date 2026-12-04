@@ -1,6 +1,6 @@
 """FFTLog-basedHankel transforms for 1D radial statistics.
 
-This module provides the ``HankelTransformFFTLog`` class, which converts
+This module provides the ``HankelFFTLog`` class, which converts
 Fourier-space spectra into radial-space quantities using the FFTLog
 algorithm. It implements 1D projected and spherical Hankel transforms
 as a ``HankelTransform`` backend. It also includes two public functions that
@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 from scipy.fft import fhtoffset, ifht
 
-from dsf.hankel.hankel_transform_base import HankelTransformBase
+from dsf.hankel.base import HankelBase
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 from dsf.utils.validators import (
     as_1d_float_array,
@@ -25,7 +25,7 @@ from dsf.utils.validators import (
 )
 
 
-class HankelTransformFFTLog(HankelTransformBase):
+class HankelFFTLog(HankelBase):
     """Hankel transform using the FFTLog algorithm.
 
     This class provides methods for performing 1D Hankel transforms

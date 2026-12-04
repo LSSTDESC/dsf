@@ -1,11 +1,11 @@
-"""Unit tests for ``dsf.data_vector.delta_sigma_builder``."""
+"""Unit tests for ``dsf.data_vector.calculator``."""
 
 import numpy as np
 import pytest
 
-from dsf.data_vector import delta_sigma_builder
-from dsf.data_vector.delta_sigma_builder import (
-    DeltaSigmaCalculator,
+from dsf.data_vector import calculator
+from dsf.data_vector.calculator import (
+    DataVector,
     stellar_point_mass_delta_sigma,
 )
 
@@ -51,21 +51,21 @@ class DummyPk2DFunction:
 @pytest.fixture
 def patch_delta_sigma(monkeypatch):
     """Patch the standalone Delta Sigma projection with a lightweight fake."""
-    monkeypatch.setattr(delta_sigma_builder, "DeltaSigma", DummyProfile)
+    monkeypatch.setattr(calculator, "Projection", DummyProfile)
 
 
 def test_delta_sigma_calculator_stores_pk2d_function():
     """Tests that the calculator stores the supplied Pk2D factory."""
     pk2d_func = DummyPk2DFunction()
 
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     assert calculator.pk2d_func is pk2d_func
 
 
 def test_delta_sigma_from_profile_converts_to_pc_units():
     """Tests that excess surface density is converted from Mpc to pc units."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
     profile = DummyProfile(pk2d=None)
 
     r = np.array([1.0, 2.0, 4.0])
@@ -83,7 +83,7 @@ def test_delta_sigma_from_profile_converts_to_pc_units():
 
 def test_delta_sigma_from_profile_forwards_projection_arguments():
     """Tests that cosmology, radii, and scale factor reach the projection."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
     profile = DummyProfile(pk2d=None)
 
     r = np.array([1.0, 2.0])
@@ -104,7 +104,7 @@ def test_delta_sigma_from_profile_forwards_projection_arguments():
 @pytest.mark.parametrize("a", [-0.1, 0.0, 1.1])
 def test_delta_sigma_from_profile_rejects_invalid_scale_factor(a):
     """Tests that invalid scale factors are rejected."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError):
         calculator._delta_sigma_from_profile(
@@ -117,7 +117,7 @@ def test_delta_sigma_from_profile_rejects_invalid_scale_factor(a):
 
 def test_delta_sigma_from_profile_rejects_non_finite_values():
     """Tests that non-finite Delta Sigma values raise an error."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(FloatingPointError, match="Non-finite Delta Sigma values"):
         calculator._delta_sigma_from_profile(
@@ -131,7 +131,7 @@ def test_delta_sigma_from_profile_rejects_non_finite_values():
 def test_delta_sigma_validates_radius_and_uses_generated_profile(patch_delta_sigma):
     """Tests that single-redshift Delta Sigma validates radii and uses a profile."""
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     result = calculator.delta_sigma(
         r=np.array([1.0, 2.0, 3.0]),
@@ -154,7 +154,7 @@ def test_delta_sigma_validates_radius_and_uses_generated_profile(patch_delta_sig
 )
 def test_delta_sigma_rejects_invalid_radius_arrays(patch_delta_sigma, r):
     """Tests that single-redshift Delta Sigma rejects invalid radial arrays."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError):
         calculator.delta_sigma(
@@ -168,7 +168,7 @@ def test_delta_sigma_lens_bin_averages_over_redshift_distribution(
     patch_delta_sigma,
 ):
     """Tests that lens-bin Delta Sigma averages over the redshift distribution."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     r = np.array([1.0, 2.0])
     z = np.array([0.0, 1.0, 2.0])
@@ -188,7 +188,7 @@ def test_delta_sigma_lens_bin_averages_over_redshift_distribution(
 
 def test_delta_sigma_lens_bin_applies_redshift_window(patch_delta_sigma):
     """Tests that lens-bin Delta Sigma applies redshift window limits."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     r = np.array([1.0, 2.0])
     z = np.array([0.0, 0.5, 1.0, 1.5])
@@ -216,7 +216,7 @@ def test_delta_sigma_lens_bin_applies_redshift_window(patch_delta_sigma):
 
 def test_delta_sigma_lens_bin_trims_edge_points(patch_delta_sigma):
     """Tests that lens-bin Delta Sigma trims selected support edge points."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     r = np.array([1.0, 2.0])
     z = np.array([0.0, 0.5, 1.0, 1.5])
@@ -247,7 +247,7 @@ def test_delta_sigma_lens_bin_rejects_invalid_trim_edge_points(
     trim_edge_points,
 ):
     """Tests that invalid edge-trimming values are rejected."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError, match="trim_edge_points"):
         calculator.delta_sigma_lens_bin(
@@ -262,7 +262,7 @@ def test_delta_sigma_lens_bin_rejects_trim_that_removes_all_support(
     patch_delta_sigma,
 ):
     """Tests that trimming away all lens support raises an error."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError, match="removes all lens_dndz support"):
         calculator.delta_sigma_lens_bin(
@@ -277,7 +277,7 @@ def test_delta_sigma_lens_bin_rejects_too_few_support_points(
     patch_delta_sigma,
 ):
     """Tests that at least two selected redshift support points are required."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError, match="at least two redshift values"):
         calculator.delta_sigma_lens_bin(
@@ -301,7 +301,7 @@ def test_delta_sigma_lens_bin_rejects_invalid_redshift_window(
     z_max,
 ):
     """Tests that invalid redshift window inputs are rejected."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     with pytest.raises(ValueError):
         calculator.delta_sigma_lens_bin(
@@ -318,7 +318,7 @@ def test_delta_sigma_lens_bin_raises_before_integration_for_non_finite_values(
     patch_delta_sigma,
 ):
     """Tests that non-finite redshift-dependent Delta Sigma values are rejected."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     def bad_delta_sigma_from_profile(**kwargs):
         """Return one non-finite value before redshift integration."""
@@ -343,7 +343,7 @@ def test_delta_sigma_lens_bin_raises_after_integration_for_non_finite_values(
     patch_delta_sigma,
 ):
     """Tests that non-finite integrated Delta Sigma values are rejected."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     def finite_then_infinite_delta_sigma_from_profile(**kwargs):
         """Return infinite values that survive to the integration check."""
@@ -410,7 +410,7 @@ def test_stellar_point_mass_delta_sigma_rejects_non_finite_mass(
 def test_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma):
     """Tests that successive evaluations rebuild the power-spectrum projection."""
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     first = calculator.delta_sigma(
         r=np.array([1.0, 2.0]),
@@ -436,7 +436,7 @@ def test_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma):
 def test_delta_sigma_lens_bin_builds_projection_once(patch_delta_sigma):
     """Tests that lens-bin integration reuses one projection across redshifts."""
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     calculator.delta_sigma_lens_bin(
         r=np.array([1.0, 2.0]),
@@ -451,7 +451,7 @@ def test_delta_sigma_lens_bin_uses_normalized_nonuniform_distribution(
     patch_delta_sigma,
 ):
     """Tests redshift weighting with nonuniform sampling and lens weights."""
-    calculator = DeltaSigmaCalculator(pk2d_func=DummyPk2DFunction())
+    calculator = DataVector(pk2d_func=DummyPk2DFunction())
 
     r = np.array([1.0, 2.0])
     z = np.array([0.0, 0.2, 0.7, 1.5])
@@ -472,7 +472,7 @@ def test_delta_sigma_lens_bin_uses_normalized_nonuniform_distribution(
 def test_delta_sigma_lens_bin_forwards_pk2d_kwargs(patch_delta_sigma):
     """Tests that lens-bin projection forwards power-spectrum parameters."""
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     calculator.delta_sigma_lens_bin(
         r=np.array([1.0, 2.0]),
@@ -489,7 +489,7 @@ def test_stacked_delta_sigma_builds_projection_once(patch_delta_sigma):
     from types import SimpleNamespace
 
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     lens_result = SimpleNamespace(
         z=np.array([0.0, 0.5, 1.0, 1.5, 2.0]),
@@ -521,7 +521,7 @@ def test_stacked_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma
     from types import SimpleNamespace
 
     pk2d_func = DummyPk2DFunction()
-    calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+    calculator = DataVector(pk2d_func=pk2d_func)
 
     lens_result = SimpleNamespace(
         z=np.array([0.0, 0.5, 1.0]),

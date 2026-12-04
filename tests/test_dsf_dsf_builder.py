@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import dsf.delta_sigma_forecast_builder as forecast_module
-from dsf.delta_sigma_forecast_builder import DeltaSigmaForecastBuilder
+import dsf.forecast as forecast_module
+from dsf.forecast import Forecast
 
 
 def dummy_pk2d_func(*args, **kwargs):
@@ -178,17 +178,17 @@ def patched_dependencies(monkeypatch):
 
     monkeypatch.setattr(
         forecast_module,
-        "TomographyBuilder",
+        "Tomography",
         DummyTomographyBuilder,
     )
     monkeypatch.setattr(
         forecast_module,
-        "DeltaSigmaCovarianceBuilder",
+        "Covariance",
         DummyDeltaSigmaCovarianceBuilder,
     )
     monkeypatch.setattr(
         forecast_module,
-        "DeltaSigmaCalculator",
+        "DataVector",
         DummyDeltaSigmaCalculator,
     )
 
@@ -206,11 +206,11 @@ def make_builder(**overrides):
         "verbose": False,
     }
     kwargs.update(overrides)
-    return DeltaSigmaForecastBuilder(**kwargs)
+    return Forecast(**kwargs)
 
 
 def test_init_forwards_tomography_kwargs(patched_dependencies):
-    """Tests that tomography configuration is forwarded to TomographyBuilder."""
+    """Tests that tomography configuration is forwarded to Tomography."""
     builder = make_builder(
         tomography_kwargs={
             "lens": {"survey": "custom", "sample": "custom_sample"},
@@ -379,7 +379,7 @@ def test_forecast_inputs_returns_model_theta0_and_covariance(patched_dependencie
     model, theta0, covariance = builder.forecast_inputs()
 
     assert model.__self__ is builder
-    assert model.__func__ is DeltaSigmaForecastBuilder.model
+    assert model.__func__ is Forecast.model
     np.testing.assert_allclose(theta0, [1.0, 2.0])
     np.testing.assert_allclose(covariance, np.eye(9))
 

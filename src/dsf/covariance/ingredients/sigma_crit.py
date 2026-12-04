@@ -262,7 +262,7 @@ def effective_squared_sigma_crit(
     This computes the inverse of the lens- and source-averaged
     :math:`\Sigma_{\mathrm{crit}}^{-2}`.
 
-    This quantity converts source shape noise into DeltaSigma covariance units
+    This quantity converts source shape noise into Projection covariance units
     for a lens-source tomographic bin pair.
 
     Args:

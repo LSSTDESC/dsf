@@ -35,12 +35,12 @@ from dsf.utils.validators import (
     validate_scale_factor,
 )
 
-from .ccl_integration import DeltaSigma
+from .projection import Projection
 
-__all__ = ["DeltaSigmaCalculator", "stellar_point_mass_delta_sigma"]
+__all__ = ["DataVector", "stellar_point_mass_delta_sigma"]
 
 
-class DeltaSigmaCalculator:
+class DataVector:
     r"""Calculate excess surface density profiles from a 3D matter profile.
 
     The calculator evaluates
@@ -74,7 +74,7 @@ class DeltaSigmaCalculator:
 
     def _delta_sigma_from_profile(
         self,
-        profile: DeltaSigma,
+        profile: Projection,
         r: NDArray[np.float64],
         a: float,
         cosmo: ccl.Cosmology,
@@ -139,7 +139,7 @@ class DeltaSigmaCalculator:
         r_arr = validate_positive_1d_array(r, "r")
 
         pk2d = self.pk2d_func(cosmo=cosmo, **(pk2d_kwargs or {}))
-        profile = DeltaSigma(pk2d=pk2d, k=k)
+        profile = Projection(pk2d=pk2d, k=k)
 
         return self._delta_sigma_from_profile(
             profile=profile,
@@ -155,7 +155,7 @@ class DeltaSigmaCalculator:
         cosmo: ccl.Cosmology,
         pk2d_kwargs: dict[str, Any] | None = None,
         *,
-        profile: DeltaSigma | None = None,
+        profile: Projection | None = None,
         z_min: float | None = None,
         z_max: float | None = None,
         trim_edge_points: int = 0,
@@ -217,7 +217,7 @@ class DeltaSigmaCalculator:
 
         if profile is None:
             pk2d = self.pk2d_func(cosmo=cosmo, **(pk2d_kwargs or {}))
-            profile = DeltaSigma(pk2d=pk2d, k=k)
+            profile = Projection(pk2d=pk2d, k=k)
 
         delta_sigma_arr = np.asarray(
             [
@@ -299,7 +299,7 @@ class DeltaSigmaCalculator:
         block_by_lens_bin = {}
 
         pk2d = self.pk2d_func(cosmo=cosmo, **(pk2d_kwargs or {}))
-        profile = DeltaSigma(pk2d=pk2d, k=k)
+        profile = Projection(pk2d=pk2d, k=k)
 
         for lens_bin in unique_lens_bins:
             block_by_lens_bin[lens_bin] = self.delta_sigma_lens_bin(

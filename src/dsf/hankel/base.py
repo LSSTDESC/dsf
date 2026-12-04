@@ -28,7 +28,7 @@ from dsf.utils.validators import (
 )
 
 
-class HankelTransformBase:
+class HankelBase:
     """Base class for Hankel transforms."""
 
     def taper_spectrum(

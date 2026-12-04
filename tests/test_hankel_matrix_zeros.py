@@ -1,18 +1,18 @@
-"""Unit tests for ``dsf.hankel.hankel_transform_matrix_zeros``."""
+"""Unit tests for ``dsf.hankel.matrix_zeros``."""
 
 import numpy as np
 import pytest
 
-from dsf.hankel.hankel_transform_matrix_zeros import (
-    HankelTransformMatrixZeros,
+from dsf.hankel.matrix_zeros import (
+    HankelMatrixZeros,
 )
 
-HANKEL_MODULE = "dsf.hankel.hankel_transform_matrix_zeros"
+HANKEL_MODULE = "dsf.hankel.matrix_zeros"
 
 
 def make_fake_transform():
-    """Return a HankelTransformMatrixZeros instance with small grids."""
-    transform = HankelTransformMatrixZeros.__new__(HankelTransformMatrixZeros)
+    """Return a HankelMatrixZeros instance with small grids."""
+    transform = HankelMatrixZeros.__new__(HankelMatrixZeros)
     transform.radial_weight_method = "gradient"
 
     transform.k = {0: np.array([1.0, 2.0, 4.0])}
@@ -85,7 +85,7 @@ def test_evaluate_tabulated_spectrum_applies_taper_when_requested(
         return pk * 2.0
 
     monkeypatch.setattr(
-        "dsf.hankel.hankel_transform_base.apply_taper_spectrum",
+        "dsf.hankel.base.apply_taper_spectrum",
         fake_apply_taper_spectrum,
     )
 
@@ -382,7 +382,7 @@ def test_taper_spectrum_delegates_valid_power_spectrum(monkeypatch):
         return expected
 
     monkeypatch.setattr(
-        "dsf.hankel.hankel_transform_base.apply_taper_spectrum",
+        "dsf.hankel.base.apply_taper_spectrum",
         fake_apply_taper_spectrum,
     )
 
@@ -410,18 +410,18 @@ def test_taper_spectrum_delegates_valid_power_spectrum(monkeypatch):
 )
 def test_init_rejects_invalid_inputs(monkeypatch, kwargs):
     """Test that HankelTransform initialization rejects invalid config."""
-    monkeypatch.setattr(HankelTransformMatrixZeros, "_build_all_grids", lambda self: None)
+    monkeypatch.setattr(HankelMatrixZeros, "_build_all_grids", lambda self: None)
 
     with pytest.raises(ValueError):
-        HankelTransformMatrixZeros(**kwargs)
+        HankelMatrixZeros(**kwargs)
 
 
 def test_prune_radial_grid_returns_original_grid_when_pruning_disabled(
     monkeypatch,
 ):
     """Test that radial pruning can be disabled."""
-    monkeypatch.setattr(HankelTransformMatrixZeros, "_build_all_grids", lambda self: None)
-    transform = HankelTransformMatrixZeros(prune_r=0)
+    monkeypatch.setattr(HankelMatrixZeros, "_build_all_grids", lambda self: None)
+    transform = HankelMatrixZeros(prune_r=0)
     r = np.array([1.0, 2.0, 3.0])
 
     result = transform._prune_radial_grid(r)
@@ -431,8 +431,8 @@ def test_prune_radial_grid_returns_original_grid_when_pruning_disabled(
 
 def test_prune_radial_grid_keeps_endpoints_for_linear_pruning(monkeypatch):
     """Test that linearly pruned radial grids keep both endpoints."""
-    monkeypatch.setattr(HankelTransformMatrixZeros, "_build_all_grids", lambda self: None)
-    transform = HankelTransformMatrixZeros(prune_r=2, prune_log_space=False)
+    monkeypatch.setattr(HankelMatrixZeros, "_build_all_grids", lambda self: None)
+    transform = HankelMatrixZeros(prune_r=2, prune_log_space=False)
     r = np.arange(1.0, 8.0)
 
     result = transform._prune_radial_grid(r)
@@ -445,8 +445,8 @@ def test_select_radial_range_selects_grid_covering_requested_range(
     monkeypatch,
 ):
     """Test that radial range selection includes bracketing grid points."""
-    monkeypatch.setattr(HankelTransformMatrixZeros, "_build_all_grids", lambda self: None)
-    transform = HankelTransformMatrixZeros(r_min=2.5, r_max=6.5)
+    monkeypatch.setattr(HankelMatrixZeros, "_build_all_grids", lambda self: None)
+    transform = HankelMatrixZeros(r_min=2.5, r_max=6.5)
     r = np.array([1.0, 2.0, 3.0, 5.0, 7.0, 9.0])
 
     result = transform._select_radial_range(r)
@@ -465,7 +465,7 @@ def test_matrix_zeros_bin_radial_matrix_delegates_to_helper(monkeypatch):
         return np.array([1.5, 2.5]), matrix[:2, :2]
 
     monkeypatch.setattr(
-        "dsf.hankel.hankel_transform_matrix_zeros.compute_bin_radial_matrix",
+        "dsf.hankel.matrix_zeros.compute_bin_radial_matrix",
         fake_compute_bin_radial_matrix,
     )
 

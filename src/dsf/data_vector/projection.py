@@ -1,6 +1,6 @@
 r"""Excess surface density projection from CCL power spectra.
 
-This module provides the standalone ``DeltaSigma`` class for calculating
+This module provides the standalone ``Projection`` class for calculating
 excess surface density profiles from CCL ``Pk2D`` objects.
 
 The calculation uses a second-order projected Hankel transform,
@@ -21,17 +21,17 @@ import numpy as np
 import pyccl as ccl
 from numpy.typing import NDArray
 
-from dsf.hankel.hankel_transform import HankelTransform
+from dsf.hankel.transform import HankelTransform
 from dsf.utils.validators import (
     validate_positive_1d_array,
     validate_positive_strictly_increasing_1d_array,
     validate_scale_factor,
 )
 
-__all__ = ["DeltaSigma"]
+__all__ = ["Projection"]
 
 
-class DeltaSigma:
+class Projection:
     r"""Calculate excess surface density from a CCL ``Pk2D`` object.
 
     The class evaluates the Fourier-space profile on a logarithmic wavenumber

@@ -40,7 +40,7 @@ from dsf.covariance.ingredients.power_spectrum import (
     lens_averaged_power_spectrum,
 )
 from dsf.covariance.ingredients.sigma_crit import effective_squared_sigma_crit
-from dsf.hankel.hankel_transform import HankelTransform
+from dsf.hankel.transform import HankelTransform
 from dsf.utils.converters import (
     resolve_h,
     resolve_omega_m,
@@ -50,11 +50,11 @@ from dsf.utils.types import ArrayLike, BinPairs, FloatArray, ScalarOrPerBin
 from dsf.utils.validators import validate_bin_pair, validate_positive_scalar
 
 __all__ = [
-    "DeltaSigmaCovarianceBuilder",
+    "Covariance",
 ]
 
 
-class DeltaSigmaCovarianceBuilder:
+class Covariance:
     """Build projected Delta Sigma covariance matrices from tomography outputs.
 
     The builder collects the survey, cosmology, tomography, nuisance, and
@@ -99,7 +99,7 @@ class DeltaSigmaCovarianceBuilder:
                 The matter power spectrum prescription is specified through
                 the cosmology's ``matter_power_spectrum`` setting.
             tomography: Tomography inputs returned by
-                :meth:`dsf.tomography.tomo_builder.TomographyBuilder.prepare_bins`,
+                :meth:`dsf.tomography.builder.Tomography.prepare_bins`,
                 including lens and source results, population statistics,
                 and selected bin pairs.
             rp_bin_edges: Projected-radius bin edges in ``Mpc / h``.

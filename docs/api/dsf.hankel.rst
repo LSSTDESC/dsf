@@ -7,12 +7,12 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.hankel.hankel_transform
-   dsf.hankel.hankel_transform_base
-   dsf.hankel.hankel_transform_fftlog
-   dsf.hankel.hankel_transform_matrix_direct
-   dsf.hankel.hankel_transform_matrix_zeros
+   dsf.hankel.base
+   dsf.hankel.fftlog
    dsf.hankel.hankel_utils
+   dsf.hankel.matrix_direct
+   dsf.hankel.matrix_zeros
+   dsf.hankel.transform
 
 Module contents
 ---------------

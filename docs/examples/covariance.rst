@@ -29,17 +29,15 @@ Minimal gm covariance example
    import numpy as np
    from matplotlib.colors import LinearSegmentedColormap
 
-   from dsf import DSF_CMAP
-   from dsf.covariance.cov_builder import DeltaSigmaCovarianceBuilder
-   from dsf.modelling.cosmology import make_ccl_cosmology
-   from dsf.tomography.tomo_builder import TomographyBuilder
+   from dsf import cmap, Covariance, Tomography, style
+   from dsf.modelling import make_ccl_cosmology
 
    cosmo = make_ccl_cosmology(
        transfer_function="eisenstein_hu",
        matter_power_spectrum="halofit",
    )
 
-   tomography = TomographyBuilder(
+   tomography = Tomography(
        lens={
            "survey": "desi",
            "sample": "lrg",
@@ -64,7 +62,7 @@ Minimal gm covariance example
 
    rp_bin_edges = np.geomspace(2.0, 20.0, 4)
 
-   covariance_builder = DeltaSigmaCovarianceBuilder(
+   covariance_builder = Covariance(
        cosmo=cosmo,
        tomography=tomo_inputs,
        rp_bin_edges=rp_bin_edges,
@@ -99,10 +97,12 @@ Minimal gm covariance example
 
    cmap = LinearSegmentedColormap.from_list(
        "dsf_truncated",
-       DSF_CMAP(np.linspace(0.1, 0.9, 256)),
+       cmap(np.linspace(0.1, 0.9, 256)),
    )
 
-   fig, ax = plt.subplots(figsize=(5.4, 4.6))
+   style.apply()
+
+   fig, ax = plt.subplots()
 
    image = ax.imshow(
        corr,
@@ -112,14 +112,12 @@ Minimal gm covariance example
        origin="lower",
    )
 
-   ax.set_title("gm covariance correlation matrix", fontsize=15)
-   ax.set_xlabel("data-vector index", fontsize=14)
-   ax.set_ylabel("data-vector index", fontsize=14)
-   ax.tick_params(axis="both", which="major", labelsize=12)
+   ax.set_title("gm covariance correlation matrix")
+   ax.set_xlabel("data-vector index")
+   ax.set_ylabel("data-vector index")
 
    cbar = fig.colorbar(image, ax=ax)
-   cbar.set_label("correlation", fontsize=13)
-   cbar.ax.tick_params(labelsize=11)
+   cbar.set_label("correlation")
 
    fig.subplots_adjust(left=0.16, right=0.92, bottom=0.14, top=0.90)
 
@@ -130,7 +128,7 @@ Notes
 -----
 
 The tomography inputs are prepared using
-:meth:`dsf.tomography.tomo_builder.TomographyBuilder.prepare_bins`
+:meth:`dsf.tomography.builder.Tomography.prepare_bins`
 and passed directly to the covariance builder through the ``tomography``
 argument.
 

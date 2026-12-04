@@ -7,7 +7,7 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.tomography.tomo_builder
+   dsf.tomography.builder
 
 Module contents
 ---------------

@@ -7,7 +7,7 @@
 ===============================
 
 DSF supports different physical ingredients through the ``pk2d_func``
-argument of ``DeltaSigmaCalculator``. The examples below compare HOD,
+argument of ``DataVector``. The examples below compare HOD,
 intrinsic alignment, and baryonified power-spectrum models, and illustrate
 a toy additive magnification bias contribution at the data-vector level.
 
@@ -31,14 +31,13 @@ ingredients without changing the data-vector call.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
-   from dsf.modelling.cosmology import make_ccl_cosmology
-   from dsf.modelling.hod import pk2d_hod
-   from dsf.modelling.baryons import pk2d_hod_baryonified
-   from dsf.modelling.combinations import (
-       pk2d_hod_with_nla,
+   from dsf import palette, DataVector, style
+   from dsf.modelling import (
+       make_ccl_cosmology,
+       pk2d_hod,
+       pk2d_hod_baryonified,
        pk2d_hod_baryonified_with_nla,
+       pk2d_hod_with_nla,
    )
 
    cosmo = make_ccl_cosmology(
@@ -82,7 +81,9 @@ ingredients without changing the data-vector call.
        )["pk_deltasigma"],
    }
 
-   colors = DSF_COLORS[:len(model_builders)]
+   colors = palette[:len(model_builders)]
+
+   style.apply()
 
    fig, (ax, ax_res) = plt.subplots(
        2,
@@ -94,7 +95,7 @@ ingredients without changing the data-vector call.
    curves = {}
 
    for color, (label, builder) in zip(colors, model_builders.items()):
-       calculator = DeltaSigmaCalculator(pk2d_func=builder)
+       calculator = DataVector(pk2d_func=builder)
 
        curves[label] = calculator.delta_sigma(
            r=r,
@@ -150,11 +151,8 @@ keeping the HOD baseline fixed.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
-   from dsf.modelling.cosmology import make_ccl_cosmology
-   from dsf.modelling.hod import pk2d_hod
-   from dsf.modelling.combinations import pk2d_hod_with_nla
+   from dsf import palette, DataVector, style
+   from dsf.modelling import make_ccl_cosmology, pk2d_hod, pk2d_hod_with_nla
 
 
    cosmo = make_ccl_cosmology(
@@ -178,7 +176,7 @@ keeping the HOD baseline fixed.
        )["pk_deltasigma"]
 
 
-   baseline_calculator = DeltaSigmaCalculator(pk2d_func=pk2d_baseline)
+   baseline_calculator = DataVector(pk2d_func=pk2d_baseline)
 
    delta_sigma_baseline = baseline_calculator.delta_sigma(
        r=r,
@@ -188,7 +186,9 @@ keeping the HOD baseline fixed.
 
    ia_amplitudes = [0.5, 1.0, 2.0, 5.0]
 
-   colors = DSF_COLORS[:len(ia_amplitudes) + 1]
+   colors = palette[:len(ia_amplitudes) + 1]
+
+   style.apply()
 
    fig, (ax, ax_res) = plt.subplots(
        2,
@@ -217,7 +217,7 @@ keeping the HOD baseline fixed.
                a_bias=a_lens,
            )["pk_deltasigma"]
 
-       calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+       calculator = DataVector(pk2d_func=pk2d_func)
 
        delta_sigma_ia = calculator.delta_sigma(
            r=r,
@@ -270,11 +270,8 @@ compared against the standard HOD prediction.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
-   from dsf.modelling.cosmology import make_ccl_cosmology
-   from dsf.modelling.hod import pk2d_hod
-   from dsf.modelling.baryons import pk2d_hod_baryonified
+   from dsf import palette, DataVector, style
+   from dsf.modelling import make_ccl_cosmology, pk2d_hod, pk2d_hod_baryonified
 
 
    cosmo = make_ccl_cosmology(
@@ -299,7 +296,7 @@ compared against the standard HOD prediction.
        )["pk_deltasigma"]
 
 
-   baseline_calculator = DeltaSigmaCalculator(
+   baseline_calculator = DataVector(
        pk2d_func=pk2d_baseline,
    )
 
@@ -311,7 +308,9 @@ compared against the standard HOD prediction.
 
    baryon_levels = [0.6, 0.8, 1.2, 1.4]
 
-   colors = DSF_COLORS[:len(baryon_levels) + 1]
+   colors = palette[:len(baryon_levels) + 1]
+
+   style.apply()
 
    fig, (ax, ax_res) = plt.subplots(
        2,
@@ -339,7 +338,7 @@ compared against the standard HOD prediction.
                f_c=f_c,
            )["pk_deltasigma"]
 
-       calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+       calculator = DataVector(pk2d_func=pk2d_func)
 
        delta_sigma_baryons = calculator.delta_sigma(
            r=r,
@@ -408,12 +407,11 @@ be subtracted from an observed signal.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
+   from dsf import palette, DataVector, style
    from dsf.modelling import (
+       delta_sigma_lens_mag_correction,
        make_ccl_cosmology,
        pk2d_hod,
-       delta_sigma_lens_mag_correction,
    )
 
    cosmo = make_ccl_cosmology(
@@ -439,7 +437,7 @@ be subtracted from an observed signal.
            a_array=a_array,
        )["pk_deltasigma"]
 
-   calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+   calculator = DataVector(pk2d_func=pk2d_func)
 
    delta_sigma_baseline = calculator.delta_sigma(
        r=r,
@@ -457,7 +455,9 @@ be subtracted from an observed signal.
    )
 
    alpha_values = [0.5, 1.0, 1.5, 2.0]
-   colors = DSF_COLORS[:len(alpha_values) + 1]
+   colors = palette[:len(alpha_values) + 1]
+
+   style.apply()
 
    fig, (ax, ax_res) = plt.subplots(
        2,

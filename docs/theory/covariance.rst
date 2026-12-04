@@ -191,7 +191,7 @@ implementation details, see :doc:`hankel`.
 Implementation
 --------------
 
-The ``DeltaSigmaCovarianceBuilder`` assembles the covariance
+The ``Covariance`` assembles the covariance
 from the tomographic samples and cosmological inputs.
 
 By default, the galaxy spectra are constructed using a

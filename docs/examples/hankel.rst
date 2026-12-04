@@ -49,7 +49,7 @@ All three backends are accessed through the same public class:
 
 .. code-block:: python
 
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import HankelTransform
 
    hankel = HankelTransform(backend="fftlog")
 
@@ -78,8 +78,7 @@ Bessel order.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import palette, HankelTransform, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    spectrum = np.exp(-k**2)
@@ -98,19 +97,21 @@ Bessel order.
        order=2,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r0,
        xi0,
-       color=DSF_COLORS[0],
+       color=palette[0],
        label="Order 0",
    )
 
    ax.plot(
        r2,
        xi2,
-       color=DSF_COLORS[1],
+       color=palette[1],
        label="Order 2",
    )
 
@@ -146,8 +147,7 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import palette, HankelTransform, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    spectrum = np.exp(-k**2)
@@ -169,12 +169,14 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
        order=0,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r_full,
        xi_full,
-       color=DSF_COLORS[0],
+       color=palette[0],
        label="Internal transform grid",
    )
 
@@ -182,7 +184,7 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
        r,
        xi,
        "o",
-       color=DSF_COLORS[1],
+       color=palette[1],
        label="Requested radial grid",
    )
 
@@ -222,8 +224,7 @@ The following example uses a Gaussian spectrum in arbitrary units.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import palette, HankelTransform, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    pk = np.exp(-k**2)
@@ -236,12 +237,14 @@ The following example uses a Gaussian spectrum in arbitrary units.
        order=0,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r,
        xi,
-       color=DSF_COLORS[0],
+       color=palette[0],
    )
 
    ax.set_xscale("log")

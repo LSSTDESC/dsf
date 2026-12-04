@@ -20,7 +20,8 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.delta_sigma_forecast_builder
+   dsf.forecast
+   dsf.style
 
 Module contents
 ---------------

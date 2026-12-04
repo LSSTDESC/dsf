@@ -9,8 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pyccl as ccl
 
-from dsf.data_vector.ccl_integration import DeltaSigma
-
+from dsf import Projection
 
 __all__ = ["main"]
 
@@ -143,7 +142,7 @@ def main():
     pk2d = cosmo.get_nonlin_power()
 
     legacy = LegacyHaloProfile(pk2d=pk2d)
-    standalone = DeltaSigma(pk2d=pk2d)
+    standalone = Projection(pk2d=pk2d)
 
     results = {}
 

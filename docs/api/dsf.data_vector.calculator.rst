@@ -1,7 +1,7 @@
-dsf.covariance.cov\_builder module
+dsf.data\_vector.calculator module
 ==================================
 
-.. automodule:: dsf.covariance.cov_builder
+.. automodule:: dsf.data_vector.calculator
    :members:
    :show-inheritance:
    :undoc-members:

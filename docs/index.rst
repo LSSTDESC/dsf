@@ -59,14 +59,15 @@ or forecasting tools.
 Where to go next
 ----------------
 
-The API reference documents the main DSF modules currently available. More
-installation notes and worked examples will be added as the package matures.
+The public API introduces the main DSF classes. The worked examples
+demonstrate their use, and the API reference documents individual modules.
 
 .. toctree::
    :maxdepth: 1
    :caption: Documentation
 
    installation
+   public_api
    theory/index
    examples/index
    contributing

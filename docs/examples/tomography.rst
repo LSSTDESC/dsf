@@ -10,7 +10,7 @@ DSF uses `Binny <https://binny-org.github.io/binny/main/index.html>`_ to
 construct lens and source tomography from survey presets, custom redshift
 distributions, or predefined bins.
 
-The :class:`~dsf.tomography.tomo_builder.TomographyBuilder` interface
+The :class:`~dsf.tomography.builder.Tomography` interface
 configures both samples and selects lens-source pairs. Its ``prepare_bins()``
 method returns the tomographic distributions, population statistics, bin
 centers, and selected pairs.
@@ -34,8 +34,7 @@ number-density metadata.
    import numpy as np
    from binny.tomography import build_tomography_from_spec
 
-   from dsf import DSF_COLORS
-   from dsf.tomography.tomo_builder import TomographyBuilder
+   from dsf import palette, Tomography, style
 
    z_lens = np.linspace(0.1, 1.5, 500)
    z_source = np.linspace(0.0, 4.0, 500)
@@ -77,7 +76,7 @@ number-density metadata.
        },
    )
 
-   tomo = TomographyBuilder(
+   tomo = Tomography(
        lens={
            "z": z_lens,
            "bins": lens_result.bins,
@@ -112,10 +111,12 @@ number-density metadata.
    lens = inputs["lens_result"]
    source = inputs["source_result"]
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    for (key, nz), color in zip(
-       sorted(lens.bins.items()), cycle(DSF_COLORS)
+       sorted(lens.bins.items()), cycle(palette)
    ):
        z = np.asarray(lens.z).reshape(-1)
        nz = np.asarray(nz).reshape(-1)
@@ -130,7 +131,7 @@ number-density metadata.
        )
 
    for (key, nz), color in zip(
-       sorted(source.bins.items()), cycle(DSF_COLORS)
+       sorted(source.bins.items()), cycle(palette)
    ):
        z = np.asarray(source.z).reshape(-1)
        nz = np.asarray(nz).reshape(-1)
@@ -149,7 +150,7 @@ number-density metadata.
        title="Synthetic lens and source tomography",
    )
    ax.set_ylim(bottom=0)
-   ax.legend(frameon=False, ncol=2)
+   ax.legend(ncol=2)
    fig.tight_layout()
    plt.show()
 
@@ -178,10 +179,9 @@ unfilled colored outlines.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.tomography.tomo_builder import TomographyBuilder
+   from dsf import palette, Tomography, style
 
-   tomo = TomographyBuilder(
+   tomo = Tomography(
        lens={
            "survey": "desi",
            "sample": "lrg",
@@ -203,10 +203,12 @@ unfilled colored outlines.
    lens = inputs["lens_result"]
    source = inputs["source_result"]
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    for (key, nz), color in zip(
-       sorted(lens.bins.items()), cycle(DSF_COLORS)
+       sorted(lens.bins.items()), cycle(palette)
    ):
        z = np.asarray(lens.z).reshape(-1)
        nz = np.asarray(nz).reshape(-1)
@@ -221,7 +223,7 @@ unfilled colored outlines.
        )
 
    for (key, nz), color in zip(
-       sorted(source.bins.items()), cycle(DSF_COLORS)
+       sorted(source.bins.items()), cycle(palette)
    ):
        z = np.asarray(source.z).reshape(-1)
        nz = np.asarray(nz).reshape(-1)
@@ -240,7 +242,7 @@ unfilled colored outlines.
        title="DESI LRG and LSST Y1 tomography",
    )
    ax.set_ylim(bottom=0)
-   ax.legend(frameon=False, ncol=2)
+   ax.legend(ncol=2)
    fig.tight_layout()
    plt.show()
 
@@ -252,7 +254,7 @@ unfilled colored outlines.
 Configuration
 -------------
 
-``TomographyBuilder`` accepts separate ``lens`` and ``source`` dictionaries.
+``Tomography`` accepts separate ``lens`` and ``source`` dictionaries.
 For survey presets, the supported entries include:
 
 * ``survey``: Survey name, such as ``"desi"`` or ``"lsst"``.

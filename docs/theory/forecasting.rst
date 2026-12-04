@@ -56,7 +56,7 @@ depends on the model and the region of parameter space considered.
 Using DSF
 ---------
 
-:class:`~dsf.delta_sigma_forecast_builder.DeltaSigmaForecastBuilder` prepares
+:class:`~dsf.forecast.Forecast` prepares
 the tomographic data vector and matching covariance. Once configured, the
 builder provides the inputs for both methods:
 

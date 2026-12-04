@@ -24,10 +24,8 @@ Minimal example
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.data_vector.delta_sigma_builder import DeltaSigmaCalculator
-   from dsf.modelling.cosmology import make_ccl_cosmology
-   from dsf.modelling.hod import pk2d_hod
+   from dsf import palette, DataVector, style
+   from dsf.modelling import make_ccl_cosmology, pk2d_hod
 
 
    cosmo = make_ccl_cosmology(
@@ -52,7 +50,7 @@ Minimal example
        )["pk_deltasigma"]
 
 
-   calculator = DeltaSigmaCalculator(pk2d_func=pk2d_func)
+   calculator = DataVector(pk2d_func=pk2d_func)
 
    delta_sigma = calculator.delta_sigma(
        r=r,
@@ -73,7 +71,9 @@ Minimal example
 
    ratio = delta_sigma_bin / delta_sigma
 
-   colors = DSF_COLORS[:3]  # First DSF color is the baseline.
+   colors = palette[:3]  # First DSF color is the baseline.
+
+   style.apply()
 
    fig, (ax, ax_res) = plt.subplots(
        2,
@@ -104,7 +104,7 @@ Minimal example
    ax.set_yscale("log")
 
    ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
-   ax.legend(frameon=False)
+   ax.legend()
 
    ax_res.axhline(1.0, color="lightgray", linestyle="--")
    ax_res.plot(
@@ -126,12 +126,12 @@ Using modelling functions directly
 
 The functions in ``dsf.modelling`` can also be called directly to construct
 ``Pk2D`` objects. Their returned ``"pk_deltasigma"`` entry is the power
-spectrum passed to ``DeltaSigmaCalculator``; it is not itself a projected
+spectrum passed to ``DataVector``; it is not itself a projected
 :math:`\Delta\Sigma(R)` data vector.
 
 .. code-block:: python
 
-   from dsf.modelling.hod import pk2d_hod
+   from dsf.modelling import pk2d_hod
 
    spectra = pk2d_hod(
        cosmo,
@@ -140,7 +140,7 @@ spectrum passed to ``DeltaSigmaCalculator``; it is not itself a projected
    )
    pk2d = spectra["pk_deltasigma"]
 
-   calculator = DeltaSigmaCalculator(
+   calculator = DataVector(
        pk2d_func=lambda *, cosmo: pk2d_hod(
            cosmo,
            k_array=k_array,

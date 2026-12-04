@@ -4,8 +4,7 @@ from pathlib import Path
 import numpy as np
 import pyccl as ccl
 
-from dsf.covariance.cov_builder import DeltaSigmaCovarianceBuilder
-from dsf.tomography.tomo_builder import TomographyBuilder
+from dsf import Covariance, Tomography
 
 # The fractional difference allowed between the legacy and dsf implementation.
 diff_tol = 10**(-2)
@@ -29,7 +28,7 @@ def is_pos_semi_def(x, tol=1e-12):
 
 z = np.linspace(0.0, 5.0, 1000)
 
-tomography = TomographyBuilder(
+tomography = Tomography(
     lens={
         "survey": "desi",
         "sample": "lrg",
@@ -65,7 +64,7 @@ cosmo = ccl.Cosmology(
 )
 
 # Specifics here are set to match what was provided for the legacy code.
-covariance_builder = DeltaSigmaCovarianceBuilder(
+covariance_builder = Covariance(
     cosmo=cosmo,
     tomography=tomo_inputs,
     rp_bin_edges=rp_bin_edges,

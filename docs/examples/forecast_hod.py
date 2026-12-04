@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from getdist import plots
 
-from dsf import DSF_COLORS, DeltaSigmaForecastBuilder
+from dsf import palette, Forecast
 from dsf.modelling import make_ccl_cosmology, pk2d_hod
 
 OUTPUT = Path(__file__).resolve().parent / "forecast_hod_output"
@@ -33,7 +33,7 @@ cosmo = make_ccl_cosmology(
     matter_power_spectrum="halofit",
 )
 
-builder = DeltaSigmaForecastBuilder(
+builder = Forecast(
     cosmo=cosmo,
     pk2d_func=pk2d_hod,
     pk2d_kwargs={
@@ -157,7 +157,7 @@ def make_plot(samples, colors, filled, legend, filename):
 # Fisher with and without priors.
 make_plot(
     [g_fisher, g_fisher_prior],
-    [DSF_COLORS[1], DSF_COLORS[0]],
+    [palette[1], palette[0]],
     [False, True],
     ["Fisher", "Fisher + prior"],
     "fisher_priors.pdf",
@@ -166,7 +166,7 @@ make_plot(
 # DALI with and without priors.
 make_plot(
     [g_dali, g_dali_prior],
-    [DSF_COLORS[4], DSF_COLORS[3]],
+    [palette[4], palette[3]],
     [False, True],
     ["DALI", "DALI + prior"],
     "dali_priors.pdf",
@@ -175,7 +175,7 @@ make_plot(
 # Fisher versus DALI.
 make_plot(
     [g_fisher, g_dali],
-    [DSF_COLORS[1], DSF_COLORS[4]],
+    [palette[1], palette[4]],
     [False, False],
     ["Fisher", "DALI"],
     "fisher_vs_dali.pdf",

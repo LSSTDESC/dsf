@@ -7,9 +7,9 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.data_vector.ccl_integration
-   dsf.data_vector.delta_sigma_builder
+   dsf.data_vector.calculator
    dsf.data_vector.profiles
+   dsf.data_vector.projection
 
 Module contents
 ---------------

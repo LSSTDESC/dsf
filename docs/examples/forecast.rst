@@ -7,7 +7,7 @@
 =============================
 
 This example demonstrates an end-to-end :math:`\Delta\Sigma(R)`
-forecast using ``DeltaSigmaForecastBuilder``.
+forecast using ``Forecast``.
 
 DSF constructs the tomographic samples, data vector, and covariance,
 while DerivKit computes the Fisher matrix and third-order DALI forecast.
@@ -57,7 +57,7 @@ Forecast workflow
 -----------------
 
 The complete forecast is constructed using
-``DeltaSigmaForecastBuilder``.
+``Forecast``.
 
 First, DSF prepares the tomographic samples, fiducial data
 vector, and covariance:
@@ -171,7 +171,7 @@ documentation build.
    from derivkit import ForecastKit
    from getdist import plots
 
-   from dsf import DSF_COLORS
+   from dsf import palette
 
    cache = (
        Path(dsf.__file__).resolve().parents[2]
@@ -257,21 +257,21 @@ documentation build.
 
    make_plot(
        [g_fisher, g_fisher_prior],
-       [DSF_COLORS[1], DSF_COLORS[0]],
+       [palette[1], palette[0]],
        [False, True],
        ["Fisher", "Fisher + prior"],
    )
 
    make_plot(
        [g_dali, g_dali_prior],
-       [DSF_COLORS[4], DSF_COLORS[3]],
+       [palette[4], palette[3]],
        [False, True],
        ["DALI", "DALI + prior"],
    )
 
    make_plot(
        [g_fisher, g_dali],
-       [DSF_COLORS[1], DSF_COLORS[4]],
+       [palette[1], palette[4]],
        [False, False],
        ["Fisher", "DALI"],
    )

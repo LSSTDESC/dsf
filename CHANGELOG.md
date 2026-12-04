@@ -2,6 +2,12 @@
 
 All notable changes to DSF are documented here.
 
+## [Unreleased]
+
+### Changed
+- Updated the dependency lockfile to Binny 2.1.0 and LFKit 1.1.0.
+- Verified compatibility with both published releases.
+
 ## [0.3.0] - 2026-11-19
 
 ### Added

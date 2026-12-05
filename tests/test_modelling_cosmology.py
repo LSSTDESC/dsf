@@ -7,46 +7,31 @@ import pytest
 import dsf.modelling.cosmology as cosmology
 
 
-def test_make_ccl_cosmology_uses_vanilla_lcdm_without_mapping(monkeypatch):
-    """Tests that the default construction uses VanillaLCDM."""
-    calls = []
+def test_make_ccl_cosmology_uses_vanilla_lcdm_without_mapping():
+    """Tests that default construction preserves CCL cosmological defaults."""
+    import pyccl as ccl
 
-    def fake_vanilla(**kwargs):
-        """Return a tagged vanilla cosmology."""
-        calls.append(kwargs)
-        return {"kind": "vanilla", **kwargs}
-
-    monkeypatch.setattr(cosmology.ccl, "CosmologyVanillaLCDM", fake_vanilla)
-
+    expected = ccl.CosmologyVanillaLCDM()
     result = cosmology.make_ccl_cosmology()
 
-    assert result == {"kind": "vanilla"}
-    assert calls == [{}]
+    assert result.to_dict() == expected.to_dict()
 
 
-def test_make_ccl_cosmology_forwards_vanilla_kwargs(monkeypatch):
-    """Tests that configuration arguments are forwarded to VanillaLCDM."""
-    calls = []
+def test_make_ccl_cosmology_forwards_configuration_kwargs():
+    """Tests that configuration overrides preserve the default cosmology."""
+    import pyccl as ccl
 
-    def fake_vanilla(**kwargs):
-        """Record the supplied cosmology parameters."""
-        calls.append(kwargs)
-        return kwargs
-
-    monkeypatch.setattr(cosmology.ccl, "CosmologyVanillaLCDM", fake_vanilla)
+    expected = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+        matter_power_spectrum="halofit",
+    )
 
     result = cosmology.make_ccl_cosmology(
         transfer_function="eisenstein_hu",
         matter_power_spectrum="halofit",
     )
 
-    expected = {
-        "transfer_function": "eisenstein_hu",
-        "matter_power_spectrum": "halofit",
-    }
-
-    assert result == expected
-    assert calls == [expected]
+    assert result.to_dict() == expected.to_dict()
 
 
 def test_make_ccl_cosmology_uses_standard_cosmology_with_mapping(monkeypatch):
@@ -653,3 +638,146 @@ def test_make_ccl_cosmology_derivative_parameter_dependence():
 
     np.testing.assert_allclose(derivative_omega_m, expected_omega_m, rtol=1.0e-6)
     np.testing.assert_allclose(derivative_s8, expected_s8, rtol=1.0e-6)
+
+
+@pytest.mark.parametrize("h", [0.60, 0.67, 0.75])
+@pytest.mark.parametrize("m_nu", [0.0, 0.06, 0.15, 0.3])
+def test_cosmology_preserves_total_matter_density_and_s8(h, m_nu):
+    """Tests that Omega_m and S8 conversions include massive neutrinos."""
+    import pyccl as ccl
+
+    fiducial = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    result = cosmology.make_ccl_cosmology(
+        fiducial,
+        Omega_m=0.32,
+        S8=0.82,
+        h=h,
+        m_nu=m_nu,
+    )
+
+    assert result["Omega_m"] == pytest.approx(0.32, rel=1e-12)
+
+    recovered_s8 = result["sigma8"] * (result["Omega_m"] / 0.3) ** 0.5
+
+    assert recovered_s8 == pytest.approx(0.82, rel=1e-12)
+
+
+def test_cosmology_converts_s8_with_massive_neutrinos():
+    """Tests that S8 conversion uses the total matter density."""
+    import pyccl as ccl
+
+    fiducial = ccl.CosmologyVanillaLCDM(
+        m_nu=0.15,
+        transfer_function="eisenstein_hu",
+    )
+
+    result = cosmology.make_ccl_cosmology(fiducial, S8=0.85)
+
+    assert result["Omega_m"] == pytest.approx(fiducial["Omega_m"])
+
+    recovered_s8 = result["sigma8"] * (result["Omega_m"] / 0.3) ** 0.5
+
+    assert recovered_s8 == pytest.approx(0.85, rel=1e-12)
+
+
+def test_cosmology_preserves_ccl_configuration():
+    """Tests that cosmological overrides preserve the CCL configuration."""
+    import pyccl as ccl
+
+    fiducial = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+        matter_power_spectrum="halofit",
+        m_nu=0.06,
+    )
+
+    original = fiducial.to_dict()
+
+    result = cosmology.make_ccl_cosmology(fiducial, w0=-0.9)
+
+    expected = dict(original)
+    expected["w0"] = -0.9
+
+    assert result.to_dict() == expected
+    assert fiducial.to_dict() == original
+
+
+def test_cosmology_reconstructs_as_parameterization():
+    """Tests that reconstruction preserves the active A_s parameterization."""
+    import pyccl as ccl
+
+    fiducial = ccl.Cosmology(
+        Omega_c=0.25,
+        Omega_b=0.05,
+        h=0.67,
+        n_s=0.96,
+        A_s=2.1e-9,
+        transfer_function="eisenstein_hu",
+    )
+
+    result = cosmology.make_ccl_cosmology(fiducial, w0=-0.9)
+
+    assert result.to_dict()["A_s"] == pytest.approx(2.1e-9)
+    assert result.to_dict()["sigma8"] is None
+    assert result["w0"] == pytest.approx(-0.9)
+
+
+@pytest.mark.parametrize(
+    "parameter,value",
+    [
+        ("h", 0.72),
+        ("Omega_c", 0.27),
+        ("Omega_b", 0.048),
+        ("Omega_m", 0.32),
+        ("n_s", 0.97),
+        ("sigma8", 0.83),
+        ("w0", -0.9),
+        ("wa", 0.1),
+    ],
+)
+def test_cosmology_overrides_default_parameters(parameter, value):
+    """Tests that default cosmological parameters can be overridden."""
+    result = cosmology.make_ccl_cosmology(
+        transfer_function="eisenstein_hu",
+        **{parameter: value},
+    )
+
+    assert result[parameter] == pytest.approx(value)
+
+
+def test_cosmology_overrides_default_s8():
+    """Tests that default cosmology supports S8 and massive neutrinos."""
+    result = cosmology.make_ccl_cosmology(
+        Omega_m=0.32,
+        S8=0.85,
+        h=0.72,
+        m_nu=0.15,
+        transfer_function="eisenstein_hu",
+    )
+
+    s8 = result["sigma8"] * (result["Omega_m"] / 0.3) ** 0.5
+
+    assert result["Omega_m"] == pytest.approx(0.32)
+    assert result["h"] == pytest.approx(0.72)
+    assert s8 == pytest.approx(0.85)
+
+
+def test_cosmology_preserves_unmodified_defaults():
+    """Tests that overriding h preserves unmodified cosmological parameters."""
+    import pyccl as ccl
+
+    reference = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    result = cosmology.make_ccl_cosmology(
+        h=0.72,
+        transfer_function="eisenstein_hu",
+    )
+
+    expected = reference.to_dict()
+    expected["h"] = 0.72
+
+    assert result.to_dict() == expected

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from dsf.data_vector.projection import Projection
     from dsf.forecast import Forecast
     from dsf.hankel.transform import HankelTransform
+    from dsf.modelling.model import Model
     from dsf.tomography.builder import Tomography
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     "Tomography",
     "Projection",
     "HankelTransform",
+    "Model",
     "style",
     "palette",
     "cmap",
@@ -56,6 +58,11 @@ def __getattr__(name: str) -> Any:
         from dsf.data_vector.projection import Projection
 
         return Projection
+
+    if name == "Model":
+        from dsf.modelling.model import Model
+
+        return Model
 
     if name == "HankelTransform":
         from dsf.hankel.transform import HankelTransform

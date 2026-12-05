@@ -12,9 +12,11 @@ from dsf.modelling.mag_bias import (
     get_lens_mag_integ_params,
     set_lens_mag_integ_params,
 )
+from dsf.modelling.model import Model
 from dsf.modelling.nla import pk2d_nla
 
 __all__ = [
+    "Model",
     "make_ccl_cosmology",
     "hod_galaxy_bias",
     "pk2d_hod",

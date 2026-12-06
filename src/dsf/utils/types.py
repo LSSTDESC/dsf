@@ -13,6 +13,8 @@ __all__ = [
     "BinPairs",
     "FloatArray",
     "FloatLike",
+    "RedshiftDependent",
+    "TomographicParameter",
     "ScalarOrPerBin",
     "SpectrumInput",
     "TomoBins",
@@ -27,6 +29,12 @@ BinPairs: TypeAlias = list[tuple[int, int]]
 TomoBins: TypeAlias = dict[int, dict[str, Any]]
 TomographyInputs: TypeAlias = dict[str, Any]
 
+
+RedshiftDependent: TypeAlias = float | tuple[ArrayLike, ArrayLike]
+
+TomographicParameter: TypeAlias = (
+    RedshiftDependent | list[float] | FloatArray | Mapping[int, RedshiftDependent]
+)
 
 ScalarOrPerBin = float | ArrayLike | Sequence[float] | Mapping[int, float]
 

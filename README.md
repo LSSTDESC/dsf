@@ -43,10 +43,17 @@ workflow.
 
 ## Installation
 
-Install DSF from PyPI:
+Install DSF from PyPI or conda-forge.
+For PyPI:
 
 ```bash
 pip install lsst-desc-dsf
+```
+
+For conda-forge:
+
+```bash
+conda install --channel conda-forge lsst-desc-dsf
 ```
 
 Alternatively, install the latest development version from GitHub:

@@ -1,7 +1,8 @@
-r"""Excess surface density projection from CCL power spectra.
+r"""Projected galaxy-galaxy lensing statistics from CCL power spectra.
 
-This module provides the standalone ``Projection`` class for calculating
-excess surface density profiles from CCL ``Pk2D`` objects.
+This module provides the ``Projection`` class for calculating excess
+surface density and projected galaxy-intrinsic correlations from CCL
+``Pk2D`` objects.
 
 The calculation uses a second-order projected Hankel transform,
 
@@ -33,15 +34,18 @@ __all__ = ["Projection"]
 
 
 class Projection:
-    r"""Calculate excess surface density from a CCL ``Pk2D`` object.
+    r"""Calculate projected galaxy-galaxy lensing statistics.
 
     The class evaluates the Fourier-space profile on a logarithmic wavenumber
     grid and applies a second-order Hankel transform to obtain
     :math:`\Delta\Sigma(R, a)`.
 
-    The input ``Pk2D`` must include the required density normalization.
-    Projected radii are comoving and expressed in Mpc/h.
-    Wavenumbers are expressed in h/Mpc.
+    Excess surface density requires a density-weighted power spectrum,
+    whereas galaxy-intrinsic correlations require the unweighted
+    galaxy-intrinsic power spectrum.
+
+    Projected radii are comoving and expressed in :math:`\mathrm{Mpc}/h`.
+    Wavenumbers are expressed in :math:`h/\mathrm{Mpc}`.
     """
 
     def __init__(
@@ -50,13 +54,13 @@ class Projection:
         pk2d: ccl.Pk2D,
         k: NDArray[np.float64] | None = None,
     ) -> None:
-        """Initialize the excess surface density projection.
+        r"""Initialize the projected correlation calculator.
 
         Args:
-            pk2d: CCL ``Pk2D`` object defining the Fourier-space density profile.
-            k: Array of wavenumbers in h/Mpc at which to evaluate the ``Pk2D``
-                profile. If ``None``, defaults to 10000 logarithmically spaced
-                points between 1e-6 and 1e6 h/Mpc.
+            pk2d: CCL ``Pk2D`` object defining the input power spectrum.
+            k: Comoving wavenumbers in :math:`h/\mathrm{Mpc}`.
+                Defaults to 10000 logarithmically spaced points between
+                :math:`10^{-6}` and :math:`10^6`.
         """
         if k is not None:
             k_arr = validate_positive_strictly_increasing_1d_array(k, "k", min_size=2)
@@ -105,3 +109,65 @@ class Projection:
         )
 
         return delta_sigma * h_ref / 1.0e12
+
+    def projected_galaxy_intrinsic(
+        self,
+        cosmo: ccl.Cosmology,
+        r: NDArray[np.float64],
+        a: float,
+        *,
+        h_ref: float | None = None,
+    ) -> NDArray[np.float64]:
+        r"""Calculate the second-order projected galaxy-intrinsic correlation.
+
+        The projected correlation is defined as
+
+        .. math::
+
+            w_{gI}(R,a) =
+            \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
+            P_{gI}(k,a) J_2(kR).
+
+        The input power spectrum must be the galaxy-intrinsic cross-spectrum
+        in native CCL units, without matter-density normalization.
+
+        Args:
+            cosmo: CCL cosmology.
+            r: One-dimensional array of positive comoving projected radii
+                in :math:`\mathrm{Mpc}/h`.
+            a: Scale factor.
+            h_ref: Reference Hubble parameter defining the units.
+                Defaults to the cosmology's h.
+
+        Returns:
+            Projected galaxy-intrinsic correlation in
+            :math:`\mathrm{Mpc}/h`, with the same shape as ``r``.
+
+        Raises:
+            ValueError: If the projected radii, scale factor, reference
+                Hubble parameter, or input spectrum are invalid.
+            FloatingPointError: If the projected correlation is nonfinite.
+        """
+        r_arr = validate_positive_1d_array(r, "r")
+        validate_scale_factor(a)
+
+        h_ref = resolve_h(cosmo, h_ref)
+
+        pk = np.asarray(self.pk2d(h_ref * self.k, a), dtype=float)
+
+        if pk.shape != self.k.shape or not np.all(np.isfinite(pk)):
+            raise ValueError("Invalid galaxy-intrinsic power spectrum.")
+
+        _, correlation = self.hankel.projected_correlation_interpolated(
+            theta=r_arr,
+            radial_input=self.k,
+            spectrum=pk * h_ref**3,
+            order=2,
+            grid_spacing="linear",
+            taper=True,
+        )
+
+        if not np.all(np.isfinite(correlation)):
+            raise FloatingPointError("Nonfinite projected galaxy-intrinsic correlation.")
+
+        return correlation

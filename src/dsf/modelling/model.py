@@ -17,6 +17,8 @@ from dsf.modelling.halo import (
 )
 from dsf.modelling.intrinsic_alignments import pk2d_nla
 from dsf.utils.converters import resolve_h
+from dsf.utils.interpolators import evaluate_redshift_dependent
+from dsf.utils.types import TomographicParameter
 from dsf.utils.validators import (
     validate_finite_scalar,
     validate_pk2d_grids,
@@ -39,7 +41,9 @@ _HOD_MASS_PARAMETERS = {
 
 _BARYON_PARAMETERS = {"f_c"}
 
-_IA_PARAMETERS = {"A_IA", "C1rhocrit", "b_g", "a_bias"}
+_IA_PARAMETERS = {"A_IA", "C1rhocrit", "b_g"}
+
+_MAG_PARAMETERS = {"alpha_lens"}
 
 
 class Model:
@@ -63,6 +67,7 @@ class Model:
         galaxy_2pt: ccl.halos.Profile2pt | None = None,
         baryons: Mapping[str, Any] | None = None,
         intrinsic_alignments: Mapping[str, Any] | None = None,
+        magnification: Mapping[str, Any] | None = None,
     ) -> None:
         """Initialize the physical model.
 
@@ -91,6 +96,11 @@ class Model:
                 If None, baryonic modifications are disabled.
             intrinsic_alignments: Nonlinear alignment parameters.
                 If None, intrinsic alignments are disabled.
+            magnification: Lens magnification parameters. The dimensionless
+                number-count slope alpha_lens may be shared, specified per
+                lens bin, or tabulated as a function of redshift.
+                Defaults to unity when enabled without an explicit slope.
+                If None, lens magnification is disabled.
         """
         k_arr, a_arr = validate_pk2d_grids(k_array, a_array)
 
@@ -116,6 +126,7 @@ class Model:
                     log_mass_parameters,
                     baryons,
                     intrinsic_alignments,
+                    magnification,
                 )
             ):
                 raise ValueError(
@@ -186,6 +197,7 @@ class Model:
         self.intrinsic_alignments = (
             None if intrinsic_alignments is None else dict(intrinsic_alignments)
         )
+        self.magnification = None if magnification is None else dict(magnification)
 
         self._validate_parameters(
             self.galaxy_parameters,
@@ -203,6 +215,13 @@ class Model:
                 "intrinsic alignment",
             )
 
+        if self.magnification is not None:
+            self._validate_parameters(
+                self.magnification,
+                _MAG_PARAMETERS,
+                "magnification",
+            )
+
         systematics_parameters = set()
 
         if self.baryons is not None:
@@ -210,6 +229,9 @@ class Model:
 
         if self.intrinsic_alignments is not None:
             systematics_parameters.update(_IA_PARAMETERS)
+
+        if self.magnification is not None:
+            systematics_parameters.update(_MAG_PARAMETERS)
 
         ambiguous = self._galaxy_parameters & systematics_parameters
 
@@ -240,15 +262,211 @@ class Model:
             parameters.update(_BARYON_PARAMETERS)
 
         if self.intrinsic_alignments is not None:
-            parameters.update(_IA_PARAMETERS - {"a_bias"})
+            parameters.update(_IA_PARAMETERS)
+
+        if self.magnification is not None:
+            parameters.update(_MAG_PARAMETERS)
 
         return frozenset(parameters)
+
+    def validate_forecast_parameters(
+        self,
+        names: Collection[str],
+    ) -> None:
+        """Validate the names of varied physical model parameters.
+
+        Args:
+            names: Physical parameter names, including named tomographic
+                parameter overrides.
+
+        Raises:
+            ValueError: If parameters are unknown, disabled, non-forecastable,
+                or combine shared and per-bin overrides.
+        """
+        unknown = set(names) - self.forecastable_parameters
+
+        for name in ("A_IA", "alpha_lens"):
+            if name not in self.forecastable_parameters:
+                continue
+
+            prefix = f"{name}_"
+            per_bin = set()
+
+            for key in unknown:
+                if not key.startswith(prefix):
+                    continue
+
+                suffix = key[len(prefix) :]
+
+                if suffix.isascii() and suffix.isdecimal():
+                    if suffix == str(int(suffix)):
+                        per_bin.add(key)
+
+            if per_bin and name in names:
+                raise ValueError(f"Cannot combine shared and per-bin overrides for {name}.")
+
+            unknown -= per_bin
+
+        if unknown:
+            raise ValueError(
+                f"Unknown, disabled, or non-forecastable model parameters: {sorted(unknown)}."
+            )
+
+    def tomographic_power_spectra(
+        self,
+        cosmo: ccl.Cosmology,
+        tomography: Mapping[str, Any],
+        *,
+        h_ref: float | None = None,
+        **parameters: Any,
+    ) -> dict[str, ccl.Pk2D]:
+        """Construct power spectra for tomographic lensing observables.
+
+        Intrinsic alignment spectra use unit alignment amplitude so that
+        population-dependent amplitudes can be applied during projection.
+
+        Args:
+            cosmo: Cosmology defining the physical power spectra.
+            tomography: Lens and source tomography products.
+            h_ref: Reference Hubble parameter defining the input units.
+                Defaults to the supplied cosmology's h.
+            **parameters: Physical parameter overrides.
+
+        Returns:
+            Power spectra as CCL Pk2D objects in native CCL units.
+
+        Raises:
+            ValueError: If physical parameter overrides are invalid.
+        """
+        resolved = self.resolve_parameters(tomography, **parameters)
+
+        return self.power_spectra(
+            cosmo,
+            h_ref=h_ref,
+            unit_ia=self.intrinsic_alignments is not None,
+            **resolved,
+        )
+
+    def resolve_parameters(
+        self,
+        tomography: Mapping[str, Any],
+        **parameters: Any,
+    ) -> dict[str, Any]:
+        """Resolve physical parameter overrides for tomographic populations.
+
+        Shared parameters retain their configured redshift dependence.
+        Named per-bin overrides replace the corresponding population
+        parameter with a constant value.
+
+        Args:
+            tomography: Lens and source tomography products.
+            **parameters: Physical parameter overrides, including named
+                source-bin IA amplitudes and lens-bin magnification slopes.
+
+        Returns:
+            Physical parameter overrides with named tomographic parameters
+            represented as mappings of bin indices to parameter values.
+
+        Raises:
+            ValueError: If parameters are unknown, disabled, ambiguous,
+                or refer to invalid tomographic bins.
+        """
+        resolved = dict(parameters)
+
+        configurations = (
+            (
+                "A_IA",
+                self.intrinsic_alignments,
+                "source_result",
+                0.0,
+            ),
+            (
+                "alpha_lens",
+                self.magnification,
+                "lens_result",
+                1.0,
+            ),
+        )
+
+        for name, config, population, default in configurations:
+            prefix = f"{name}_"
+
+            overrides = {
+                key: value
+                for key, value in resolved.items()
+                if key.startswith(prefix) and key not in self.forecastable_parameters
+            }
+
+            if not overrides:
+                continue
+
+            if config is None:
+                raise ValueError(f"{name} is disabled.")
+
+            if name in resolved:
+                raise ValueError(f"Cannot combine shared and per-bin overrides for {name}.")
+
+            indices = list(tomography[population].bin_indices)
+            parameter: TomographicParameter = config.get(name, default)
+
+            if isinstance(parameter, Mapping):
+                values = dict(parameter)
+            elif isinstance(parameter, (list, np.ndarray)):
+                if len(parameter) != len(indices):
+                    raise ValueError(f"{name} must match the number of tomographic bins.")
+                values = dict(zip(indices, parameter, strict=True))
+            else:
+                values = dict.fromkeys(indices, parameter)
+
+            if set(values) != set(indices):
+                raise ValueError(f"{name} has inconsistent bin indices.")
+
+            for key, value in overrides.items():
+                suffix = key[len(prefix) :]
+
+                if not suffix.isdecimal():
+                    raise ValueError(f"Invalid tomographic parameter: {key!r}.")
+
+                index = int(suffix)
+
+                if suffix != str(index) or index not in indices:
+                    raise ValueError(f"Unknown tomographic parameter: {key!r}.")
+
+                validate_finite_scalar(value, key)
+                values[index] = float(value)
+                resolved.pop(key)
+
+            resolved[name] = values
+
+        allowed = set(self._galaxy_parameters)
+
+        if self.baryons is not None:
+            allowed.update(_BARYON_PARAMETERS)
+
+        if self.intrinsic_alignments is not None:
+            allowed.update(_IA_PARAMETERS)
+
+        if self.magnification is not None:
+            allowed.update(_MAG_PARAMETERS)
+
+        if self._native_halo:
+            allowed.clear()
+
+        unknown = set(resolved) - allowed
+
+        if unknown:
+            raise ValueError(
+                f"Unknown, disabled, or non-forecastable parameters: {sorted(unknown)}."
+            )
+
+        return resolved
 
     def power_spectra(
         self,
         cosmo: ccl.Cosmology,
         *,
         h_ref: float | None = None,
+        unit_ia: bool = False,
         **parameters: Any,
     ) -> dict[str, ccl.Pk2D]:
         """Construct the configured power spectra.
@@ -257,7 +475,11 @@ class Model:
             cosmo: CCL cosmology.
             h_ref: Reference Hubble parameter defining the units.
                 Defaults to the cosmology's h.
+            unit_ia: Whether to construct the galaxy-intrinsic spectrum
+                with unit intrinsic alignment amplitude. Defaults to False.
             **parameters: Parameter overrides for enabled model components.
+                Magnification parameters are accepted but do not modify
+                the three-dimensional power spectra.
 
         Returns:
             Power spectra in native CCL units.
@@ -276,6 +498,8 @@ class Model:
                 baryons[name] = value
             elif name in _IA_PARAMETERS and ia is not None:
                 ia[name] = value
+            elif name in _MAG_PARAMETERS and self.magnification is not None:
+                continue
             else:
                 raise ValueError(f"Unknown or disabled model parameter: {name!r}.")
 
@@ -322,25 +546,36 @@ class Model:
         if ia is None:
             return spectra
 
-        A_IA = ia.get("A_IA", 0.0)
-        validate_finite_scalar(A_IA, "A_IA")
+        A_IA = 1.0 if unit_ia else ia.get("A_IA", 0.0)
 
-        if A_IA == 0.0:
+        if not unit_ia and isinstance(A_IA, (Mapping, list, np.ndarray)):
+            raise ValueError(
+                "Per-bin intrinsic alignment amplitudes require "
+                "a tomographic calculation or unit_ia=True."
+            )
+
+        alignment = evaluate_redshift_dependent(
+            1.0 / self.a_array - 1.0,
+            A_IA,
+            name="A_IA",
+        )
+
+        if np.all(alignment == 0.0):
             return spectra
 
         b_g = ia.get("b_g")
 
         if b_g is None:
-            bias_components = build_halo_components(
-                **halo,
-                galaxy_parameters=galaxy_parameters,
-            )
-
-            b_g = halo_galaxy_bias(
-                cosmo,
-                a=ia.get("a_bias", 1.0),
-                hmc=bias_components["hmc"],
-                galaxy_profile=bias_components["galaxy_profile"],
+            b_g = np.array(
+                [
+                    halo_galaxy_bias(
+                        cosmo,
+                        a=float(a),
+                        hmc=components["hmc"],
+                        galaxy_profile=components["galaxy_profile"],
+                    )
+                    for a in self.a_array
+                ]
             )
 
         pk_ia = pk2d_nla(
@@ -348,9 +583,9 @@ class Model:
             **grids,
             A_IA=A_IA,
             C1rhocrit=ia.get("C1rhocrit", 0.0134),
-            b_g=float(b_g),
+            b_g=b_g,
         )
 
-        spectra["pk_deltasigma"] = spectra["pk_deltasigma"] + pk_ia["pk_deltasigma"]
+        spectra["pk_gi"] = pk_ia["pk_gi"]
 
         return spectra

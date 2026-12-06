@@ -34,7 +34,7 @@ def test_pk2d_nla_returns_expected_keys(cosmo, grids):
     """Tests that NLA returns the expected power-spectrum keys."""
     result = ia.pk2d_nla(cosmo, **grids, A_IA=1.0)
 
-    assert set(result) == {"pk_deltasigma", "pk_gi"}
+    assert set(result) == {"pk_gi"}
 
 
 def test_pk2d_nla_returns_pk2d(cosmo, grids):
@@ -188,29 +188,6 @@ def test_pk2d_nla_default_galaxy_bias(
     )
 
 
-@pytest.mark.parametrize("A_IA", [-1.0, 0.0, 1.0])
-def test_pk2d_nla_density_weighted_spectrum(cosmo, grids, A_IA):
-    """Tests that density weighting preserves the galaxy-intrinsic spectrum."""
-    result = ia.pk2d_nla(cosmo, **grids, A_IA=A_IA)
-
-    rho_m = ccl.physical_constants.RHO_CRITICAL * cosmo["Omega_m"] * cosmo["h"] ** 2
-
-    k = grids["k_array"]
-    a = grids["a_array"]
-
-    assert isinstance(result["pk_deltasigma"], ccl.Pk2D)
-
-    expected = rho_m * result["pk_gi"](k, a, cosmo=cosmo)
-    actual = result["pk_deltasigma"](k, a, cosmo=cosmo)
-
-    np.testing.assert_allclose(
-        actual,
-        expected,
-        rtol=1e-10,
-        atol=0.0,
-    )
-
-
 @pytest.mark.parametrize("A_IA", [np.nan, np.inf, -np.inf])
 def test_pk2d_nla_rejects_invalid_amplitude(
     cosmo,
@@ -293,3 +270,228 @@ def test_pk2d_nla_rejects_invalid_scale_factors(
             a_array=a_array,
             A_IA=1.0,
         )
+
+
+def test_pk2d_nla_evolving_galaxy_bias(cosmo, grids):
+    """Tests that NLA supports scale-factor-dependent galaxy bias."""
+    k = grids["k_array"]
+    a = grids["a_array"]
+    bias = 1.0 + 1.0 / a
+
+    reference = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=1.0,
+        b_g=1.0,
+    )
+
+    result = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=1.0,
+        b_g=bias,
+    )
+
+    expected = bias[:, None] * reference["pk_gi"](
+        k,
+        a,
+        cosmo=cosmo,
+    )
+
+    np.testing.assert_allclose(
+        result["pk_gi"](k, a, cosmo=cosmo),
+        expected,
+        rtol=1e-10,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize("bias", [-1.0, 0.0, 1.0, 2.0])
+def test_pk2d_nla_constant_bias_array(cosmo, grids, bias):
+    """Tests that constant bias arrays recover scalar galaxy bias."""
+    k = grids["k_array"]
+    a = grids["a_array"]
+
+    scalar = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=1.0,
+        b_g=bias,
+    )
+
+    array = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=1.0,
+        b_g=np.full(a.shape, bias),
+    )
+
+    np.testing.assert_allclose(
+        array["pk_gi"](k, a, cosmo=cosmo),
+        scalar["pk_gi"](k, a, cosmo=cosmo),
+        rtol=1e-10,
+        atol=0.0,
+    )
+
+
+def test_pk2d_nla_rejects_incorrect_bias_length(cosmo, grids):
+    """Tests that galaxy bias must match the scale-factor grid."""
+    bias = np.ones(grids["a_array"].size + 1)
+
+    with pytest.raises(ValueError, match="b_g"):
+        ia.pk2d_nla(cosmo, **grids, A_IA=1.0, b_g=bias)
+
+
+def test_pk2d_nla_rejects_multidimensional_bias(cosmo, grids):
+    """Tests that multidimensional galaxy bias arrays are rejected."""
+    bias = np.ones((grids["a_array"].size, 1))
+
+    with pytest.raises(ValueError, match="b_g"):
+        ia.pk2d_nla(cosmo, **grids, A_IA=1.0, b_g=bias)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_pk2d_nla_rejects_nonfinite_bias_array(cosmo, grids, value):
+    """Tests that nonfinite values in galaxy bias arrays are rejected."""
+    bias = np.ones_like(grids["a_array"])
+    bias[0] = value
+
+    with pytest.raises(ValueError, match="b_g"):
+        ia.pk2d_nla(cosmo, **grids, A_IA=1.0, b_g=bias)
+
+
+@pytest.mark.parametrize("amplitude", [-1.0, 0.0, 1.0, 2.0])
+def test_pk2d_nla_constant_tabulated_amplitude(cosmo, grids, amplitude):
+    """Tests that constant tabulated IA amplitudes recover scalar amplitudes."""
+    z = np.linspace(0.0, 1.0, 20)
+
+    scalar = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=amplitude,
+    )
+
+    tabulated = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=(z, np.full_like(z, amplitude)),
+    )
+
+    k = grids["k_array"]
+    a = grids["a_array"]
+
+    np.testing.assert_allclose(
+        tabulated["pk_gi"](k, a, cosmo=cosmo),
+        scalar["pk_gi"](k, a, cosmo=cosmo),
+        rtol=1e-10,
+        atol=1e-12,
+    )
+
+
+def test_pk2d_nla_evolving_amplitude(cosmo, grids):
+    """Tests that NLA supports redshift-dependent IA amplitudes."""
+    z = np.linspace(0.0, 1.0, 100)
+    amplitude = 1.0 + 2.0 * z
+
+    reference = ia.pk2d_nla(cosmo, **grids, A_IA=1.0)
+
+    result = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=(z, amplitude),
+    )
+
+    k = grids["k_array"]
+    a = grids["a_array"]
+
+    expected_amplitude = 1.0 + 2.0 * (1.0 / a - 1.0)
+
+    expected = expected_amplitude[:, None] * reference["pk_gi"](k, a, cosmo=cosmo)
+
+    np.testing.assert_allclose(
+        result["pk_gi"](k, a, cosmo=cosmo),
+        expected,
+        rtol=1e-10,
+        atol=1e-12,
+    )
+
+
+def test_pk2d_nla_amplitude_sign_change(cosmo, grids):
+    """Tests that evolving IA amplitudes can change sign with redshift."""
+    result = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=(
+            np.array([0.0, 1.0]),
+            np.array([-1.0, 1.0]),
+        ),
+    )
+
+    power = result["pk_gi"](
+        grids["k_array"],
+        grids["a_array"],
+        cosmo=cosmo,
+    )
+
+    assert np.all(power[0] < 0.0)
+    assert np.all(power[-1] > 0.0)
+
+
+def test_pk2d_nla_amplitude_endpoint_continuation(cosmo, grids):
+    """Tests that IA amplitudes remain constant outside the tabulated grid."""
+    z = np.array([0.25, 0.75])
+    amplitude = np.array([1.0, 2.0])
+
+    result = ia.pk2d_nla(
+        cosmo,
+        **grids,
+        A_IA=(z, amplitude),
+    )
+
+    reference = ia.pk2d_nla(cosmo, **grids, A_IA=1.0)
+
+    k = grids["k_array"]
+    a = grids["a_array"]
+
+    expected_amplitude = np.clip(
+        0.5 + 2.0 * (1.0 / a - 1.0),
+        1.0,
+        2.0,
+    )
+
+    expected = expected_amplitude[:, None] * reference["pk_gi"](k, a, cosmo=cosmo)
+
+    np.testing.assert_allclose(
+        result["pk_gi"](k, a, cosmo=cosmo),
+        expected,
+        rtol=1e-10,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [
+        (),
+        ([0.0, 1.0],),
+        ([0.0], [1.0]),
+        ([0.0, 1.0], [1.0]),
+        ([1.0, 0.0], [1.0, 2.0]),
+        ([0.0, 0.0], [1.0, 2.0]),
+        ([-0.1, 1.0], [1.0, 2.0]),
+        ([0.0, np.nan], [1.0, 2.0]),
+        ([0.0, np.inf], [1.0, 2.0]),
+        ([0.0, 1.0], [1.0, np.nan]),
+        ([0.0, 1.0], [1.0, np.inf]),
+        ([[0.0, 1.0]], [[1.0, 2.0]]),
+        ([0.0, 1.0], [[1.0], [2.0]]),
+    ],
+)
+def test_pk2d_nla_rejects_invalid_tabulated_amplitude(
+    cosmo,
+    grids,
+    amplitude,
+):
+    """Tests that invalid tabulated IA amplitudes are rejected."""
+    with pytest.raises(ValueError, match="A_IA"):
+        ia.pk2d_nla(cosmo, **grids, A_IA=amplitude)

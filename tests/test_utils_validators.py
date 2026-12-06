@@ -15,7 +15,6 @@ from dsf.utils.validators import (
     validate_forecast_vector_and_covariance,
     validate_hankel_1d_grid_spacing,
     validate_integration_axis,
-    validate_integration_params,
     validate_interpolation_within_bounds,
     validate_joint_covariance_blocks,
     validate_nonnegative_1d_array,
@@ -329,50 +328,6 @@ def test_validate_hankel_1d_grid_spacing_rejects_invalid_x():
     """Tests that array values outside the data grid are rejected."""
     with pytest.raises(ValueError, match="lie outside the data grid"):
         validate_interpolation_within_bounds([1e-1], [1e0, 1e1, 1e2], "x")
-
-
-def test_validate_integration_params_accepts_valid_settings():
-    """Tests that valid integration settings are accepted."""
-    validate_integration_params(
-        {
-            "n_ell": 10,
-            "ell_min": 10.0,
-            "ell_max": 100.0,
-            "z_stepsize": 0.01,
-            "z_min": 0.0,
-            "use_hankel_offset": False,
-        }
-    )
-
-
-def test_validate_integration_params_rejects_invalid_ell_range():
-    """Tests that ell_max must be greater than ell_min."""
-    with pytest.raises(ValueError, match="ell_max must be greater than ell_min"):
-        validate_integration_params(
-            {
-                "n_ell": 10,
-                "ell_min": 100.0,
-                "ell_max": 10.0,
-                "z_stepsize": 0.01,
-                "z_min": 0.0,
-                "use_hankel_offset": False,
-            }
-        )
-
-
-def test_validate_integration_params_rejects_invalid_use_hankel_offset():
-    """Tests that use_hankel_offset must be a boolean."""
-    with pytest.raises(ValueError, match="use_hankel_offset must be a boolean"):
-        validate_integration_params(
-            {
-                "n_ell": 10,
-                "ell_min": 10.0,
-                "ell_max": 100.0,
-                "z_stepsize": 0.01,
-                "z_min": 0.0,
-                "use_hankel_offset": "not a boolean",
-            }
-        )
 
 
 def test_is_non_negative_integer_accepts_integer_values():

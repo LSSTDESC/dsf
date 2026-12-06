@@ -1,13 +1,16 @@
 """Unit tests for ``dsf.data_vector.calculator``."""
 
 import numpy as np
+import pyccl as ccl
 import pytest
+from binny.tomography.core import Tomography as BinnyTomography
 
 from dsf.data_vector import calculator
 from dsf.data_vector.calculator import (
     DataVector,
     stellar_point_mass_delta_sigma,
 )
+from dsf.lensing.sigma_crit import _sigma_crit_inverse_grid
 
 
 class DummyProfile:
@@ -53,6 +56,88 @@ class DummyPk2DFunction:
 def patch_delta_sigma(monkeypatch):
     """Patch the standalone Delta Sigma projection with a lightweight fake."""
     monkeypatch.setattr(calculator, "Projection", DummyProfile)
+
+
+@pytest.fixture(scope="module")
+def stacking_cosmo():
+    """Return the cosmology for tomographic stacking tests."""
+    return ccl.Cosmology(
+        Omega_c=0.25,
+        Omega_b=0.05,
+        h=0.7,
+        n_s=0.96,
+        sigma8=0.8,
+        transfer_function="eisenstein_hu",
+    )
+
+
+@pytest.fixture
+def stacking_sources():
+    """Return theoretical source populations with exact redshifts."""
+    z = np.linspace(2.1, 3.5, 141)
+
+    near = np.exp(-0.5 * ((z - 2.4) / 0.15) ** 2)
+    far = np.exp(-0.5 * ((z - 3.1) / 0.15) ** 2)
+
+    return BinnyTomography(
+        z=z,
+        nz=near + far,
+        bins={
+            0: near,
+            1: far,
+            2: near,
+            4: far,
+            5: near,
+        },
+        metadata={"kind": "specz"},
+    )
+
+
+def _expected_stacked_profile(
+    cosmo,
+    z,
+    nz,
+    source_result,
+    source_bin,
+):
+    """Calculate the expected pair-weighted analytic profile.
+
+    Args:
+        cosmo: Cosmology defining the lensing geometry.
+        z: Lens redshifts.
+        nz: Lens redshift distribution.
+        source_result: Theoretical source tomography.
+        source_bin: Selected source bin index.
+
+    Returns:
+        Pair-weighted excess surface density.
+    """
+    a = 1.0 / (1.0 + z)
+    dm = ccl.comoving_angular_distance(cosmo, a)
+
+    q = _sigma_crit_inverse_grid(
+        cosmo,
+        z,
+        source_result.z,
+        h_ref=cosmo["h"],
+    )
+
+    nz_source = source_result.bins[source_bin]
+
+    second_moment = np.trapezoid(
+        q**2 * nz_source[None, :],
+        x=source_result.z,
+        axis=1,
+    ) / np.trapezoid(nz_source, x=source_result.z)
+
+    weights = np.zeros_like(z)
+    positive = z > 0.0
+
+    weights[positive] = nz[positive] * second_moment[positive] / dm[positive] ** 2
+
+    profile = 2.0 * a / cosmo["h"]
+
+    return np.trapezoid(weights * profile, x=z) / np.trapezoid(weights, x=z)
 
 
 def test_delta_sigma_calculator_stores_pk2d_function():
@@ -421,7 +506,11 @@ def test_delta_sigma_lens_bin_forwards_pk2d_kwargs(patch_delta_sigma):
     assert pk2d_func.calls == [{"cosmo": {"h": 1.0}, "model": "nonlinear", "amplitude": 2.0}]
 
 
-def test_stacked_delta_sigma_builds_projection_once(patch_delta_sigma):
+def test_stacked_delta_sigma_builds_projection_once(
+    patch_delta_sigma,
+    stacking_cosmo,
+    stacking_sources,
+):
     """Tests that stacked tomography builds one projection for all lens bins."""
     from types import SimpleNamespace
 
@@ -431,7 +520,7 @@ def test_stacked_delta_sigma_builds_projection_once(patch_delta_sigma):
     lens_result = SimpleNamespace(
         z=np.array([0.0, 0.5, 1.0, 1.5, 2.0]),
         bins={
-            0: np.array([1.0, 1.0, 1.0, 0.0, 0.0]),
+            0: np.array([0.0, 1.0, 1.0, 0.0, 0.0]),
             1: np.array([0.0, 0.0, 1.0, 1.0, 1.0]),
         },
         metadata={"bins": {"bin_edges": [0.0, 1.0, 2.0]}},
@@ -439,21 +528,27 @@ def test_stacked_delta_sigma_builds_projection_once(patch_delta_sigma):
 
     tomography = {
         "lens_result": lens_result,
+        "source_result": stacking_sources,
         "bin_pairs": [(0, 0), (0, 1), (1, 1)],
     }
 
     result = calculator.stacked_delta_sigma(
         r=np.array([1.0, 2.0]),
         tomography=tomography,
-        cosmo={"h": 1.0},
+        cosmo=stacking_cosmo,
     )
 
     assert len(pk2d_func.calls) == 1
     assert result.shape == (6,)
-    np.testing.assert_allclose(result[:2], result[2:4])
+    assert np.all(np.isfinite(result))
+    assert not np.allclose(result[:2], result[2:4])
 
 
-def test_stacked_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma):
+def test_stacked_delta_sigma_rebuilds_projection_between_calls(
+    patch_delta_sigma,
+    stacking_cosmo,
+    stacking_sources,
+):
     """Tests that separate model evaluations rebuild the power spectrum."""
     from types import SimpleNamespace
 
@@ -462,32 +557,33 @@ def test_stacked_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma
 
     lens_result = SimpleNamespace(
         z=np.array([0.0, 0.5, 1.0]),
-        bins={0: np.ones(3)},
+        bins={0: np.array([0.0, 1.0, 1.0])},
         metadata={"bins": {"bin_edges": [0.0, 1.0]}},
     )
 
     tomography = {
         "lens_result": lens_result,
+        "source_result": stacking_sources,
         "bin_pairs": [(0, 0)],
     }
 
     calculator.stacked_delta_sigma(
         r=np.array([1.0, 2.0]),
         tomography=tomography,
-        cosmo={"h": 1.0},
+        cosmo=stacking_cosmo,
         pk2d_kwargs={"amplitude": 1.0},
     )
 
     calculator.stacked_delta_sigma(
         r=np.array([1.0, 2.0]),
         tomography=tomography,
-        cosmo={"h": 1.0},
+        cosmo=stacking_cosmo,
         pk2d_kwargs={"amplitude": 1.1},
     )
 
     assert pk2d_func.calls == [
-        {"cosmo": {"h": 1.0}, "amplitude": 1.0},
-        {"cosmo": {"h": 1.0}, "amplitude": 1.1},
+        {"cosmo": stacking_cosmo, "amplitude": 1.0},
+        {"cosmo": stacking_cosmo, "amplitude": 1.1},
     ]
 
 
@@ -577,9 +673,11 @@ def test_delta_sigma_lens_bin_skips_zero_weight_projections(
 )
 def test_stacked_delta_sigma_uses_full_true_redshift_distribution(
     patch_delta_sigma,
+    stacking_cosmo,
+    stacking_sources,
     metadata,
 ):
-    """Tests that stacking does not truncate distributions at nominal edges."""
+    """Tests that stacking preserves the full true-redshift distribution."""
     from types import SimpleNamespace
 
     calculator = DataVector(pk2d_func=DummyPk2DFunction())
@@ -594,26 +692,39 @@ def test_stacked_delta_sigma_uses_full_true_redshift_distribution(
             bins={0: nz},
             metadata=metadata,
         ),
+        "source_result": stacking_sources,
         "bin_pairs": [(0, 0), (0, 1)],
     }
 
     result = calculator.stacked_delta_sigma(
         r=r,
         tomography=tomography,
-        cosmo={"h": 1.0},
+        cosmo=stacking_cosmo,
     )
 
-    expected = np.trapezoid(2.0 * nz / (1.0 + z), z) / np.trapezoid(nz, z)
-
-    np.testing.assert_allclose(
-        result,
-        np.full(2 * r.size, expected),
-        rtol=1e-12,
+    expected = np.concatenate(
+        [
+            np.full(
+                r.size,
+                _expected_stacked_profile(
+                    stacking_cosmo,
+                    z,
+                    nz,
+                    stacking_sources,
+                    source_bin,
+                ),
+            )
+            for _, source_bin in tomography["bin_pairs"]
+        ]
     )
+
+    np.testing.assert_allclose(result, expected, rtol=1e-12)
 
 
 def test_stacked_delta_sigma_supports_nonconsecutive_bin_indices(
     patch_delta_sigma,
+    stacking_cosmo,
+    stacking_sources,
 ):
     """Tests that stacking preserves arbitrary bin labels and pair order."""
     from types import SimpleNamespace
@@ -625,7 +736,7 @@ def test_stacked_delta_sigma_supports_nonconsecutive_bin_indices(
     z = np.array([0.0, 0.5, 1.0])
 
     bins = {
-        3: np.array([1.0, 2.0, 0.0]),
+        3: np.array([0.0, 2.0, 1.0]),
         7: np.array([0.0, 1.0, 2.0]),
     }
 
@@ -633,22 +744,29 @@ def test_stacked_delta_sigma_supports_nonconsecutive_bin_indices(
 
     tomography = {
         "lens_result": SimpleNamespace(z=z, bins=bins),
+        "source_result": stacking_sources,
         "bin_pairs": pairs,
     }
 
     result = calculator.stacked_delta_sigma(
         r=r,
         tomography=tomography,
-        cosmo={"h": 1.0},
+        cosmo=stacking_cosmo,
     )
 
     expected = np.concatenate(
         [
             np.full(
                 r.size,
-                np.trapezoid(2.0 * bins[i] / (1.0 + z), z) / np.trapezoid(bins[i], z),
+                _expected_stacked_profile(
+                    stacking_cosmo,
+                    z,
+                    bins[lens_bin],
+                    stacking_sources,
+                    source_bin,
+                ),
             )
-            for i, _ in pairs
+            for lens_bin, source_bin in pairs
         ]
     )
 
@@ -848,12 +966,19 @@ def test_datavector_rejects_duplicate_parameter_overrides():
         )
 
 
-def test_datavector_stacked_model_evaluated_once(patch_delta_sigma):
+def test_datavector_stacked_model_evaluated_once(
+    patch_delta_sigma,
+    stacking_cosmo,
+    stacking_sources,
+):
     """Tests that tomography evaluates the configured model only once."""
     from types import SimpleNamespace
     from unittest.mock import Mock
 
     model = Mock()
+    model.resolve_parameters.side_effect = lambda tomography, **parameters: parameters
+    model.intrinsic_alignments = None
+    model.magnification = None
     model.power_spectra.return_value = {"pk_deltasigma": object()}
 
     calculator = DataVector(model=model)
@@ -861,24 +986,32 @@ def test_datavector_stacked_model_evaluated_once(patch_delta_sigma):
     tomography = {
         "lens_result": SimpleNamespace(
             z=np.array([0.0, 0.5, 1.0]),
-            bins={0: np.ones(3), 1: np.ones(3)},
+            bins={
+                0: np.array([0.0, 1.0, 1.0]),
+                1: np.array([0.0, 1.0, 2.0]),
+            },
         ),
+        "source_result": stacking_sources,
         "bin_pairs": [(0, 0), (0, 1), (1, 1)],
     }
-
-    cosmo = {"h": 1.0}
 
     result = calculator.stacked_delta_sigma(
         r=np.array([1.0, 2.0]),
         tomography=tomography,
-        cosmo=cosmo,
+        cosmo=stacking_cosmo,
         f_c=0.8,
     )
 
-    model.power_spectra.assert_called_once_with(cosmo, h_ref=1.0, f_c=0.8)
+    model.power_spectra.assert_called_once_with(
+        stacking_cosmo,
+        h_ref=stacking_cosmo["h"],
+        unit_ia=False,
+        f_c=0.8,
+    )
 
     assert result.shape == (6,)
-    np.testing.assert_allclose(result[:2], result[2:4])
+    assert np.all(np.isfinite(result))
+    assert not np.allclose(result[:2], result[2:4])
 
 
 def test_datavector_rejects_precomputed_projection_overrides():

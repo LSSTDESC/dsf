@@ -22,7 +22,6 @@ __all__ = [
     "validate_forecast_vector_and_covariance",
     "validate_hankel_1d_grid_spacing",
     "validate_integration_axis",
-    "validate_integration_params",
     "validate_interpolation_within_bounds",
     "validate_joint_covariance_blocks",
     "validate_nonnegative_1d_array",
@@ -499,29 +498,6 @@ def validate_redshift_distribution(
         raise ValueError("z must be non-negative.")
 
     return z_arr, nz_arr
-
-
-def validate_integration_params(params: dict[str, Any]) -> None:
-    """Validate lens-magnification integration settings.
-
-    Args:
-        params: Integration settings dictionary.
-
-    Raises:
-        ValueError: If any setting is invalid.
-    """
-    if int(params["n_ell"]) <= 0:
-        raise ValueError("n_ell must be positive.")
-    if float(params["ell_min"]) <= 0.0:
-        raise ValueError("ell_min must be positive.")
-    if float(params["ell_max"]) <= float(params["ell_min"]):
-        raise ValueError("ell_max must be greater than ell_min.")
-    if float(params["z_stepsize"]) <= 0.0:
-        raise ValueError("z_stepsize must be positive.")
-    if float(params["z_min"]) < 0.0:
-        raise ValueError("z_min must be non-negative.")
-    if not isinstance(params["use_hankel_offset"], bool):
-        raise ValueError("use_hankel_offset must be a boolean.")
 
 
 def is_non_negative_integer(value: float | int) -> bool:

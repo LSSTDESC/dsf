@@ -669,3 +669,401 @@ def test_ambiguous_model_parameters(grids):
             galaxy_2pt_class=ccl.halos.Profile2ptHOD,
             baryons={"f_c": 1.0},
         )
+
+
+@pytest.mark.parametrize("A_IA", [-1.0, 0.5, 1.0, 2.0])
+def test_intrinsic_alignments_preserve_gravitational_spectra(
+    grids,
+    physical_cosmo,
+    A_IA,
+):
+    """Tests that intrinsic alignments preserve gravitational spectra."""
+    baseline = Model(**grids)
+    modified = Model(
+        **grids,
+        intrinsic_alignments={
+            "A_IA": A_IA,
+            "b_g": 1.5,
+        },
+    )
+
+    expected = baseline.power_spectra(physical_cosmo)
+    actual = modified.power_spectra(physical_cosmo)
+
+    assert set(actual) == set(expected) | {"pk_gi"}
+
+    k = physical_cosmo["h"] * grids["k_array"]
+    a = grids["a_array"]
+
+    for name in expected:
+        np.testing.assert_allclose(
+            actual[name](k, a, cosmo=physical_cosmo),
+            expected[name](k, a, cosmo=physical_cosmo),
+            rtol=1e-10,
+            atol=0.0,
+        )
+
+    pk_gi = actual["pk_gi"](k, a, cosmo=physical_cosmo)
+
+    assert np.all(np.isfinite(pk_gi))
+    assert np.all(np.sign(pk_gi) == -np.sign(A_IA))
+
+
+def test_intrinsic_alignment_amplitude_response(grids, physical_cosmo):
+    """Tests that the galaxy-intrinsic spectrum scales with IA amplitude."""
+    model = Model(
+        **grids,
+        intrinsic_alignments={
+            "A_IA": 1.0,
+            "b_g": 1.5,
+        },
+    )
+
+    k = physical_cosmo["h"] * grids["k_array"]
+    a = grids["a_array"]
+
+    baseline = model.power_spectra(physical_cosmo)
+    reference = baseline["pk_gi"](k, a, cosmo=physical_cosmo)
+
+    for amplitude in (-2.0, -1.0, 0.5, 2.0):
+        spectra = model.power_spectra(
+            physical_cosmo,
+            A_IA=amplitude,
+        )
+
+        np.testing.assert_allclose(
+            spectra["pk_gi"](k, a, cosmo=physical_cosmo),
+            amplitude * reference,
+            rtol=1e-10,
+            atol=0.0,
+        )
+
+    assert model.intrinsic_alignments["A_IA"] == 1.0
+
+
+def test_intrinsic_alignment_uses_evolving_halo_bias(grids, physical_cosmo):
+    """Tests that intrinsic alignments use the evolving HOD galaxy bias."""
+    model = Model(
+        **grids,
+        intrinsic_alignments={"A_IA": 1.0},
+    )
+
+    spectra = model.power_spectra(physical_cosmo)
+
+    k = physical_cosmo["h"] * grids["k_array"]
+    a = grids["a_array"]
+
+    pk_gi = spectra["pk_gi"](k, a, cosmo=physical_cosmo)
+    pk_mm = physical_cosmo.get_nonlin_power()(
+        k,
+        a,
+        cosmo=physical_cosmo,
+    )
+
+    growth = physical_cosmo.growth_factor(a)
+    amplitude = 0.0134 * physical_cosmo["Omega_m"] / growth
+
+    bias = -pk_gi / (amplitude[:, None] * pk_mm)
+
+    assert np.all(np.isfinite(bias))
+    assert np.all(bias > 0.0)
+
+    np.testing.assert_allclose(
+        bias,
+        np.broadcast_to(bias[:, :1], bias.shape),
+        rtol=1e-10,
+        atol=0.0,
+    )
+
+    assert not np.allclose(bias[:, 0], bias[0, 0])
+
+
+def test_intrinsic_alignment_explicit_bias_overrides_hod(grids, physical_cosmo):
+    """Tests that explicit galaxy bias overrides the evolving HOD bias."""
+    model = Model(
+        **grids,
+        intrinsic_alignments={"A_IA": 1.0},
+    )
+
+    spectra = model.power_spectra(
+        physical_cosmo,
+        b_g=2.0,
+    )
+
+    k = physical_cosmo["h"] * grids["k_array"]
+    a = grids["a_array"]
+
+    pk_mm = physical_cosmo.get_nonlin_power()(
+        k,
+        a,
+        cosmo=physical_cosmo,
+    )
+
+    growth = physical_cosmo.growth_factor(a)
+    amplitude = 0.0134 * physical_cosmo["Omega_m"] / growth
+
+    expected = -2.0 * amplitude[:, None] * pk_mm
+
+    np.testing.assert_allclose(
+        spectra["pk_gi"](k, a, cosmo=physical_cosmo),
+        expected,
+        rtol=1e-10,
+        atol=0.0,
+    )
+
+    assert model.intrinsic_alignments == {"A_IA": 1.0}
+
+
+@pytest.mark.parametrize(
+    "alpha_lens",
+    [
+        1.0,
+        1.5,
+        [1.2, 1.5],
+        ([0.0, 2.0], [1.0, 2.0]),
+        {0: 1.2, 1: 1.5},
+        {
+            0: ([0.0, 2.0], [1.0, 2.0]),
+            1: ([0.0, 2.0], [1.5, 2.5]),
+        },
+    ],
+)
+def test_model_magnification_configuration(grids, alpha_lens):
+    """Tests that lens magnification supports tomographic slope configurations."""
+    model = Model(
+        **grids,
+        magnification={"alpha_lens": alpha_lens},
+    )
+
+    assert model.magnification["alpha_lens"] == alpha_lens
+    assert "alpha_lens" in model.forecastable_parameters
+
+
+def test_model_magnification_disabled(grids):
+    """Tests that lens magnification is disabled by default."""
+    model = Model(**grids)
+
+    assert model.magnification is None
+    assert "alpha_lens" not in model.forecastable_parameters
+
+
+def test_model_magnification_empty_configuration(grids):
+    """Tests that magnification can be enabled with its default configuration."""
+    model = Model(**grids, magnification={})
+
+    assert model.magnification == {}
+    assert "alpha_lens" in model.forecastable_parameters
+
+
+def test_model_magnification_unknown_parameter(grids):
+    """Tests that unknown magnification configuration parameters are rejected."""
+    with pytest.raises(ValueError, match="Unknown magnification"):
+        Model(
+            **grids,
+            magnification={"unknown": 1.0},
+        )
+
+
+def test_model_magnification_preserves_power_spectra(grids, physical_cosmo):
+    """Tests that lens magnification does not modify the underlying power spectra."""
+    baseline = Model(**grids).power_spectra(physical_cosmo)
+
+    magnified = Model(
+        **grids,
+        magnification={"alpha_lens": 1.5},
+    ).power_spectra(physical_cosmo)
+
+    assert baseline.keys() == magnified.keys()
+
+    k = np.geomspace(1e-3, 10.0, 32)
+    a = np.array([0.6, 0.8, 1.0])
+
+    for name in baseline:
+        np.testing.assert_allclose(
+            magnified[name](k, a),
+            baseline[name](k, a),
+            rtol=1e-12,
+            atol=0.0,
+        )
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        {"A_IA"},
+        {"alpha_lens"},
+        {"A_IA_0", "A_IA_2"},
+        {"alpha_lens_0", "alpha_lens_3"},
+        {"A_IA_2", "alpha_lens_0", "log10Mmin_0"},
+        set(),
+    ],
+)
+def test_model_accepts_tomographic_forecast_parameters(names):
+    """Tests that valid tomographic forecast parameter names are accepted."""
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        intrinsic_alignments={},
+        magnification={},
+    )
+
+    model.validate_forecast_parameters(names)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        {"A_IA", "A_IA_0"},
+        {"alpha_lens", "alpha_lens_0"},
+        {"A_IA_-1"},
+        {"A_IA_01"},
+        {"A_IA_x"},
+        {"alpha_lens_"},
+        {"alpha_lens_1.5"},
+        {"C1rhocrit_0"},
+        {"b_g_0"},
+        {"unknown"},
+    ],
+)
+def test_model_rejects_invalid_tomographic_forecast_parameters(names):
+    """Tests that invalid tomographic forecast parameter names are rejected."""
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        intrinsic_alignments={},
+        magnification={},
+    )
+
+    with pytest.raises(ValueError):
+        model.validate_forecast_parameters(names)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["A_IA", "A_IA_0", "alpha_lens", "alpha_lens_0"],
+)
+def test_model_rejects_disabled_tomographic_forecast_parameters(name):
+    """Tests that disabled systematics cannot be varied in forecasts."""
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+    )
+
+    with pytest.raises(ValueError, match="non-forecastable"):
+        model.validate_forecast_parameters({name})
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        1.0,
+        [1.0, 1.0],
+        np.array([1.0, 1.0]),
+        {2: 1.0, 4: 1.0},
+    ],
+)
+def test_model_resolves_partial_tomographic_overrides(configuration):
+    """Tests that partial overrides preserve unvaried tomographic parameters."""
+    from types import SimpleNamespace
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        intrinsic_alignments={"A_IA": configuration},
+        magnification={"alpha_lens": [1.5, 2.0]},
+    )
+
+    tomography = {
+        "lens_result": SimpleNamespace(bin_indices=[0, 3]),
+        "source_result": SimpleNamespace(bin_indices=[2, 4]),
+    }
+
+    resolved = model.resolve_parameters(
+        tomography,
+        A_IA_4=2.5,
+        alpha_lens_0=3.0,
+        log10Mmin_0=12.5,
+    )
+
+    assert resolved == {
+        "A_IA": {2: 1.0, 4: 2.5},
+        "alpha_lens": {0: 3.0, 3: 2.0},
+        "log10Mmin_0": 12.5,
+    }
+
+    repeated = model.resolve_parameters(
+        tomography,
+        A_IA_2=-1.0,
+        alpha_lens_3=4.0,
+    )
+
+    assert repeated == {
+        "A_IA": {2: -1.0, 4: 1.0},
+        "alpha_lens": {0: 1.5, 3: 4.0},
+    }
+
+    assert resolved["A_IA"] == {2: 1.0, 4: 2.5}
+    assert resolved["alpha_lens"] == {0: 3.0, 3: 2.0}
+
+
+def test_model_preserves_unvaried_redshift_evolution():
+    """Tests that per-bin overrides preserve evolution in unvaried bins."""
+    from types import SimpleNamespace
+
+    z = np.array([0.0, 0.5, 1.0])
+    amplitude = np.array([1.0, 2.0, 3.0])
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        intrinsic_alignments={"A_IA": (z, amplitude)},
+    )
+
+    tomography = {
+        "source_result": SimpleNamespace(bin_indices=[2, 4]),
+    }
+
+    resolved = model.resolve_parameters(tomography, A_IA_4=5.0)
+
+    assert resolved["A_IA"][4] == 5.0
+
+    np.testing.assert_array_equal(resolved["A_IA"][2][0], z)
+    np.testing.assert_array_equal(resolved["A_IA"][2][1], amplitude)
+
+    np.testing.assert_array_equal(model.intrinsic_alignments["A_IA"][0], z)
+    np.testing.assert_array_equal(model.intrinsic_alignments["A_IA"][1], amplitude)
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"A_IA_0": 1.0},
+        {"A_IA_3": 1.0},
+        {"alpha_lens_2": 2.0},
+        {"alpha_lens_4": 2.0},
+        {"A_IA_02": 1.0},
+        {"A_IA_x": 1.0},
+        {"A_IA_2": np.nan},
+        {"alpha_lens_0": np.inf},
+        {"A_IA": 1.0, "A_IA_2": 2.0},
+        {"alpha_lens": 1.0, "alpha_lens_3": 2.0},
+    ],
+)
+def test_model_rejects_invalid_tomographic_overrides(parameters):
+    """Tests that invalid tomographic parameter overrides are rejected."""
+    from types import SimpleNamespace
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        intrinsic_alignments={},
+        magnification={},
+    )
+
+    tomography = {
+        "lens_result": SimpleNamespace(bin_indices=[0, 3]),
+        "source_result": SimpleNamespace(bin_indices=[2, 4]),
+    }
+
+    with pytest.raises(ValueError):
+        model.resolve_parameters(tomography, **parameters)

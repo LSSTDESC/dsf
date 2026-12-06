@@ -109,11 +109,14 @@ class DummyDeltaSigmaCalculator:
 
     instances = []
 
-    def __init__(self, pk2d_func=None, *, pk2d=None):
-        """Store the supplied power-spectrum input."""
+    def __init__(self, pk2d_func=None, *, model=None, pk2d=None, pk_gi=None):
+        """Store the supplied physical model or power-spectrum input."""
+        self.model = model
+        self.pk_gi = pk_gi
         self.pk2d_func = pk2d_func
         self.pk2d = pk2d
         self.calls = []
+        self.stacked_calls = []
         self.__class__.instances.append(self)
 
     def delta_sigma_lens_bin(
@@ -152,9 +155,35 @@ class DummyDeltaSigmaCalculator:
         pk2d_kwargs=None,
         *,
         h_ref=None,
+        reference_cosmo=None,
+        spectra=None,
+        **parameters,
     ):
         """Return stacked Delta Sigma profiles in tomography pair order."""
-        if self.pk2d is not None:
+        self.stacked_calls.append(
+            {
+                "cosmo": cosmo,
+                "reference_cosmo": reference_cosmo,
+                "h_ref": h_ref,
+                "tomography": tomography,
+                "spectra": spectra,
+                "parameters": dict(parameters),
+            }
+        )
+
+        if self.model is not None:
+            if spectra is None:
+                spectra = self.model.tomographic_power_spectra(
+                    cosmo=cosmo,
+                    tomography=tomography,
+                    h_ref=h_ref,
+                    **parameters,
+                )
+
+            self.stacked_calls[-1]["evaluated_spectra"] = spectra
+            pk2d_kwargs = spectra["pk_deltasigma"]
+
+        elif self.pk2d is not None:
             pk2d_kwargs = self.pk2d
         else:
             pk2d_kwargs = self.pk2d_func(cosmo=cosmo, **(pk2d_kwargs or {}))
@@ -580,6 +609,10 @@ def test_forecast_preserves_fiducial_reference_h(patched_dependencies):
 
     forecast = builder.prepare()
 
+    fiducial = DummyDeltaSigmaCalculator.instances[-1].stacked_calls[0]
+    assert fiducial["cosmo"] is forecast["context"]["cosmo"]
+    assert fiducial["reference_cosmo"] is forecast["context"]["cosmo"]
+
     assert forecast["context"]["h_ref"] == pytest.approx(0.7)
     assert forecast["context"]["cosmo"]["h"] == pytest.approx(0.7)
 
@@ -602,6 +635,13 @@ def test_forecast_preserves_fiducial_reference_h(patched_dependencies):
         builder.model(np.array([h]))
         calculator = DummyDeltaSigmaCalculator.instances[-1]
 
+        assert len(calculator.stacked_calls) == 1
+        stacked_call = calculator.stacked_calls[0]
+        assert stacked_call["reference_cosmo"] is forecast["context"]["cosmo"]
+        assert stacked_call["cosmo"]["h"] == pytest.approx(h)
+        assert stacked_call["h_ref"] == pytest.approx(0.7)
+        assert stacked_call["tomography"] is forecast["tomography"]
+
         for call in calculator.calls:
             assert call["cosmo"]["h"] == pytest.approx(h)
             assert call["h_ref"] == pytest.approx(0.7)
@@ -621,7 +661,7 @@ def test_forecast_accepts_configured_model(patched_dependencies):
 
     physical_model = Mock()
     physical_model.forecastable_parameters = frozenset({"amplitude"})
-    physical_model.power_spectra.side_effect = dummy_pk2d_func
+    physical_model.tomographic_power_spectra.side_effect = dummy_pk2d_func
 
     builder = make_builder(
         pk2d_func=None,
@@ -631,12 +671,16 @@ def test_forecast_accepts_configured_model(patched_dependencies):
     )
 
     assert builder.physical_model is physical_model
-    physical_model.power_spectra.assert_not_called()
+    physical_model.tomographic_power_spectra.assert_not_called()
+    physical_model.validate_forecast_parameters.assert_called_once_with(
+        {"amplitude"},
+    )
 
     forecast = builder.prepare()
 
-    physical_model.power_spectra.assert_called_once_with(
+    physical_model.tomographic_power_spectra.assert_called_once_with(
         cosmo=builder.cosmo,
+        tomography=forecast["tomography"],
         h_ref=0.7,
         amplitude=2.0,
     )
@@ -648,10 +692,11 @@ def test_forecast_accepts_configured_model(patched_dependencies):
 
     result = builder.model(np.array([5.0]))
 
-    assert physical_model.power_spectra.call_count == 2
+    assert physical_model.tomographic_power_spectra.call_count == 2
 
-    physical_model.power_spectra.assert_called_with(
+    physical_model.tomographic_power_spectra.assert_called_with(
         cosmo=builder.cosmo,
+        tomography=forecast["tomography"],
         h_ref=0.7,
         amplitude=5.0,
     )
@@ -675,7 +720,8 @@ def test_forecast_rejects_ambiguous_model_inputs(patched_dependencies, configura
         make_builder(**configuration)
 
 
-def test_forecast_reuses_fiducial_model_spectra(patched_dependencies):
+@pytest.mark.parametrize("with_ia", [False, True])
+def test_forecast_reuses_fiducial_model_spectra(patched_dependencies, with_ia):
     """Tests that fiducial preparation reuses a single spectrum evaluation."""
     from unittest.mock import Mock
 
@@ -685,9 +731,12 @@ def test_forecast_reuses_fiducial_model_spectra(patched_dependencies):
         "pk_gg": object(),
     }
 
+    if with_ia:
+        spectra["pk_gi"] = object()
+
     physical_model = Mock()
     physical_model.forecastable_parameters = frozenset({"amplitude"})
-    physical_model.power_spectra.return_value = spectra
+    physical_model.tomographic_power_spectra.return_value = spectra
 
     builder = make_builder(
         pk2d_func=None,
@@ -698,14 +747,17 @@ def test_forecast_reuses_fiducial_model_spectra(patched_dependencies):
 
     forecast = builder.prepare()
 
-    assert physical_model.power_spectra.call_count == 1
+    assert physical_model.tomographic_power_spectra.call_count == 1
 
     covariance_builder = forecast["covariance_builder"]
     calculator = forecast["calculator"]
 
     assert covariance_builder.kwargs["pk_gm"] is spectra["pk_gm"]
     assert covariance_builder.kwargs["pk_gg"] is spectra["pk_gg"]
-    assert calculator.pk2d is spectra["pk_deltasigma"]
+    assert calculator.model is physical_model
+    assert calculator.stacked_calls[0]["spectra"] is spectra
+    assert calculator.stacked_calls[0]["evaluated_spectra"] is spectra
+    assert calculator.stacked_calls[0]["parameters"] == {"amplitude": 2.0}
 
 
 def test_forecast_routes_cosmological_and_hod_parameters(patched_dependencies):
@@ -823,6 +875,8 @@ def test_forecast_rejects_invalid_evaluation_vectors(patched_dependencies, theta
         ("h", {}),
         ("f_c", {"baryons": {}}),
         ("A_IA", {"intrinsic_alignments": {}}),
+        ("C1rhocrit", {"intrinsic_alignments": {}}),
+        ("b_g", {"intrinsic_alignments": {}}),
     ],
 )
 def test_forecast_accepts_supported_parameters(patched_dependencies, parameter, configuration):
@@ -969,7 +1023,7 @@ def test_forecast_preserves_model_reference_h(patched_dependencies, h):
 
     physical_model = Mock()
     physical_model.forecastable_parameters = frozenset({"log10Mmin_0"})
-    physical_model.power_spectra.side_effect = dummy_pk2d_func
+    physical_model.tomographic_power_spectra.side_effect = dummy_pk2d_func
 
     builder = make_builder(
         cosmo=ccl.Cosmology(
@@ -988,28 +1042,41 @@ def test_forecast_preserves_model_reference_h(patched_dependencies, h):
 
     forecast = builder.prepare()
 
+    fiducial = DummyDeltaSigmaCalculator.instances[-1].stacked_calls[0]
+    assert fiducial["cosmo"] is forecast["context"]["cosmo"]
+    assert fiducial["reference_cosmo"] is forecast["context"]["cosmo"]
+
     assert forecast["context"]["h_ref"] == pytest.approx(0.7)
 
-    fiducial_call = physical_model.power_spectra.call_args.kwargs
+    fiducial_call = physical_model.tomographic_power_spectra.call_args.kwargs
 
     assert fiducial_call["cosmo"]["h"] == pytest.approx(0.7)
     assert fiducial_call["h_ref"] == pytest.approx(0.7)
+    assert fiducial_call["tomography"] is forecast["tomography"]
     assert fiducial_call["log10Mmin_0"] == pytest.approx(12.5)
 
     builder.model(np.array([h, 13.0]))
 
-    assert physical_model.power_spectra.call_count == 2
+    assert physical_model.tomographic_power_spectra.call_count == 2
 
-    varied_call = physical_model.power_spectra.call_args.kwargs
+    varied_call = physical_model.tomographic_power_spectra.call_args.kwargs
 
     assert varied_call["cosmo"]["h"] == pytest.approx(h)
     assert varied_call["h_ref"] == pytest.approx(0.7)
+    assert varied_call["tomography"] is forecast["tomography"]
     assert varied_call["log10Mmin_0"] == pytest.approx(13.0)
 
     assert builder.cosmo["h"] == pytest.approx(0.6)
     assert builder.context()["h_ref"] == pytest.approx(0.7)
 
     calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    assert len(calculator.stacked_calls) == 1
+    stacked_call = calculator.stacked_calls[0]
+    assert stacked_call["reference_cosmo"] is forecast["context"]["cosmo"]
+    assert stacked_call["cosmo"]["h"] == pytest.approx(h)
+    assert stacked_call["h_ref"] == pytest.approx(0.7)
+    assert stacked_call["tomography"] is forecast["tomography"]
 
     for call in calculator.calls:
         assert call["cosmo"]["h"] == pytest.approx(h)
@@ -1044,3 +1111,168 @@ def test_forecast_rejects_ambiguous_parameters(patched_dependencies, parameter):
         )
 
     physical_model.power_spectra.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "parameter,fiducial,varied",
+    [
+        ("A_IA", 1.0, 2.0),
+        ("C1rhocrit", 0.0134, 0.02),
+        ("b_g", 1.5, 2.5),
+    ],
+)
+def test_forecast_intrinsic_alignment_parameter_propagation(
+    patched_dependencies,
+    parameter,
+    fiducial,
+    varied,
+):
+    """Tests that IA parameter variations propagate to the theoretical data vector."""
+    from unittest.mock import Mock
+
+    gravitational = {"amplitude": 2.0}
+
+    fiducial_spectra = {
+        "pk_deltasigma": gravitational,
+        "pk_gm": object(),
+        "pk_gg": object(),
+        "pk_gi": object(),
+    }
+
+    varied_spectra = {
+        **fiducial_spectra,
+        "pk_gi": object(),
+    }
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({parameter})
+    physical_model.tomographic_power_spectra.side_effect = [
+        fiducial_spectra,
+        varied_spectra,
+    ]
+
+    builder = make_builder(
+        pk2d_func=None,
+        model=physical_model,
+        parameter_names=[parameter],
+        theta0=np.array([fiducial]),
+    )
+
+    forecast = builder.prepare()
+
+    physical_model.tomographic_power_spectra.assert_called_once_with(
+        cosmo=builder.cosmo,
+        tomography=forecast["tomography"],
+        h_ref=forecast["h_ref"],
+        **{parameter: fiducial},
+    )
+
+    fiducial_call = forecast["calculator"].stacked_calls[0]
+    assert fiducial_call["spectra"] is fiducial_spectra
+    assert fiducial_call["parameters"] == {parameter: fiducial}
+
+    builder.model(np.array([varied]))
+
+    assert physical_model.tomographic_power_spectra.call_count == 2
+
+    physical_model.tomographic_power_spectra.assert_called_with(
+        cosmo=builder.cosmo,
+        tomography=forecast["tomography"],
+        h_ref=forecast["h_ref"],
+        **{parameter: varied},
+    )
+
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    assert calculator.model is physical_model
+
+    call = calculator.stacked_calls[-1]
+
+    assert call["spectra"] is None
+    assert call["evaluated_spectra"] is varied_spectra
+    assert call["evaluated_spectra"]["pk_gi"] is varied_spectra["pk_gi"]
+    assert call["evaluated_spectra"]["pk_deltasigma"] is gravitational
+    assert call["parameters"] == {parameter: varied}
+
+    assert call["cosmo"] is builder.cosmo
+    assert call["reference_cosmo"] is forecast["cosmo"]
+    assert call["h_ref"] == forecast["h_ref"]
+    assert call["tomography"] is forecast["tomography"]
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        ["A_IA_2", "A_IA_3"],
+        ["alpha_lens_0", "alpha_lens_1"],
+        ["A_IA_2", "alpha_lens_1"],
+        ["A_IA", "alpha_lens"],
+        ["A_IA_4", "log10Mmin_0"],
+    ],
+)
+def test_forecast_forwards_tomographic_parameters(
+    patched_dependencies,
+    parameters,
+):
+    """Tests that Forecast delegates tomographic parameter overrides unchanged."""
+    from unittest.mock import Mock
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({"A_IA", "alpha_lens", "log10Mmin_0"})
+    physical_model.tomographic_power_spectra.side_effect = dummy_pk2d_func
+
+    fiducial = np.array([1.0, 2.0])
+    varied = np.array([1.5, 2.5])
+
+    builder = make_builder(
+        pk2d_func=None,
+        model=physical_model,
+        parameter_names=parameters,
+        theta0=fiducial,
+    )
+
+    physical_model.validate_forecast_parameters.assert_called_once_with(
+        set(parameters),
+    )
+
+    forecast = builder.prepare()
+
+    fiducial_parameters = dict(zip(parameters, fiducial, strict=True))
+
+    physical_model.tomographic_power_spectra.assert_called_once_with(
+        cosmo=forecast["cosmo"],
+        tomography=forecast["tomography"],
+        h_ref=forecast["h_ref"],
+        **fiducial_parameters,
+    )
+
+    calculator = forecast["calculator"]
+    assert calculator.model is physical_model
+
+    fiducial_call = calculator.stacked_calls[0]
+
+    assert fiducial_call["parameters"] == fiducial_parameters
+    assert fiducial_call["spectra"] is not None
+
+    result = builder.model(varied)
+
+    varied_parameters = dict(zip(parameters, varied, strict=True))
+
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
+    varied_call = calculator.stacked_calls[0]
+
+    assert calculator.model is physical_model
+    assert varied_call["parameters"] == varied_parameters
+    assert varied_call["spectra"] is None
+    assert varied_call["tomography"] is forecast["tomography"]
+    assert varied_call["reference_cosmo"] is forecast["cosmo"]
+    assert varied_call["h_ref"] == forecast["h_ref"]
+
+    assert physical_model.tomographic_power_spectra.call_count == 2
+
+    assert fiducial_call["parameters"] == fiducial_parameters
+    assert result.shape == forecast["data_vector"].shape
+    assert np.all(np.isfinite(result))
+
+    assert len(DummyTomographyBuilder.instances) == 1
+    assert len(DummyDeltaSigmaCovarianceBuilder.instances) == 1

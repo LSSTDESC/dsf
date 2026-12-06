@@ -135,12 +135,9 @@ class Forecast:
                     f"Ambiguous cosmological and model parameters: {sorted(ambiguous)}."
                 )
 
-            unknown = names - _COSMOLOGY_PARAMETERS - model.forecastable_parameters
-
-            if unknown:
-                raise ValueError(
-                    f"Unknown, disabled, or non-forecastable model parameters: {sorted(unknown)}."
-                )
+            model.validate_forecast_parameters(
+                names - _COSMOLOGY_PARAMETERS,
+            )
 
         self.r = np.asarray(r, dtype=float)
         self.rp_bin_edges = np.asarray(rp_bin_edges, dtype=float)
@@ -191,9 +188,16 @@ class Forecast:
         fiducial_cosmo = model_inputs["cosmo"]
         h_ref = resolve_h(fiducial_cosmo, None)
 
+        tomography = self.tomography.prepare_bins(
+            cosmo=fiducial_cosmo,
+            area_deg2=self.area_deg2,
+            h_ref=h_ref,
+        )
+
         if self.physical_model is not None:
-            pk2d_spectra = self.physical_model.power_spectra(
+            pk2d_spectra = self.physical_model.tomographic_power_spectra(
                 cosmo=fiducial_cosmo,
+                tomography=tomography,
                 h_ref=h_ref,
                 **model_inputs["pk2d_kwargs"],
             )
@@ -202,12 +206,6 @@ class Forecast:
                 cosmo=fiducial_cosmo,
                 **model_inputs["pk2d_kwargs"],
             )
-
-        tomography = self.tomography.prepare_bins(
-            cosmo=fiducial_cosmo,
-            area_deg2=self.area_deg2,
-            h_ref=h_ref,
-        )
 
         self._log(
             "[1/5] Done: tomography built "
@@ -289,16 +287,28 @@ class Forecast:
             "[5/5] Computing fiducial Delta Sigma data vector in selected lens-source pair order..."
         )
 
-        calculator = DataVector(
-            pk2d=pk2d_spectra["pk_deltasigma"],
-        )
+        if self.physical_model is not None:
+            calculator = DataVector(model=self.physical_model)
+            evaluation_kwargs = {
+                "spectra": pk2d_spectra,
+                **model_inputs["pk2d_kwargs"],
+            }
+        else:
+            calculator = DataVector(
+                pk2d=pk2d_spectra["pk_deltasigma"],
+                pk_gi=pk2d_spectra.get("pk_gi"),
+            )
+            evaluation_kwargs = {}
+
         context["calculator"] = calculator
 
         data_vector = calculator.stacked_delta_sigma(
             r=self.r,
             tomography=tomography,
             cosmo=fiducial_cosmo,
+            reference_cosmo=fiducial_cosmo,
             h_ref=h_ref,
+            **evaluation_kwargs,
         )
         data_vector, cov = validate_forecast_vector_and_covariance(data_vector, cov)
 
@@ -377,21 +387,23 @@ class Forecast:
         pk2d_kwargs = model_inputs["pk2d_kwargs"]
 
         if self.physical_model is not None:
-            spectra = self.physical_model.power_spectra(
-                cosmo=cosmo,
-                h_ref=context["h_ref"],
-                **pk2d_kwargs,
-            )
+            calculator = DataVector(model=self.physical_model)
+            evaluation_kwargs = pk2d_kwargs
         else:
             spectra = self.pk2d_func(cosmo=cosmo, **pk2d_kwargs)
+            calculator = DataVector(
+                pk2d=spectra["pk_deltasigma"],
+                pk_gi=spectra.get("pk_gi"),
+            )
+            evaluation_kwargs = {}
 
-        return DataVector(
-            pk2d=spectra["pk_deltasigma"],
-        ).stacked_delta_sigma(
+        return calculator.stacked_delta_sigma(
             r=self.r,
             tomography=context["tomography"],
             cosmo=cosmo,
+            reference_cosmo=context["cosmo"],
             h_ref=context["h_ref"],
+            **evaluation_kwargs,
         )
 
     def context(self) -> dict[str, Any]:

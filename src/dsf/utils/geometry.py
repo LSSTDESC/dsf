@@ -58,6 +58,7 @@ def survey_volume_from_edges(
 
     return float(area_sr * volume * resolve_h(cosmo, h_ref) ** 3)
 
+
 def lens_number_density_3d_from_angular_density(
     cosmo: ccl.Cosmology,
     *,

@@ -38,8 +38,8 @@ from dsf.covariance.ingredients.noise import projected_shape_noise, shot_noise
 from dsf.covariance.ingredients.power_spectrum import (
     lens_averaged_power_spectrum,
 )
-from dsf.covariance.ingredients.sigma_crit import effective_squared_sigma_crit
 from dsf.hankel.transform import HankelTransform
+from dsf.lensing.sigma_crit import effective_squared_sigma_crit
 from dsf.tomography.population import complete_population_stats
 from dsf.utils.converters import (
     projected_critical_density_h,

@@ -12,7 +12,7 @@ Submodules
    dsf.covariance.ingredients.geometry
    dsf.covariance.ingredients.noise
    dsf.covariance.ingredients.power_spectrum
-   dsf.covariance.ingredients.sigma_crit
+   dsf.lensing.sigma_crit
 
 Module contents
 ---------------

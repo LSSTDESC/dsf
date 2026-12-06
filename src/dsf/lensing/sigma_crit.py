@@ -1,4 +1,4 @@
-"""Critical-surface-density ingredients for Delta Sigma covariance calculations.
+"""Critical-surface-density ingredients for theoretical galaxy-galaxy lensing.
 
 This module computes inverse comoving critical surface densities and effective
 source-noise conversion factors for lens-source tomographic bin pairs.

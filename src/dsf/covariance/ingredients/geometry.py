@@ -14,6 +14,10 @@ import numpy as np
 import pyccl as ccl
 from scipy.interpolate import PchipInterpolator
 
+from dsf.lensing.sigma_crit import (
+    _sigma_crit_inverse_grid,
+    effective_squared_sigma_crit,
+)
 from dsf.utils.converters import (
     comoving_distance_h,
     resolve_h,
@@ -32,11 +36,6 @@ from dsf.utils.validators import (
     validate_redshift_distribution,
     validate_redshift_edges,
     validate_strictly_increasing,
-)
-
-from .sigma_crit import (
-    _sigma_crit_inverse_grid,
-    effective_squared_sigma_crit,
 )
 
 __all__ = [
@@ -205,10 +204,6 @@ def delta_pi_gm_gg_from_window(
     )
 
     return float(trapezoid_integral(window_use, pi_use))
-
-
-
-
 
 
 def pi_limits_from_lens_edges(

@@ -38,6 +38,7 @@ from dsf.utils.types import ArrayLike, FloatArray, ScalarOrPerBin
 from dsf.utils.validators import (
     validate_forecast_vector_and_covariance,
     validate_parameter_names,
+    validate_positive_strictly_increasing_1d_array,
 )
 
 __all__ = [
@@ -90,9 +91,11 @@ class Forecast:
                 power spectra, respectively.
             theta0: Fiducial parameter vector used as the expansion point for
                 forecast calculations.
-            r: Projected comoving radii in Mpc/h where Delta Sigma is evaluated.
+            r: Representative projected comoving radii in Mpc/h where
+                Delta Sigma is evaluated, one per covariance radial bin.
             rp_bin_edges: Projected comoving radius bin edges in Mpc/h used
-                when constructing the covariance.
+                when constructing the covariance. Must contain len(r) + 1 values,
+                with each radius lying within its corresponding bin.
             area_deg2: Survey overlap area in square degrees.
             sigma_e: Source ellipticity dispersion used for the shape-noise
                 contribution to the covariance.
@@ -139,8 +142,16 @@ class Forecast:
                 names - _COSMOLOGY_PARAMETERS,
             )
 
-        self.r = np.asarray(r, dtype=float)
-        self.rp_bin_edges = np.asarray(rp_bin_edges, dtype=float)
+        self.r = validate_positive_strictly_increasing_1d_array(r, "r", min_size=1)
+        self.rp_bin_edges = validate_positive_strictly_increasing_1d_array(
+            rp_bin_edges, "rp_bin_edges"
+        )
+
+        if self.rp_bin_edges.size != self.r.size + 1:
+            raise ValueError("rp_bin_edges must contain exactly len(r) + 1 values.")
+
+        if np.any(self.r < self.rp_bin_edges[:-1]) or np.any(self.r > self.rp_bin_edges[1:]):
+            raise ValueError("Each radius must lie within its corresponding radial bin.")
 
         self.area_deg2 = float(area_deg2)
         self.sigma_e = sigma_e

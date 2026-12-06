@@ -277,6 +277,7 @@ def test_forecast_parameter_evaluation(
             r=builder.r,
             tomography=result["tomography"],
             cosmo=cosmo,
+            reference_cosmo=result["cosmo"],
             h_ref=0.7,
         )
 
@@ -312,3 +313,189 @@ def test_forecast_parameter_evaluation(
     assert builder.context()["h_ref"] == pytest.approx(0.7)
     assert builder.cosmo["h"] == pytest.approx(0.67)
     assert builder.physical_model.galaxy_parameters["log10Mmin_0"] == 12.5
+
+
+def test_derivkit_integration(forecast_builder, prepared_forecast):
+    """Tests that DSF forecast products support Fisher and DALI calculations."""
+    if len(prepared_forecast["bin_pairs"]) != 1:
+        pytest.skip("Single-pair integration benchmark.")
+
+    vector = prepared_forecast["data_vector"].copy()
+    covariance = prepared_forecast["cov"].copy()
+
+    kit = forecast_builder.forecastkit()
+    n_parameters = forecast_builder.theta0.size
+
+    fisher = kit.fisher(
+        method="finite",
+        stepsize=1e-2,
+        num_points=3,
+    )
+
+    dali = kit.dali(
+        method="finite",
+        forecast_order=2,
+        stepsize=1e-2,
+        num_points=3,
+    )
+
+    assert fisher.shape == (n_parameters, n_parameters)
+    assert np.all(np.isfinite(fisher))
+
+    np.testing.assert_allclose(fisher, fisher.T)
+
+    assert set(dali) == {1, 2}
+    assert dali[1][0].shape == (n_parameters,) * 2
+    assert dali[2][0].shape == (n_parameters,) * 3
+    assert dali[2][1].shape == (n_parameters,) * 4
+
+    for multiplet in dali.values():
+        for tensor in multiplet:
+            assert np.all(np.isfinite(tensor))
+
+    np.testing.assert_array_equal(prepared_forecast["data_vector"], vector)
+    np.testing.assert_array_equal(prepared_forecast["cov"], covariance)
+
+
+def test_combined_systematics_forecast():
+    """Tests that Forecast connects physical systematics and Gaussian covariance."""
+    cosmo = ccl.Cosmology(
+        Omega_c=0.25,
+        Omega_b=0.05,
+        h=0.7,
+        n_s=0.96,
+        sigma8=0.81,
+        transfer_function="eisenstein_hu",
+        matter_power_spectrum="halofit",
+    )
+
+    model = Model(
+        k_array=np.geomspace(1e-4, 1e2, 256),
+        a_array=np.linspace(0.4, 1.0, 32),
+        intrinsic_alignments={"A_IA": 1.0},
+        magnification={"alpha_lens": 2.0},
+    )
+
+    zl = np.linspace(0.2, 0.8, 51)
+    zs = np.linspace(0.1, 2.5, 241)
+
+    tomography = Tomography(
+        lens={
+            "z": zl,
+            "nz": np.exp(-zl),
+            "config": {
+                "kind": "specz",
+                "bins": {
+                    "scheme": "equipopulated",
+                    "n_bins": 1,
+                },
+                "sample_properties": {
+                    "number_density": {
+                        "n_gal_comoving_h3_mpc3": 3e-4,
+                    },
+                },
+            },
+        },
+        source={
+            "z": zs,
+            "nz": zs**2 * np.exp(-3.0 * zs),
+            "config": {
+                "kind": "photoz",
+                "bins": {
+                    "scheme": "equipopulated",
+                    "n_bins": 2,
+                },
+                "uncertainties": {
+                    "scatter_scale": 0.1,
+                    "mean_offset": 0.0,
+                },
+                "sample_properties": {
+                    "number_density": {
+                        "n_gal_arcmin2": 20.0,
+                        "fraction_mode": "parent",
+                    },
+                },
+            },
+        },
+        overlap_threshold=1.0,
+        source_behind_lens=True,
+    )
+
+    edges = np.geomspace(2.0, 20.0, 6)
+    radii = np.sqrt(edges[:-1] * edges[1:])
+
+    builder = Forecast(
+        cosmo=cosmo,
+        model=model,
+        tomography=tomography,
+        theta0=[1.0, 2.0],
+        parameter_names=["A_IA", "alpha_lens"],
+        r=radii,
+        rp_bin_edges=edges,
+        area_deg2=1000.0,
+        sigma_e=0.26,
+        covariance_kwargs={
+            "pair_weighted_noise": True,
+            "k": np.geomspace(1e-3, 30.0, 5000),
+            "hankel": {
+                "r_min": 0.5,
+                "r_max": 25.0,
+                "k_min": 0.01,
+                "k_max": 30.0,
+                "n_zeros": 5000,
+                "taper": False,
+            },
+        },
+        verbose=False,
+    )
+
+    result = builder.prepare()
+
+    fiducial = result["data_vector"].copy()
+    covariance = result["cov"].copy()
+
+    assert len(result["bin_pairs"]) > 0
+    assert result["bin_pairs"] == result["cov_pairs"]
+
+    size = len(result["bin_pairs"]) * radii.size
+
+    assert fiducial.shape == (size,)
+    assert covariance.shape == (size, size)
+    assert np.all(np.isfinite(fiducial))
+    assert np.all(np.isfinite(covariance))
+
+    np.testing.assert_allclose(covariance, covariance.T, rtol=1e-10, atol=0.0)
+    assert np.min(np.linalg.eigvalsh(covariance)) > 0.0
+
+    no_ia = builder.model([0.0, 2.0])
+    no_mag = builder.model([1.0, 1.0])
+    baseline = builder.model([0.0, 1.0])
+
+    for vector in (no_ia, no_mag, baseline):
+        assert vector.shape == fiducial.shape
+        assert np.all(np.isfinite(vector))
+
+    assert not np.allclose(fiducial, no_ia)
+    assert not np.allclose(fiducial, no_mag)
+
+    np.testing.assert_allclose(
+        builder.model(builder.theta0),
+        fiducial,
+        rtol=1e-10,
+        atol=0.0,
+    )
+
+    np.testing.assert_array_equal(result["data_vector"], fiducial)
+    np.testing.assert_array_equal(result["cov"], covariance)
+
+    print(f"\nSelected bin pairs: {result['bin_pairs']}")
+    print(f"Data vector shape: {fiducial.shape}")
+    print(f"Covariance shape: {covariance.shape}")
+
+    for name, vector in (
+        ("IA", no_ia),
+        ("Magnification", no_mag),
+        ("Combined systematics", baseline),
+    ):
+        response = np.linalg.norm(fiducial - vector) / np.linalg.norm(baseline)
+        print(f"{name}: relative response={response:.6e}")

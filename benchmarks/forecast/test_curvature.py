@@ -22,6 +22,7 @@ def curvature_forecast():
     )
 
     model = Model(
+        halo={"mass_def": "200m"},
         k_array=np.geomspace(1e-4, 50.0, 128),
         a_array=np.linspace(0.25, 1.0, 20),
         galaxy_parameters={
@@ -99,6 +100,7 @@ def test_physical_curvature_response(curvature_forecast, omega_k):
         r=builder.r,
         tomography=result["tomography"],
         cosmo=cosmo,
+        reference_cosmo=result["cosmo"],
         h_ref=0.7,
     )
 

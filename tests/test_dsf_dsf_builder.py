@@ -241,7 +241,7 @@ def make_builder(**overrides):
         "theta0": np.array([1.0, 2.0], dtype=float),
         "parameter_names": ["alpha", "beta"],
         "r": np.array([7.0, 14.0, 21.0], dtype=float),
-        "rp_bin_edges": np.array([1.0, 2.0, 3.0, 4.0], dtype=float),
+        "rp_bin_edges": np.array([5.0, 10.0, 17.0, 25.0], dtype=float),
         "area_deg2": 100.0,
         "verbose": False,
     }
@@ -1276,3 +1276,48 @@ def test_forecast_forwards_tomographic_parameters(
 
     assert len(DummyTomographyBuilder.instances) == 1
     assert len(DummyDeltaSigmaCovarianceBuilder.instances) == 1
+
+
+@pytest.mark.parametrize(
+    "r,edges,message",
+    [
+        ([7.0, 14.0], [5.0, 10.0, 17.0, 25.0], "len"),
+        ([7.0, 14.0, 30.0], [5.0, 10.0, 17.0, 25.0], "corresponding"),
+        ([4.0, 14.0, 21.0], [5.0, 10.0, 17.0, 25.0], "corresponding"),
+        ([7.0, 11.0, 16.0], [5.0, 10.0, 17.0, 25.0], "corresponding"),
+        ([7.0, 7.0, 21.0], [5.0, 10.0, 17.0, 25.0], "increasing"),
+        ([0.0, 14.0, 21.0], [5.0, 10.0, 17.0, 25.0], "positive"),
+        ([7.0, 14.0, 21.0], [5.0, 10.0, 10.0, 25.0], "increasing"),
+        ([7.0, 14.0, 21.0], [0.0, 10.0, 17.0, 25.0], "positive"),
+    ],
+)
+def test_forecast_rejects_invalid_radial_grids(
+    patched_dependencies,
+    r,
+    edges,
+    message,
+):
+    """Tests that Forecast rejects inconsistent or invalid radial grids."""
+    with pytest.raises(ValueError, match=message):
+        make_builder(r=r, rp_bin_edges=edges)
+
+
+@pytest.mark.parametrize(
+    "r,edges",
+    [
+        ([7.0], [5.0, 10.0]),
+        ([5.0, 10.0, 17.0], [5.0, 10.0, 17.0, 25.0]),
+        ([10.0, 17.0, 25.0], [5.0, 10.0, 17.0, 25.0]),
+        ([7.0, 14.0, 21.0], [5.0, 10.0, 17.0, 25.0]),
+    ],
+)
+def test_forecast_accepts_valid_radial_grids(
+    patched_dependencies,
+    r,
+    edges,
+):
+    """Tests that Forecast accepts consistent representative radii and bin edges."""
+    builder = make_builder(r=r, rp_bin_edges=edges)
+
+    np.testing.assert_array_equal(builder.r, r)
+    np.testing.assert_array_equal(builder.rp_bin_edges, edges)

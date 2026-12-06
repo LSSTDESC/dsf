@@ -109,6 +109,7 @@ def test_custom_forecast_reference_h(custom_forecast, h):
         r=custom_forecast.r,
         tomography=result["tomography"],
         cosmo=cosmo,
+        reference_cosmo=result["cosmo"],
         h_ref=0.7,
     )
 

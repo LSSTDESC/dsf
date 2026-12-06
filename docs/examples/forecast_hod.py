@@ -57,14 +57,17 @@ tomography = Tomography(
     source_behind_lens=True,
 )
 
+edges = np.geomspace(2.0, 25.0, 6)
+radii = np.sqrt(edges[:-1] * edges[1:])
+
 builder = Forecast(
     cosmo=cosmo,
     model=physical_model,
     tomography=tomography,
     theta0=theta0,
     parameter_names=names,
-    r=np.geomspace(2.0, 25.0, 5),
-    rp_bin_edges=np.geomspace(2.0, 25.0, 6),
+    r=radii,
+    rp_bin_edges=edges,
     area_deg2=1000.0,
     sigma_e=0.26,
 )

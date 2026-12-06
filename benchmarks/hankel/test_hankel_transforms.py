@@ -2,14 +2,12 @@
 
 import numpy as np
 import pyccl as ccl
-import pytest
 from scipy.special import jv
 
 from dsf.hankel.transform import HankelTransform
 from dsf.utils.integrators import trapezoid_integral
 
 
-@pytest.mark.slow
 def test_hankel_spherical_fftlog_matches_ccl():
     """Tests that fftlog hankel_spherical agrees with the CCL transform."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -30,7 +28,6 @@ def test_hankel_spherical_fftlog_matches_ccl():
     assert np.allclose(xi_dsf, xi_ccl, rtol=0.005, atol=0)
 
 
-@pytest.mark.slow
 def test_hankel_projected_fftlog_matches_direct_integration():
     """Tests that fftlog hankel_projected agrees with direct Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -58,7 +55,6 @@ def test_hankel_projected_fftlog_matches_direct_integration():
     assert np.allclose(dsf_result, direct_integ_result, rtol=0.005, atol=0)
 
 
-@pytest.mark.slow
 def test_hankel_projected_matrix_zeros_matches_direct_integration():
     """Tests that matrix_zeros hankel_projected agrees with direct Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -99,7 +95,6 @@ def test_hankel_projected_matrix_zeros_matches_direct_integration():
     assert np.allclose(dsf_result, direct_integ_result, rtol=0.005, atol=0)
 
 
-@pytest.mark.slow
 def test_hankel_projected_covariance_matrix_zeros_matches_direct_integration():
     """Tests that matrix_zeros covariance agrees with direct 2D Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -146,7 +141,6 @@ def test_hankel_projected_covariance_matrix_zeros_matches_direct_integration():
     )
 
 
-@pytest.mark.slow
 def test_hankel_projected_matrix_direct_matches_direct_integration():
     """Tests that matrix_direct hankel_projected agrees with direct Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -184,7 +178,6 @@ def test_hankel_projected_matrix_direct_matches_direct_integration():
     assert np.allclose(dsf_result, direct_integ_result, rtol=0.005, atol=0)
 
 
-@pytest.mark.slow
 def test_hankel_projected_covariance_matrix_direct_matches_direct_integration():
     """Tests that matrix_direct covariance agrees with direct 2D Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -228,7 +221,6 @@ def test_hankel_projected_covariance_matrix_direct_matches_direct_integration():
     )
 
 
-@pytest.mark.slow
 def test_hankel_projected_covariance_agrees_between_zeros_and_direct():
     """Tests that the projected covariance from matrix_zeros and matrix_direct backends agree."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()

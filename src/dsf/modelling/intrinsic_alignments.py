@@ -1,4 +1,4 @@
-"""Nonlinear alignment power-spectrum models."""
+"""Intrinsic alignment power-spectrum models."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import numpy as np
 import pyccl as ccl
 from numpy.typing import NDArray
 
-from dsf.data_vector.profiles import density_weighted_power_spectrum
 from dsf.utils.validators import validate_finite_scalar, validate_pk2d_grids
 
 __all__ = ["pk2d_nla"]
@@ -70,11 +69,9 @@ def pk2d_nla(
         is_logp=False,
     )
 
-    def pk_gi_power(cosmo, k, a):
-        """Evaluate the galaxy-intrinsic power spectrum."""
-        return pk2d(k, a, cosmo=cosmo)
+    rho_m = cosmo.rho_x(1.0, "matter", is_comoving=True)
 
     return {
-        "pk_deltasigma": density_weighted_power_spectrum(cosmo, pk_gi_power),
+        "pk_deltasigma": rho_m * pk2d,
         "pk_gi": pk2d,
     }

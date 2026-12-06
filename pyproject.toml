@@ -45,7 +45,7 @@ dependencies = [
   "pyyaml",
   "pyccl",
   "astropy",
-  "pybinny>=2.0.0",
+  "pybinny>=2.2.0",
   "derivkit>=1.5.0",
   "cmasher",
   "getdist",

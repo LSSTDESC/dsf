@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pyccl as ccl
 import yaml
 from binny.analysis import (
     make_bin_combo_filter,
-    population_stats,
     shape_stats,
 )
-from binny.surveys import build_survey_tomography
+from binny.surveys import build_survey_tomography, survey_population_stats
 from binny.tomography import (
     Tomography as BinnyTomography,
 )
@@ -22,6 +22,8 @@ from binny.tomography import (
     build_tomography_from_spec,
 )
 
+from dsf.tomography.population import complete_population_stats
+from dsf.utils.geometry import survey_volume_from_edges
 from dsf.utils.types import BinPairs, TomographyInputs
 
 __all__ = ["Tomography"]
@@ -51,7 +53,12 @@ class Tomography:
         self.source = (
             dict(source)
             if source is not None
-            else {"survey": "lsst", "role": "source", "year": "1"}
+            else {
+                "survey": "lsst",
+                "role": "source",
+                "year": "1",
+                "fraction_mode": "selected",
+            }
         )
 
         self.overlap_threshold = float(overlap_threshold)
@@ -135,14 +142,31 @@ class Tomography:
             if any(not np.isfinite(f) or f < 0.0 for f in fractions.values()):
                 raise ValueError("population_fractions must be finite and nonnegative.")
 
-            if not np.isclose(sum(fractions.values()), 1.0, rtol=1e-6, atol=1e-8):
-                raise ValueError("population_fractions must sum to one.")
-
             result = build_predefined_tomography(
                 z=config["z"],
                 bins=bins,
                 normalize_bins=spec.get("normalize_bins", False),
+                include_metadata=True,
             )
+
+            bin_edges = spec.get("bin_edges")
+
+            if bin_edges is not None:
+                bin_edges = np.asarray(bin_edges, dtype=float)
+
+                if (
+                    bin_edges.ndim != 1
+                    or bin_edges.size != len(result.bins) + 1
+                    or not np.all(np.isfinite(bin_edges))
+                    or np.any(bin_edges < 0.0)
+                    or not np.all(np.diff(bin_edges) > 0.0)
+                ):
+                    raise ValueError(
+                        "bin_edges must contain one more value than the number "
+                        "of bins and be finite, nonnegative, and strictly increasing."
+                    )
+
+                bin_edges = bin_edges.tolist()
 
             return BinnyTomography(
                 z=result.z,
@@ -154,11 +178,10 @@ class Tomography:
                 },
                 metadata={
                     **result.metadata,
-                    **(config.get("tomo_meta") or {}),
                     "bins": {
                         **result.metadata.get("bins", {}),
-                        **(config.get("tomo_meta") or {}).get("bins", {}),
                         "frac_per_bin": fractions,
+                        "bin_edges": bin_edges,
                     },
                 },
                 survey_metadata=result.survey_metadata,
@@ -178,39 +201,90 @@ class Tomography:
         raise ValueError("Custom tomography requires 'z' and 'nz', or 'z' and 'bins'.")
 
     @staticmethod
-    def _population_stats(result: BinnyTomography) -> dict[str, Any]:
-        """Return Binny population statistics using survey number densities."""
-        density = result.spec.get("sample_properties", {}).get("number_density", {})
+    def _complete_population(
+        result: BinnyTomography,
+        population: Mapping[str, Any],
+        *,
+        cosmo: ccl.Cosmology,
+        area_deg2: float,
+        h_ref: float | None = None,
+    ) -> dict[str, Any]:
+        """Complete population statistics using nominal bin volumes.
 
-        kwargs: dict[str, Any] = {"decimal_places": 4}
+        Args:
+            result: Binny tomography result.
+            population: Population statistics returned by Binny.
+            cosmo: CCL cosmology.
+            area_deg2: Survey area in square degrees.
+            h_ref: Reference little-h defining comoving units.
 
-        if "n_gal_arcmin2" in density:
-            kwargs["density_total"] = float(density["n_gal_arcmin2"])
+        Returns:
+            Population statistics including theoretical survey volumes.
+        """
+        indices = sorted(result.bins)
+        edges = result.metadata["bins"].get("bin_edges")
 
-        stats = dict(population_stats(result.bins, result.metadata, **kwargs))
+        if edges is None:
+            raise ValueError("Theoretical population statistics require nominal bin_edges.")
 
-        if "density_per_bin" in stats:
-            return stats
+        edges = np.asarray(edges, dtype=float)
 
-        if "n_gal_comoving_h3_mpc3" in density:
-            nbar = float(density["n_gal_comoving_h3_mpc3"])
-            stats["density_per_bin"] = {
-                int(i): nbar * float(f) for i, f in stats.get("fractions", {}).items()
-            }
-            stats["density_unit"] = "h^3 Mpc^-3"
-            return stats
+        if (
+            edges.ndim != 1
+            or edges.size != len(indices) + 1
+            or not np.all(np.isfinite(edges))
+            or np.any(edges < 0.0)
+            or not np.all(np.diff(edges) > 0.0)
+        ):
+            raise ValueError(
+                "bin_edges must be finite, nonnegative, strictly "
+                "increasing, and match the number of bins."
+            )
 
-        if "total_count_per_bin" in stats and "volume_per_bin" in stats:
-            stats["density_per_bin"] = {
-                int(i): float(stats["total_count_per_bin"][i]) / float(stats["volume_per_bin"][i])
-                for i in stats["total_count_per_bin"]
-            }
-            stats["density_unit"] = "h^3 Mpc^-3"
+        volumes = {
+            index: survey_volume_from_edges(
+                cosmo,
+                z_min=edges[position],
+                z_max=edges[position + 1],
+                area_deg2=area_deg2,
+                h_ref=h_ref,
+            )
+            for position, index in enumerate(indices)
+        }
 
-        return stats
+        return complete_population_stats(
+            population,
+            volume_per_bin=volumes,
+            area_deg2=area_deg2,
+            h_ref=cosmo["h"] if h_ref is None else h_ref,
+            h_input=cosmo["h"],
+        )
 
-    def prepare_bins(self) -> TomographyInputs:
-        """Return Binny tomography products for Delta Sigma forecasts."""
+    def prepare_bins(
+        self,
+        *,
+        cosmo: ccl.Cosmology | None = None,
+        area_deg2: float | None = None,
+        h_ref: float | None = None,
+    ) -> TomographyInputs:
+        """Return tomography products for Delta Sigma forecasts.
+
+        Args:
+            cosmo: Cosmology used to calculate theoretical survey volumes.
+            area_deg2: Survey area in square degrees.
+            h_ref: Reference little-h for comoving units. Defaults to the
+                cosmology's h.
+
+        Returns:
+            Tomographic distributions, metadata, population statistics,
+            and selected lens-source bin pairs.
+        """
+        if (cosmo is None) != (area_deg2 is None):
+            raise ValueError("cosmo and area_deg2 must be provided together.")
+
+        if h_ref is not None and cosmo is None:
+            raise ValueError("h_ref requires a cosmology.")
+
         lens_result = self._build_sample(self.lens)
         source_result = self._build_sample(self.source)
 
@@ -218,19 +292,68 @@ class Tomography:
             lens_result.z,
             lens_result.bins,
             center_method="mean",
-            decimal_places=4,
+            decimal_places=None,
         )
         source_shape = shape_stats(
             source_result.z,
             source_result.bins,
             center_method="mean",
-            decimal_places=4,
+            decimal_places=None,
         )
 
         pairs = self._selected_pairs(lens_result, source_result)
 
         if not pairs:
             raise RuntimeError("No lens-source bin pairs survived the selection cuts.")
+
+        lens_population = survey_population_stats(
+            lens_result,
+            fraction_mode=self.lens.get("fraction_mode"),
+        )
+        source_population = survey_population_stats(
+            source_result,
+            fraction_mode=self.source.get("fraction_mode"),
+        )
+
+        for result, population in (
+            (lens_result, lens_population),
+            (source_result, source_population),
+        ):
+            density = (result.spec or {}).get("sample_properties", {}).get("number_density", {})
+
+            if "h_input" in density:
+                h_input = float(density["h_input"])
+
+                if not np.isfinite(h_input) or h_input <= 0.0:
+                    raise ValueError("h_input must be finite and positive.")
+
+                population["h_input"] = h_input
+
+            if "n_eff_arcmin2" in density:
+                n_eff = float(density["n_eff_arcmin2"])
+
+                if not np.isfinite(n_eff) or n_eff <= 0.0:
+                    raise ValueError("n_eff_arcmin2 must be finite and positive.")
+
+                population["effective_angular_density_per_bin"] = {
+                    index: n_eff * fraction for index, fraction in population["fractions"].items()
+                }
+
+        if cosmo is not None and area_deg2 is not None:
+            lens_population = self._complete_population(
+                lens_result,
+                lens_population,
+                cosmo=cosmo,
+                area_deg2=area_deg2,
+                h_ref=h_ref,
+            )
+            source_population = self._complete_population(
+                source_result,
+                source_population,
+                cosmo=cosmo,
+                area_deg2=area_deg2,
+                h_ref=h_ref,
+            )
 
         return {
             "lens_result": lens_result,
@@ -239,19 +362,12 @@ class Tomography:
             "source_shape_stats": source_shape,
             "lens_bin_centers": lens_shape["centers"],
             "source_bin_centers": source_shape["centers"],
-            "lens_population_stats": self._population_stats(lens_result),
-            "source_population_stats": self._population_stats(source_result),
+            "lens_population_stats": lens_population,
+            "source_population_stats": source_population,
             "lens_metadata": lens_result.metadata,
             "source_metadata": source_result.metadata,
             "bin_pairs": pairs,
-            "shared_overrides": {},
-            "lens_overrides": dict(self.lens.get("overrides") or {}),
-            "source_overrides": dict(self.source.get("overrides") or {}),
         }
-
-    def prepare_tomography(self) -> TomographyInputs:
-        """Backward-compatible alias for prepare_bins."""
-        return self.prepare_bins()
 
     def _selected_pairs(
         self,

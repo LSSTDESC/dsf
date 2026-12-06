@@ -9,8 +9,8 @@ inputs for Fisher or DALI analyses. It connects three pieces of the forecast:
 
 The builder is intentionally model-agnostic. It assumes that the data vector is
 computed with ``DataVector``, but it does not assume a fixed physical
-parameterization. Users provide a function that maps a parameter vector into the
-cosmology and profile parameters used by the Delta Sigma calculation.
+parameterization. User-selected forecast parameters are automatically routed to the
+cosmology and physical model.
 
 This makes the class suitable for simple amplitude-only forecasts, cosmology
 forecasts, HOD or SHMR parameter forecasts, and later Fisher/DALI comparisons.
@@ -27,8 +27,14 @@ from derivkit import ForecastKit
 
 from dsf.covariance.builder import Covariance
 from dsf.data_vector.calculator import DataVector
+from dsf.modelling.cosmology import (
+    _COSMOLOGY_PARAMETERS,
+    make_ccl_cosmology,
+)
+from dsf.modelling.model import Model
 from dsf.tomography.builder import Tomography
-from dsf.utils.types import ArrayLike, FloatArray, ScalarOrPerBin, ThetaMapper
+from dsf.utils.converters import resolve_h
+from dsf.utils.types import ArrayLike, FloatArray, ScalarOrPerBin
 from dsf.utils.validators import (
     validate_forecast_vector_and_covariance,
     validate_parameter_names,
@@ -58,77 +64,98 @@ class Forecast:
         self,
         *,
         cosmo: ccl.Cosmology,
-        pk2d_func: Callable[..., dict[str, ccl.Pk2D]],
+        model: Model | None = None,
+        pk2d_func: Callable[..., dict[str, ccl.Pk2D]] | None = None,
         theta0: Sequence[float],
         r: ArrayLike,
         rp_bin_edges: ArrayLike,
         area_deg2: float,
         sigma_e: ScalarOrPerBin = 0.26,
         pk2d_kwargs: Mapping[str, Any] | None = None,
-        theta_mapper: ThetaMapper | None = None,
-        parameter_names: Sequence[str] | None = None,
-        tomography_kwargs: Mapping[str, Any] | None = None,
+        parameter_names: Sequence[str],
+        tomography: Tomography | None = None,
         covariance_kwargs: Mapping[str, Any] | None = None,
-        trim_edge_points: int = 0,
         verbose: bool = True,
     ) -> None:
         r"""Set the forecast configuration.
 
         Args:
-            cosmo: Fiducial CCL cosmology. This is used as the default
-                cosmology for the data vector and covariance unless a
-                ``theta_mapper`` supplies a parameter-dependent cosmology.
-            pk2d_func: Function that returns a dictionary of the ``Pk2D``
+            cosmo: Reference CCL cosmology. Selected cosmological
+                parameters are overridden by the forecast parameter vector.
+            model: Configured DSF physical model.
+            pk2d_func: Custom function that returns a dictionary of the ``Pk2D``
                 objects used by the Delta Sigma and covariance models. Should
                 have keys ``pk_deltasigma``, ``pk_gm``, and ``pk_gg``, which
                 correspond to the Delta Sigma, galaxy-matter, and galaxy-galaxy
                 power spectra, respectively.
             theta0: Fiducial parameter vector used as the expansion point for
                 forecast calculations.
-            r: Projected radii where the Delta Sigma data vector is evaluated.
-            rp_bin_edges: Projected-radius bin edges used when constructing the
-                covariance.
+            r: Projected comoving radii in Mpc/h where Delta Sigma is evaluated.
+            rp_bin_edges: Projected comoving radius bin edges in Mpc/h used
+                when constructing the covariance.
             area_deg2: Survey overlap area in square degrees.
             sigma_e: Source ellipticity dispersion used for the shape-noise
                 contribution to the covariance.
-            pk2d_kwargs: Optional fixed keyword arguments passed to the
-                power-spectrum model.
-            theta_mapper: Optional function mapping a parameter vector and
-                forecast context into model inputs. If omitted, parameter names
-                are mapped directly to power-spectrum keyword arguments.
-                If supplied, the mapper may override ``cosmo`` and
-                ``pk2d_kwargs``.
-            parameter_names: Optional names for the entries of ``theta0``.
-            tomography_kwargs: Optional keyword arguments passed to
-                ``Tomography``, including ``lens`` and ``source``
-                configurations. Defaults are defined by ``Tomography``.
+            pk2d_kwargs: Fixed keyword arguments for a custom pk2d_func.
+                Not supported when a configured Model is supplied.
+            parameter_names: Unique names of the parameters varied in the forecast.
+            tomography: Configured lens and source tomography.
+                Defaults to ``Tomography()`` if None.
             covariance_kwargs: Optional keyword arguments passed to
-                ``Covariance``.
-            trim_edge_points: Number of edge points removed from each lens-bin
-                redshift distribution before averaging Delta Sigma.
+                ``Covariance``. The reference h is determined automatically
+                from the fiducial cosmology and cannot be overridden here.
             verbose: Whether progress messages are printed while preparing the
                 forecast.
         """
         self.cosmo = cosmo
+        if (model is None) == (pk2d_func is None):
+            raise ValueError("Supply exactly one of model or pk2d_func.")
+
+        if model is not None and pk2d_kwargs is not None:
+            raise ValueError("Configure fixed physical parameters in Model instead of pk2d_kwargs.")
+
+        self.physical_model = model
         self.pk2d_func = pk2d_func
         self.pk2d_kwargs = dict(pk2d_kwargs or {})
-        self.calculator = DataVector(lambda **kwargs: pk2d_func(**kwargs)["pk_deltasigma"])
         self.theta0 = np.asarray(theta0, dtype=float)
         self.parameter_names = validate_parameter_names(parameter_names, self.theta0)
-        self.theta_mapper = theta_mapper
+        names = set(self.parameter_names)
+
+        if {"Omega_m", "Omega_c"} <= names:
+            raise ValueError("Omega_m and Omega_c cannot be varied together.")
+
+        if len(names & {"S8", "sigma8", "A_s"}) > 1:
+            raise ValueError("S8, sigma8, and A_s cannot be varied together.")
+
+        if model is not None:
+            ambiguous = _COSMOLOGY_PARAMETERS & model.forecastable_parameters
+
+            if ambiguous:
+                raise ValueError(
+                    f"Ambiguous cosmological and model parameters: {sorted(ambiguous)}."
+                )
+
+            unknown = names - _COSMOLOGY_PARAMETERS - model.forecastable_parameters
+
+            if unknown:
+                raise ValueError(
+                    f"Unknown, disabled, or non-forecastable model parameters: {sorted(unknown)}."
+                )
 
         self.r = np.asarray(r, dtype=float)
         self.rp_bin_edges = np.asarray(rp_bin_edges, dtype=float)
 
         self.area_deg2 = float(area_deg2)
         self.sigma_e = sigma_e
-        self.trim_edge_points = int(trim_edge_points)
 
         self.verbose = bool(verbose)
 
-        self.tomography_kwargs = dict(tomography_kwargs or {})
+        self.tomography = tomography if tomography is not None else Tomography()
 
         self.covariance_kwargs = dict(covariance_kwargs or {})
+
+        if "h_ref" in self.covariance_kwargs:
+            raise ValueError("Forecast determines h_ref automatically from the fiducial cosmology.")
 
         self._forecast: dict[str, Any] | None = None
 
@@ -160,15 +187,27 @@ class Forecast:
         """
         self._log("[1/5] Building lens and source tomography...")
 
-        model_inputs = self._model_inputs(self.theta0, context={})
+        model_inputs = self._model_inputs(self.theta0)
         fiducial_cosmo = model_inputs["cosmo"]
+        h_ref = resolve_h(fiducial_cosmo, None)
 
-        pk2d_spectra = self.pk2d_func(
+        if self.physical_model is not None:
+            pk2d_spectra = self.physical_model.power_spectra(
+                cosmo=fiducial_cosmo,
+                h_ref=h_ref,
+                **model_inputs["pk2d_kwargs"],
+            )
+        else:
+            pk2d_spectra = self.pk2d_func(
+                cosmo=fiducial_cosmo,
+                **model_inputs["pk2d_kwargs"],
+            )
+
+        tomography = self.tomography.prepare_bins(
             cosmo=fiducial_cosmo,
-            **model_inputs["pk2d_kwargs"],
+            area_deg2=self.area_deg2,
+            h_ref=h_ref,
         )
-
-        tomography = Tomography(**self.tomography_kwargs).prepare_bins()
 
         self._log(
             "[1/5] Done: tomography built "
@@ -184,6 +223,7 @@ class Forecast:
             rp_bin_edges=self.rp_bin_edges,
             area_deg2=self.area_deg2,
             sigma_e=self.sigma_e,
+            h_ref=h_ref,
             pk_gg=pk2d_spectra["pk_gg"],
             pk_gm=pk2d_spectra["pk_gm"],
             **self.covariance_kwargs,
@@ -233,7 +273,7 @@ class Forecast:
 
         context = {
             "cosmo": fiducial_cosmo,
-            "calculator": self.calculator,
+            "h_ref": h_ref,
             "r": self.r,
             "rp_bin_edges": self.rp_bin_edges,
             "tomography": tomography,
@@ -249,7 +289,17 @@ class Forecast:
             "[5/5] Computing fiducial Delta Sigma data vector in selected lens-source pair order..."
         )
 
-        data_vector = self.model(self.theta0, context=context)
+        calculator = DataVector(
+            pk2d=pk2d_spectra["pk_deltasigma"],
+        )
+        context["calculator"] = calculator
+
+        data_vector = calculator.stacked_delta_sigma(
+            r=self.r,
+            tomography=tomography,
+            cosmo=fiducial_cosmo,
+            h_ref=h_ref,
+        )
         data_vector, cov = validate_forecast_vector_and_covariance(data_vector, cov)
 
         self._log(f"[5/5] Done: fiducial data vector computed with length {len(data_vector)}.")
@@ -307,31 +357,41 @@ class Forecast:
                 context is used.
 
         Returns:
-            One-dimensional stacked data vector containing the Delta Sigma blocks
-            for all selected lens-source bin pairs.
+            One-dimensional stacked data vector in h Msun/pc^2 containing the
+            Delta Sigma blocks for all selected lens-source bin pairs.
 
         Notes:
-            The optional ``theta_mapper`` controls how ``theta`` changes the
-            physical model. For example, it can update the cosmology, HOD
-            parameters, SHMR parameters, or any keyword arguments accepted by
-            the supplied ``pk2d_func``.
+            Parameters are routed according to their names.
+            Tomography, covariance, and reference units remain fixed.
+            The reference h is determined from the fiducial cosmology,
+            independently of the cosmology evaluated at theta.
         """
         theta_arr = np.asarray(theta, dtype=float)
 
         if context is None:
             context = self.context()
 
-        model_inputs = self._model_inputs(theta_arr, context)
+        model_inputs = self._model_inputs(theta_arr)
 
         cosmo = model_inputs["cosmo"]
         pk2d_kwargs = model_inputs["pk2d_kwargs"]
 
-        return self.calculator.stacked_delta_sigma(
-            r=self.r / float(cosmo["h"]),
+        if self.physical_model is not None:
+            spectra = self.physical_model.power_spectra(
+                cosmo=cosmo,
+                h_ref=context["h_ref"],
+                **pk2d_kwargs,
+            )
+        else:
+            spectra = self.pk2d_func(cosmo=cosmo, **pk2d_kwargs)
+
+        return DataVector(
+            pk2d=spectra["pk_deltasigma"],
+        ).stacked_delta_sigma(
+            r=self.r,
             tomography=context["tomography"],
             cosmo=cosmo,
-            pk2d_kwargs=pk2d_kwargs,
-            trim_edge_points=self.trim_edge_points,
+            h_ref=context["h_ref"],
         )
 
     def context(self) -> dict[str, Any]:
@@ -381,38 +441,40 @@ class Forecast:
     def _model_inputs(
         self,
         theta: FloatArray,
-        context: Mapping[str, Any],
     ) -> dict[str, Any]:
-        """Return model inputs for one forecast parameter vector.
+        """Route forecast parameters to the cosmology and physical model.
 
         Args:
             theta: Parameter vector for the current model evaluation.
-            context: Shared forecast context.
 
         Returns:
-            Dictionary containing the cosmology and power-spectrum keyword
-            arguments used to evaluate the Delta Sigma model.
-
-        Notes:
-            Fixed model keyword arguments are combined with parameter-dependent
-            values. If no theta_mapper is supplied, parameter names are mapped
-            directly to model keyword arguments. Otherwise, the mapper controls
-            the parameter-dependent inputs.
+            Cosmology and power-spectrum keyword arguments.
         """
-        pk2d_kwargs = dict(self.pk2d_kwargs)
+        theta = np.asarray(theta, dtype=float)
+        validate_parameter_names(
+            self.parameter_names,
+            theta,
+            theta0_name="theta",
+        )
 
-        if self.theta_mapper is None:
-            pk2d_kwargs.update(zip(self.parameter_names, map(float, theta), strict=True))
-            return {"cosmo": self.cosmo, "pk2d_kwargs": pk2d_kwargs}
+        cosmology_parameters = {}
+        model_parameters = dict(self.pk2d_kwargs)
 
-        mapped = dict(self.theta_mapper(theta, dict(context)))
-        mapped.setdefault("cosmo", self.cosmo)
+        for name, value in zip(self.parameter_names, theta, strict=True):
+            if name in _COSMOLOGY_PARAMETERS:
+                cosmology_parameters[name] = float(value)
+            else:
+                model_parameters[name] = float(value)
 
-        varying_kwargs = mapped.get("pk2d_kwargs", {})
-        if not isinstance(varying_kwargs, Mapping):
-            raise TypeError("theta_mapper output 'pk2d_kwargs' must be a mapping.")
+        cosmo = self.cosmo
 
-        pk2d_kwargs.update(varying_kwargs)
-        mapped["pk2d_kwargs"] = pk2d_kwargs
+        if cosmology_parameters:
+            cosmo = make_ccl_cosmology(
+                self.cosmo,
+                **cosmology_parameters,
+            )
 
-        return mapped
+        return {
+            "cosmo": cosmo,
+            "pk2d_kwargs": model_parameters,
+        }

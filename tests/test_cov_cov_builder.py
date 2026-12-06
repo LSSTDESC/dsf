@@ -38,17 +38,17 @@ def test_selected_pairs_rejects_unselected_pairs():
 
 def test_bin_value_returns_scalar_value_for_all_bins():
     """Tests that scalar bin values are returned unchanged."""
-    assert Covariance.bin_value(1.5, 3) == 1.5
+    assert Covariance.bin_value(1.5, 3, [3, 7]) == 1.5
 
 
 def test_bin_value_selects_sequence_value_by_bin_index():
     """Tests that sequence bin values are selected by index."""
-    assert Covariance.bin_value([1.0, 2.0, 3.0], 1) == 2.0
+    assert Covariance.bin_value([1.0, 2.0, 3.0], 1, [0, 1, 2]) == 2.0
 
 
 def test_bin_value_selects_mapping_value_by_bin_index():
     """Tests that mapping bin values are selected by index."""
-    assert Covariance.bin_value({0: 1.0, 2: 3.0}, 2) == 3.0
+    assert Covariance.bin_value({0: 1.0, 2: 3.0}, 2, [0, 2]) == 3.0
 
 
 def test_block_diagonal_from_outputs_preserves_pair_order():
@@ -324,15 +324,20 @@ def covariance_builder_inputs(monkeypatch):
             "truez_summary": {0: {"z_mean": 0.2}},
         },
     }
-    result = SimpleNamespace(metadata=metadata, z=np.array([0.1, 0.3]))
+    result = SimpleNamespace(
+        metadata=metadata,
+        z=np.array([0.1, 0.3]),
+        bins={0: np.array([5.0, 5.0])},
+    )
     return {
         "cosmo": ccl.CosmologyVanillaLCDM(transfer_function="bbks"),
         "tomography": {
             "lens_result": result,
             "source_result": result,
+            "lens_bin_centers": {0: 0.2},
             "bin_pairs": [(0, 0)],
-            "lens_population_stats": {},
-            "source_population_stats": {},
+            "lens_population_stats": {"comoving_density_per_bin": {0: 1e-4}},
+            "source_population_stats": {"angular_density_per_bin": {0: 10.0}},
         },
         "rp_bin_edges": [1.0, 2.0],
         "area_deg2": 100.0,
@@ -345,7 +350,7 @@ def test_builder_selects_spectra_and_bias(
     covariance_builder_inputs,
     supply_galaxy_spectra,
 ):
-    """Test that default and custom spectra use the correct bias convention."""
+    """Tests that default and custom spectra use the correct bias convention."""
     pk_gg, pk_gm = object(), object()
     spectra = {"pk_gg": pk_gg, "pk_gm": pk_gm} if supply_galaxy_spectra else {}
     bias = {} if supply_galaxy_spectra else {"galaxy_bias": 2.3}
@@ -372,18 +377,11 @@ def test_builder_rejects_supplied_spectra_with_galaxy_bias(covariance_builder_in
 
 @pytest.mark.parametrize("galaxy_bias", [1.0, 2.3])
 def test_default_lens_spectra_match_nonlinear_matter_power(covariance_builder_inputs, galaxy_bias):
-    """Test that default spectra apply galaxy bias exactly once."""
+    """Tests that default spectra apply galaxy bias exactly once."""
     cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
     inputs = dict(covariance_builder_inputs, cosmo=cosmo)
     lens_result = inputs["tomography"]["lens_result"]
     lens_result.bins = {0: np.array([5.0, 5.0])}
-    lens_result.spec = {
-        "sample_properties": {
-            "number_density": {
-                "n_gal_comoving_h3_mpc3": 1e-4,
-            }
-        }
-    }
 
     k = np.array([0.05, 0.2, 1.0])
     builder = Covariance(**inputs, galaxy_bias=galaxy_bias, k=k)
@@ -409,18 +407,11 @@ def test_default_lens_spectra_match_nonlinear_matter_power(covariance_builder_in
 def test_custom_lens_spectra_are_used_without_additional_galaxy_bias(
     covariance_builder_inputs,
 ):
-    """Test that custom galaxy spectra are used without additional bias."""
+    """Tests that custom galaxy spectra are used without additional bias."""
     cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
     inputs = dict(covariance_builder_inputs, cosmo=cosmo)
     lens_result = inputs["tomography"]["lens_result"]
     lens_result.bins = {0: np.array([5.0, 5.0])}
-    lens_result.spec = {
-        "sample_properties": {
-            "number_density": {
-                "n_gal_comoving_h3_mpc3": 1e-4,
-            }
-        }
-    }
 
     k = np.array([0.05, 0.2, 1.0])
     pk_mm = cosmo.get_nonlin_power()
@@ -469,7 +460,7 @@ def test_custom_lens_spectra_are_used_without_additional_galaxy_bias(
 
 @pytest.mark.parametrize("spectrum_name", ["pk_gg", "pk_gm"])
 def test_builder_rejects_incomplete_custom_spectra(covariance_builder_inputs, spectrum_name):
-    """Test that custom galaxy spectra must be supplied together."""
+    """Tests that custom galaxy spectra must be supplied together."""
     with pytest.raises(ValueError):
         Covariance(
             **covariance_builder_inputs,
@@ -478,18 +469,11 @@ def test_builder_rejects_incomplete_custom_spectra(covariance_builder_inputs, sp
 
 
 def test_custom_spectra_match_equivalent_galaxy_bias(covariance_builder_inputs):
-    """Test that equivalent custom spectra reproduce default galaxy bias."""
+    """Tests that equivalent custom spectra reproduce default galaxy bias."""
     cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
     inputs = dict(covariance_builder_inputs, cosmo=cosmo)
     lens_result = inputs["tomography"]["lens_result"]
     lens_result.bins = {0: np.array([5.0, 5.0])}
-    lens_result.spec = {
-        "sample_properties": {
-            "number_density": {
-                "n_gal_comoving_h3_mpc3": 1e-4,
-            }
-        }
-    }
 
     k = np.array([0.05, 0.2, 1.0])
     galaxy_bias = 2.3
@@ -509,18 +493,11 @@ def test_custom_spectra_match_equivalent_galaxy_bias(covariance_builder_inputs):
 
 
 def test_custom_lens_spectra_preserve_scale_dependence(covariance_builder_inputs):
-    """Test that custom galaxy spectra retain their scale dependence."""
+    """Tests that custom galaxy spectra retain their scale dependence."""
     cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
     inputs = dict(covariance_builder_inputs, cosmo=cosmo)
     lens_result = inputs["tomography"]["lens_result"]
     lens_result.bins = {0: np.array([5.0, 5.0])}
-    lens_result.spec = {
-        "sample_properties": {
-            "number_density": {
-                "n_gal_comoving_h3_mpc3": 1e-4,
-            }
-        }
-    }
 
     k = np.array([0.05, 0.2, 1.0])
     h = cosmo["h"]
@@ -560,24 +537,17 @@ def test_custom_lens_spectra_preserve_scale_dependence(covariance_builder_inputs
 
 
 def test_custom_galaxy_spectra_change_lens_ingredients(covariance_builder_inputs):
-    """Test that changing custom P_gg leaves P_gm and P_mm unchanged."""
+    """Tests that changing custom P_gg leaves P_gm and P_mm unchanged."""
     cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
     inputs = dict(covariance_builder_inputs, cosmo=cosmo)
     inputs["tomography"] = {
         **inputs["tomography"],
         "source_population_stats": {
-            "density_per_bin": {0: 10.0},
+            "angular_density_per_bin": {0: 10.0},
         },
     }
     lens_result = inputs["tomography"]["lens_result"]
     lens_result.bins = {0: np.array([5.0, 5.0])}
-    lens_result.spec = {
-        "sample_properties": {
-            "number_density": {
-                "n_gal_comoving_h3_mpc3": 1e-4,
-            }
-        }
-    }
 
     k = np.geomspace(0.01, 10.0, 100)
     a_arr = np.linspace(0.5, 1.0, 10)
@@ -605,7 +575,7 @@ def test_custom_galaxy_spectra_change_lens_ingredients(covariance_builder_inputs
 
 
 def test_covariance_k_grid_covers_hankel_grid(covariance_builder_inputs, monkeypatch):
-    """Test that the covariance spectrum grid covers the Hankel matrix grid."""
+    """Tests that the covariance spectrum grid covers the Hankel matrix grid."""
     from types import SimpleNamespace
 
     from dsf.hankel.transform import HankelTransform
@@ -625,3 +595,471 @@ def test_covariance_k_grid_covers_hankel_grid(covariance_builder_inputs, monkeyp
     np.testing.assert_array_equal(builder.k[1:-1], k)
     assert builder.k[0] == matrix_k[0]
     assert builder.k[-1] == matrix_k[-1]
+
+
+@pytest.mark.parametrize("density", [1e-4, 3e-4, 5e-4])
+def test_lens_ingredients_use_comoving_density(covariance_builder_inputs, density):
+    """Tests that lens shot noise uses the supplied comoving density."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["lens_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"]["lens_population_stats"] = {
+        "comoving_density_per_bin": {0: density},
+    }
+
+    builder = Covariance(**inputs, k=np.array([0.05, 0.2, 1.0]))
+    ingredients = builder.lens_ingredients(0)
+
+    assert ingredients["n_lens_3d"] == pytest.approx(density)
+    assert ingredients["shot_noise"] == pytest.approx(1.0 / density)
+    expected_angular = density * ingredients["volume"] / (inputs["area_deg2"] * 3600.0)
+    assert ingredients["n_lens_arcmin2"] == pytest.approx(expected_angular)
+
+
+def test_lens_ingredients_convert_angular_density(
+    covariance_builder_inputs,
+):
+    """Tests that angular lens density is converted using forecast volume."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["lens_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"]["lens_population_stats"] = {
+        "angular_density_per_bin": {0: 2.0},
+    }
+
+    builder = Covariance(**inputs, k=np.array([0.05, 0.2, 1.0]))
+    ingredients = builder.lens_ingredients(0)
+
+    expected = 2.0 * inputs["area_deg2"] * 3600.0 / ingredients["volume"]
+
+    assert ingredients["n_lens_arcmin2"] == pytest.approx(2.0)
+    assert ingredients["n_lens_3d"] == pytest.approx(expected)
+    assert ingredients["shot_noise"] == pytest.approx(1.0 / expected)
+
+
+def test_lens_ingredients_prefer_comoving_density(
+    covariance_builder_inputs,
+):
+    """Tests that explicit comoving density takes precedence."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["lens_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"]["lens_population_stats"] = {
+        "comoving_density_per_bin": {0: 5e-4},
+        "angular_density_per_bin": {0: 2.0},
+    }
+
+    builder = Covariance(**inputs, k=np.array([0.05, 0.2, 1.0]))
+    ingredients = builder.lens_ingredients(0)
+
+    expected_angular = 5e-4 * ingredients["volume"] / (inputs["area_deg2"] * 3600.0)
+    assert ingredients["n_lens_3d"] == pytest.approx(5e-4)
+    assert ingredients["n_lens_arcmin2"] == pytest.approx(expected_angular)
+    assert ingredients["shot_noise"] == pytest.approx(2000.0)
+
+
+def test_source_ingredients_use_angular_density(
+    covariance_builder_inputs,
+):
+    """Tests that source ingredients use the resolved angular density."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["source_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"]["source_population_stats"] = {
+        "angular_density_per_bin": {0: 12.5},
+    }
+
+    builder = Covariance(**inputs)
+    ingredients = builder.source_ingredients(0)
+
+    assert ingredients["n_eff_source_arcmin2"] == pytest.approx(12.5)
+
+
+@pytest.mark.parametrize("role", ["lens", "source"])
+def test_ingredients_reject_missing_density(covariance_builder_inputs, role):
+    """Tests that missing population densities raise an explicit error."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"][f"{role}_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"][f"{role}_population_stats"] = {}
+
+    builder = Covariance(**inputs)
+    method = getattr(builder, f"{role}_ingredients")
+
+    with pytest.raises(ValueError, match="number density available"):
+        method(0)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [1.5, 2.5],
+        (1.5, 2.5),
+        np.array([1.5, 2.5]),
+        {3: 1.5, 7: 2.5},
+    ],
+)
+def test_bin_value_supports_nonconsecutive_labels(value):
+    """Tests that per-bin parameters preserve original bin labels."""
+    assert Covariance.bin_value(value, 3, [3, 7]) == 1.5
+    assert Covariance.bin_value(value, 7, [3, 7]) == 2.5
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [],
+        [1.0],
+        [1.0, 2.0, 3.0],
+        [[1.0, 2.0]],
+    ],
+)
+def test_bin_value_rejects_invalid_sequence_shape(value):
+    """Tests that sequences contain exactly one value per bin."""
+    with pytest.raises(ValueError, match="one parameter value per"):
+        Covariance.bin_value(value, 3, [3, 7])
+
+
+def test_bin_value_rejects_unknown_label():
+    """Tests that unknown bin labels are rejected."""
+    with pytest.raises(ValueError, match="Unknown bin index"):
+        Covariance.bin_value(1.0, 5, [3, 7])
+
+
+def test_bin_value_rejects_missing_mapping_value():
+    """Tests that missing per-bin mapping values are rejected."""
+    with pytest.raises(ValueError, match="No parameter value"):
+        Covariance.bin_value({3: 1.0}, 7, [3, 7])
+
+
+@pytest.mark.parametrize("use_mapping", [False, True])
+def test_covariance_ingredients_are_invariant_under_bin_relabeling(
+    covariance_builder_inputs,
+    use_mapping,
+):
+    """Tests that changing bin labels preserves physical covariance ingredients."""
+    builders = []
+
+    for lens_labels, source_labels in [
+        ([0, 1], [0, 1]),
+        ([3, 7], [4, 9]),
+    ]:
+        lens_result = SimpleNamespace(
+            z=np.array([0.1, 0.2, 0.3, 0.4, 0.5]),
+            bins={
+                lens_labels[0]: np.array([0.0, 2.0, 1.0, 0.0, 0.0]),
+                lens_labels[1]: np.array([0.0, 0.0, 1.0, 2.0, 0.0]),
+            },
+            metadata={
+                "bins": {
+                    "indices": lens_labels,
+                    "bin_edges": [0.1, 0.3, 0.5],
+                    "truez_summary": {
+                        lens_labels[0]: {"z_mean": 7.0 / 30.0},
+                        lens_labels[1]: {"z_mean": 11.0 / 30.0},
+                    },
+                },
+            },
+        )
+
+        source_result = SimpleNamespace(
+            metadata={
+                "bins": {
+                    "indices": source_labels,
+                    "bin_edges": None,
+                },
+            },
+            z=np.array([0.5, 0.8, 1.1, 1.4]),
+            bins={
+                source_labels[0]: np.array([0.0, 2.0, 1.0, 0.0]),
+                source_labels[1]: np.array([0.0, 1.0, 2.0, 1.0]),
+            },
+        )
+
+        bias = [1.5, 2.5]
+        sigma_e = [0.24, 0.28]
+
+        if use_mapping:
+            bias = dict(zip(lens_labels, bias, strict=True))
+            sigma_e = dict(zip(source_labels, sigma_e, strict=True))
+
+        tomography = {
+            "lens_result": lens_result,
+            "source_result": source_result,
+            "lens_bin_centers": {
+                lens_labels[0]: 7.0 / 30.0,
+                lens_labels[1]: 11.0 / 30.0,
+            },
+            "bin_pairs": list(zip(lens_labels, source_labels, strict=True)),
+            "lens_population_stats": {
+                "comoving_density_per_bin": {
+                    lens_labels[0]: 3e-4,
+                    lens_labels[1]: 5e-4,
+                },
+            },
+            "source_population_stats": {
+                "angular_density_per_bin": {
+                    source_labels[0]: 8.0,
+                    source_labels[1]: 12.0,
+                },
+            },
+        }
+
+        inputs = dict(
+            covariance_builder_inputs,
+            tomography=tomography,
+            sigma_e=sigma_e,
+        )
+
+        builder = Covariance(
+            **inputs,
+            galaxy_bias=bias,
+            k=np.array([0.05, 0.2, 1.0]),
+        )
+
+        builders.append(builder)
+
+    reference, relabeled = builders
+
+    for original, new in [(0, 3), (1, 7)]:
+        expected = reference.lens_ingredients(original)
+        actual = relabeled.lens_ingredients(new)
+
+        assert actual.keys() == expected.keys()
+
+        for key in expected:
+            if expected[key] is None:
+                assert actual[key] is None
+            else:
+                np.testing.assert_allclose(
+                    actual[key],
+                    expected[key],
+                    rtol=1e-12,
+                    atol=0.0,
+                    err_msg=key,
+                )
+
+    for original, new in [(0, 4), (1, 9)]:
+        expected = reference.source_ingredients(original)
+        actual = relabeled.source_ingredients(new)
+
+        assert actual.keys() == expected.keys()
+
+        for key in expected:
+            np.testing.assert_allclose(
+                actual[key],
+                expected[key],
+                rtol=1e-12,
+                atol=0.0,
+                err_msg=key,
+            )
+
+
+@pytest.mark.parametrize(
+    "edges",
+    [
+        None,
+        [],
+        [0.1],
+        [0.1, 0.2, 0.3],
+        [0.3, 0.1],
+        [0.1, 0.1],
+        [-0.1, 0.3],
+        [0.1, np.nan],
+        [0.1, np.inf],
+        [[0.1, 0.3]],
+    ],
+)
+def test_covariance_rejects_invalid_nominal_lens_edges(
+    covariance_builder_inputs,
+    edges,
+):
+    """Tests that covariance requires valid nominal lens-bin edges."""
+    lens_result = covariance_builder_inputs["tomography"]["lens_result"]
+    lens_result.metadata["bins"]["bin_edges"] = edges
+
+    with pytest.raises(ValueError, match="bin_edges"):
+        Covariance(**covariance_builder_inputs)
+
+
+def test_covariance_accepts_missing_nominal_source_edges(
+    covariance_builder_inputs,
+):
+    """Tests that covariance does not require nominal source-bin edges."""
+    tomography = covariance_builder_inputs["tomography"]
+    tomography["source_result"] = SimpleNamespace(
+        z=np.array([0.5, 1.0, 1.5]),
+        bins={0: np.array([0.0, 2.0, 0.0])},
+        metadata={"bins": {"indices": [0], "bin_edges": None}},
+    )
+
+    builder = Covariance(**covariance_builder_inputs)
+
+    assert builder.source_indices == [0]
+    assert builder.source_ingredients(0)["sigma_e"] == pytest.approx(0.26)
+
+
+def test_covariance_preserves_full_precision_lens_centers(
+    covariance_builder_inputs,
+):
+    """Tests that covariance uses full-precision centers instead of rounded metadata."""
+    inputs = covariance_builder_inputs
+    tomography = inputs["tomography"]
+
+    center = 0.213456789123
+
+    tomography["lens_bin_centers"] = {0: center}
+    tomography["lens_result"].metadata["bins"]["truez_summary"] = {
+        0: {"z_mean": round(center, 4)},
+    }
+
+    builder = Covariance(
+        **inputs,
+        k=np.array([0.05, 0.2, 1.0]),
+    )
+
+    np.testing.assert_array_equal(builder.lens_centers, [center])
+
+    expected_bias = 1.0 / ccl.growth_factor(
+        inputs["cosmo"],
+        1.0 / (1.0 + center),
+    )
+
+    np.testing.assert_allclose(
+        builder.galaxy_bias,
+        [expected_bias],
+        rtol=1e-14,
+        atol=0.0,
+    )
+
+    ingredients = builder.lens_ingredients(0)
+
+    assert ingredients["z_center"] == center
+
+
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("density", [5.0, 10.0, 20.0])
+def test_source_population_angular_provenance(covariance_builder_inputs, completed, density):
+    """Tests that source angular density remains authoritative after completion."""
+    from dsf.tomography.population import complete_population_stats
+
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["source_result"].bins = {0: np.array([5.0, 5.0])}
+
+    population = {"angular_density_per_bin": {0: density}}
+
+    if completed:
+        population = complete_population_stats(
+            population,
+            volume_per_bin={0: 1e8},
+            area_deg2=3000.0,
+        )
+
+    inputs["tomography"]["source_population_stats"] = population
+
+    builder = Covariance(**inputs)
+
+    assert builder.source_ingredients(0)["n_eff_source_arcmin2"] == pytest.approx(density)
+
+
+@pytest.mark.parametrize("count", [1e6, 2e6, 5e6])
+def test_source_population_from_counts(covariance_builder_inputs, count):
+    """Tests that source counts are converted to angular number density."""
+    inputs = covariance_builder_inputs
+    inputs["tomography"]["source_result"].bins = {0: np.array([5.0, 5.0])}
+    inputs["tomography"]["source_population_stats"] = {"total_count_per_bin": {0: count}}
+
+    builder = Covariance(**inputs)
+
+    expected = count / (inputs["area_deg2"] * 3600.0)
+
+    assert builder.source_ingredients(0)["n_eff_source_arcmin2"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("n_eff", [2.0, 5.0, 10.0])
+@pytest.mark.parametrize("completed", [False, True])
+def test_explicit_effective_source_density(covariance_builder_inputs, n_eff, completed):
+    """Tests that explicit effective density determines source shape noise."""
+    from dsf.tomography.population import complete_population_stats
+
+    inputs = covariance_builder_inputs
+
+    population = {
+        "angular_density_per_bin": {0: 10.0},
+        "effective_angular_density_per_bin": {0: n_eff},
+    }
+
+    if completed:
+        population = complete_population_stats(
+            population,
+            volume_per_bin={0: 1e8},
+            area_deg2=1000.0,
+        )
+
+    inputs["tomography"]["source_population_stats"] = population
+
+    builder = Covariance(**inputs)
+
+    assert builder.source_ingredients(0)["n_eff_source_arcmin2"] == pytest.approx(n_eff)
+
+
+@pytest.mark.parametrize("n_eff", [0.0, -1.0, np.nan, np.inf])
+def test_invalid_effective_source_density(covariance_builder_inputs, n_eff):
+    """Tests that invalid effective source densities are rejected."""
+    inputs = covariance_builder_inputs
+
+    inputs["tomography"]["source_population_stats"] = {
+        "angular_density_per_bin": {0: 10.0},
+        "effective_angular_density_per_bin": {0: n_eff},
+    }
+
+    builder = Covariance(**inputs)
+
+    with pytest.raises(ValueError):
+        builder.source_ingredients(0)
+
+
+@pytest.mark.parametrize("h_ref", [0.5, 0.67, 0.8, 1.0])
+@pytest.mark.parametrize("completed", [False, True])
+def test_source_population_from_comoving_density(covariance_builder_inputs, h_ref, completed):
+    """Tests that source comoving density gives consistent angular density."""
+    from scipy.integrate import quad
+
+    from dsf.tomography.population import complete_population_stats
+
+    inputs = covariance_builder_inputs
+    cosmo = inputs["cosmo"]
+    area = inputs["area_deg2"]
+
+    physical_density = 2e-4
+    h_input = 0.7
+
+    population = {
+        "comoving_density_per_bin": {
+            0: physical_density / h_input**3,
+        },
+        "h_input": h_input,
+    }
+
+    native_volume, _ = quad(
+        cosmo.comoving_volume_element,
+        1.0 / 1.3,
+        1.0 / 1.1,
+        epsrel=1e-9,
+    )
+
+    physical_volume = native_volume * area * (np.pi / 180.0) ** 2
+
+    if completed:
+        population = complete_population_stats(
+            population,
+            volume_per_bin={0: physical_volume * 0.6**3},
+            area_deg2=area,
+            h_ref=0.6,
+        )
+
+    inputs["tomography"]["source_population_stats"] = population
+    inputs["h_ref"] = h_ref
+
+    builder = Covariance(**inputs)
+
+    expected = physical_density * physical_volume / (area * 3600.0)
+
+    assert builder.source_ingredients(0)["n_eff_source_arcmin2"] == pytest.approx(
+        expected, rel=1e-7
+    )

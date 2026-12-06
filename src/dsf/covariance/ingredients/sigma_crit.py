@@ -9,11 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pyccl as ccl
 
-from dsf.utils.converters import (
-    comoving_distance_h,
-    sigma_crit_prefactor_msun_h_pc2,
-)
-from dsf.utils.integrators import trapezoid_integral
+from dsf.utils.converters import resolve_h
+from dsf.utils.integrators import weighted_trapezoid_average
 from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
     validate_finite_scalar,
@@ -31,13 +28,12 @@ __all__ = [
 ]
 
 
-_SIGMA_CRIT_PREFACTOR = sigma_crit_prefactor_msun_h_pc2()
-
-
 def sigma_crit_inverse_comoving(
     cosmo: ccl.Cosmology,
     z_lens: float,
     z_source: FloatArray,
+    *,
+    h_ref: float | None = None,
 ) -> FloatArray:
     """Return the inverse comoving critical surface density for one lens redshift.
 
@@ -48,6 +44,8 @@ def sigma_crit_inverse_comoving(
         cosmo: CCL cosmology object.
         z_lens: Lens redshift.
         z_source: Source redshift grid.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Inverse comoving critical surface density in
@@ -64,21 +62,12 @@ def sigma_crit_inverse_comoving(
         min_size=1,
     )
 
-    chi_lens = comoving_distance_h(cosmo, z_lens)
-    chi_source = comoving_distance_h(cosmo, z_source_arr)
-
-    sigma_crit_inv = np.zeros_like(z_source_arr, dtype=float)
-    behind = chi_source > chi_lens
-
-    sigma_crit_inv[behind] = (
-        chi_lens
-        * (chi_source[behind] - chi_lens)
-        / chi_source[behind]
-        / _SIGMA_CRIT_PREFACTOR
-        * (1.0 + z_lens)
-    )
-
-    return sigma_crit_inv
+    return _sigma_crit_inverse_grid(
+        cosmo,
+        np.array([z_lens], dtype=float),
+        z_source_arr,
+        h_ref=h_ref,
+    )[0]
 
 
 def sigma_crit_inverse_source_average(
@@ -87,6 +76,7 @@ def sigma_crit_inverse_source_average(
     z_lens: float,
     z_source: FloatArray,
     nz_source: FloatArray,
+    h_ref: float | None = None,
 ) -> float:
     """Return the source-averaged inverse comoving critical surface density.
 
@@ -97,7 +87,9 @@ def sigma_crit_inverse_source_average(
         cosmo: CCL cosmology object.
         z_lens: Lens redshift.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
+        nz_source: Source redshift distribution.
 
     Returns:
         Source-averaged inverse comoving critical surface density.
@@ -108,9 +100,9 @@ def sigma_crit_inverse_source_average(
         name="nz_source",
     )
 
-    sigma_inv = sigma_crit_inverse_comoving(cosmo, z_lens, z_source_arr)
+    sigma_inv = sigma_crit_inverse_comoving(cosmo, z_lens, z_source_arr, h_ref=h_ref)
 
-    return float(trapezoid_integral(sigma_inv * nz_source_arr, z_source_arr))
+    return float(weighted_trapezoid_average(z_source_arr, sigma_inv, nz_source_arr))
 
 
 def sigma_crit_squared_inverse_source_average(
@@ -119,6 +111,7 @@ def sigma_crit_squared_inverse_source_average(
     z_lens: float,
     z_source: FloatArray,
     nz_source: FloatArray,
+    h_ref: float | None = None,
 ) -> float:
     """Return the source-averaged squared inverse comoving critical surface density.
 
@@ -129,7 +122,9 @@ def sigma_crit_squared_inverse_source_average(
         cosmo: CCL cosmology object.
         z_lens: Lens redshift.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
+        nz_source: Source redshift distribution.
 
     Returns:
         Source-averaged squared inverse comoving critical surface density.
@@ -140,15 +135,17 @@ def sigma_crit_squared_inverse_source_average(
         name="nz_source",
     )
 
-    sigma_inv = sigma_crit_inverse_comoving(cosmo, z_lens, z_source_arr)
+    sigma_inv = sigma_crit_inverse_comoving(cosmo, z_lens, z_source_arr, h_ref=h_ref)
 
-    return float(trapezoid_integral(sigma_inv**2 * nz_source_arr, z_source_arr))
+    return float(weighted_trapezoid_average(z_source_arr, sigma_inv**2, nz_source_arr))
 
 
 def _sigma_crit_inverse_grid(
     cosmo: ccl.Cosmology,
     z_lens: FloatArray,
     z_source: FloatArray,
+    *,
+    h_ref: float | None = None,
 ) -> FloatArray:
     """Compute inverse critical surface densities on a lens-source grid.
 
@@ -156,37 +153,54 @@ def _sigma_crit_inverse_grid(
         cosmo: CCL cosmology object.
         z_lens: Lens redshift grid.
         z_source: Source redshift grid.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Inverse critical surface densities with shape
         ``(n_lens, n_source)``.
     """
-    chi_lens = np.asarray(
-        comoving_distance_h(cosmo, z_lens),
-        dtype=float,
+    h = resolve_h(cosmo, h_ref)
+    a_lens = 1.0 / (1.0 + z_lens)
+    a_source = 1.0 / (1.0 + z_source)
+
+    # Distinct redshifts can map to identical floating-point scale factors.
+    valid = (a_source[None, :] < a_lens[:, None]) & (a_lens[:, None] < 1.0)
+
+    sigma_inv = np.zeros(valid.shape, dtype=float)
+
+    if not np.any(valid):
+        return sigma_inv
+
+    lens_indices, source_indices = np.nonzero(valid)
+
+    dl = ccl.angular_diameter_distance(cosmo, a_lens)
+    ds = ccl.angular_diameter_distance(cosmo, a_source)
+    dls = ccl.angular_diameter_distance(
+        cosmo,
+        a_lens[lens_indices],
+        a_source[source_indices],
     )
 
-    chi_source = np.asarray(
-        comoving_distance_h(cosmo, z_source),
-        dtype=float,
+    constants = ccl.physical_constants
+    prefactor = (
+        4.0
+        * np.pi
+        * constants.GNEWT
+        * constants.SOLAR_MASS
+        / (constants.CLIGHT**2 * constants.MPC_TO_METER)
     )
 
-    chi_l = chi_lens[:, None]
-    chi_s = chi_source[None, :]
-
-    efficiency = np.zeros(
-        (z_lens.size, z_source.size),
-        dtype=float,
+    sigma_inv[valid] = (
+        1.0e12
+        * h
+        * prefactor
+        * dl[lens_indices]
+        * dls
+        / (a_lens[lens_indices] ** 2 * ds[source_indices])
     )
 
-    np.divide(
-        chi_s - chi_l,
-        chi_s,
-        out=efficiency,
-        where=chi_s > chi_l,
-    )
-
-    return chi_l * efficiency * (1.0 + z_lens[:, None]) / _SIGMA_CRIT_PREFACTOR
+    return sigma_inv
 
 
 def effective_sigma_crit_squared(
@@ -196,6 +210,7 @@ def effective_sigma_crit_squared(
     nz_lens: FloatArray,
     z_source: FloatArray,
     nz_source: FloatArray,
+    h_ref: float | None = None,
 ) -> float:
     r"""Return the inverse squared mean inverse critical surface density.
 
@@ -205,9 +220,11 @@ def effective_sigma_crit_squared(
     Args:
         cosmo: CCL cosmology object.
         z_lens: Lens redshift grid.
-        nz_lens: Normalized lens redshift distribution.
+        nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
+        nz_source: Source redshift distribution.
 
     Returns:
         Effective :math:`\Sigma_c^2` factor for the lens-source bin pair.
@@ -228,18 +245,21 @@ def effective_sigma_crit_squared(
         cosmo,
         z_lens_arr,
         z_source_arr,
+        h_ref=h_ref,
     )
 
-    source_average = np.trapezoid(
-        sigma_inv * nz_source_arr[None, :],
-        x=z_source_arr,
+    source_average = weighted_trapezoid_average(
+        z_source_arr,
+        sigma_inv,
+        nz_source_arr,
         axis=1,
     )
 
     sigma_inv_avg = float(
-        np.trapezoid(
-            source_average * nz_lens_arr,
-            x=z_lens_arr,
+        weighted_trapezoid_average(
+            z_lens_arr,
+            source_average,
+            nz_lens_arr,
         )
     )
 
@@ -256,21 +276,24 @@ def effective_squared_sigma_crit(
     nz_lens: FloatArray,
     z_source: FloatArray,
     nz_source: FloatArray,
+    h_ref: float | None = None,
 ) -> float:
     r"""Return the inverse of the averaged squared inverse critical surface density.
 
     This computes the inverse of the lens- and source-averaged
     :math:`\Sigma_{\mathrm{crit}}^{-2}`.
 
-    This quantity converts source shape noise into Projection covariance units
+    This quantity converts source shape noise into Delta Sigma covariance units
     for a lens-source tomographic bin pair.
 
     Args:
         cosmo: CCL cosmology object.
         z_lens: Lens redshift grid.
-        nz_lens: Normalized lens redshift distribution.
+        nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
+        nz_source: Source redshift distribution.
 
     Returns:
         Effective :math:`\Sigma_c^2` factor for the lens-source bin pair.
@@ -291,18 +314,21 @@ def effective_squared_sigma_crit(
         cosmo,
         z_lens_arr,
         z_source_arr,
+        h_ref=h_ref,
     )
 
-    source_average = np.trapezoid(
-        sigma_inv**2 * nz_source_arr[None, :],
-        x=z_source_arr,
+    source_average = weighted_trapezoid_average(
+        z_source_arr,
+        sigma_inv**2,
+        nz_source_arr,
         axis=1,
     )
 
     sigma_sq_inv_avg = float(
-        np.trapezoid(
-            source_average * nz_lens_arr,
-            x=z_lens_arr,
+        weighted_trapezoid_average(
+            z_lens_arr,
+            source_average,
+            nz_lens_arr,
         )
     )
 
@@ -319,10 +345,23 @@ def sigma_crit_squared_average(
     nz_lens: FloatArray,
     z_source: FloatArray,
     nz_source: FloatArray,
+    h_ref: float | None = None,
 ) -> float:
     """Return the effective critical-surface-density squared factor.
 
     This alias preserves the previous public function name.
+
+    Args:
+        cosmo: CCL cosmology object.
+        z_lens: Lens redshift grid.
+        nz_lens: Lens redshift distribution.
+        z_source: Source redshift grid.
+        nz_source: Source redshift distribution.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
+
+    Returns:
+        Effective critical surface density squared.
     """
     return effective_sigma_crit_squared(
         cosmo,
@@ -330,4 +369,5 @@ def sigma_crit_squared_average(
         nz_lens=nz_lens,
         z_source=z_source,
         nz_source=nz_source,
+        h_ref=h_ref,
     )

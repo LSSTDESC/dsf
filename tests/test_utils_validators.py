@@ -9,7 +9,6 @@ from dsf.utils.validators import (
     is_non_negative_integer,
     normalize_axis,
     occupied_redshift_range_from_nz,
-    redshift_window_mask,
     validate_1d_pair,
     validate_bin_pair,
     validate_finite_scalar,
@@ -27,7 +26,6 @@ from dsf.utils.validators import (
     validate_positive_strictly_increasing_1d_array,
     validate_power_spectrum_inputs,
     validate_redshift_distribution,
-    validate_redshift_distribution_support,
     validate_redshift_edges,
     validate_redshift_pair,
     validate_scale_factor,
@@ -426,9 +424,10 @@ def test_validate_parameter_names_accepts_matching_names():
     assert validate_parameter_names(["a", "b"], [1.0, 2.0]) == ("a", "b")
 
 
-def test_validate_parameter_names_allows_missing_names():
-    """Tests that missing parameter names return an empty tuple."""
-    assert validate_parameter_names(None, [1.0, 2.0]) == ()
+def test_validate_parameter_names_rejects_missing_names():
+    """Tests that forecast parameter names must be supplied."""
+    with pytest.raises(ValueError, match="must be supplied"):
+        validate_parameter_names(None, [1.0, 2.0])
 
 
 def test_validate_parameter_names_rejects_non_string_names():
@@ -437,39 +436,47 @@ def test_validate_parameter_names_rejects_non_string_names():
         validate_parameter_names(["a", 1], [1.0, 2.0])
 
 
-def test_redshift_window_mask_selects_closed_window():
-    """Tests that redshift masks include both window edges."""
-    actual = redshift_window_mask(np.array([0.0, 0.5, 1.0]), z_min=0.5, z_max=1.0)
-
-    np.testing.assert_array_equal(actual, np.array([False, True, True]))
-
-
-def test_validate_redshift_distribution_support_trims_zero_edges():
-    """Tests that redshift support removes leading and trailing zeros."""
-    z, nz, norm = validate_redshift_distribution_support(
-        [0.0, 0.5, 1.0, 1.5],
-        [0.0, 1.0, 1.0, 0.0],
-    )
-
-    np.testing.assert_allclose(z, np.array([0.5, 1.0]))
-    np.testing.assert_allclose(nz, np.array([1.0, 1.0]))
-    assert norm == pytest.approx(0.5)
-
-
-def test_validate_redshift_distribution_support_trims_edge_points():
-    """Tests that support edge points can be trimmed."""
-    z, nz, norm = validate_redshift_distribution_support(
-        [0.0, 0.5, 1.0, 1.5],
-        [1.0, 1.0, 1.0, 1.0],
-        trim_edge_points=1,
-    )
-
-    np.testing.assert_allclose(z, np.array([0.5, 1.0]))
-    np.testing.assert_allclose(nz, np.array([1.0, 1.0]))
-    assert norm == pytest.approx(0.5)
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["a", "a"],
+        ["a", ""],
+        ["a", " "],
+        ["a", " b"],
+        ["a", "b "],
+        [],
+        ["a"],
+        ["a", "b", "c"],
+    ],
+)
+def test_validate_parameter_names_rejects_invalid_names(names):
+    """Tests that invalid forecast parameter names are rejected."""
+    with pytest.raises(ValueError):
+        validate_parameter_names(names, [1.0, 2.0])
 
 
-def test_validate_redshift_distribution_support_rejects_zero_support():
-    """Tests that empty positive redshift support is rejected."""
-    with pytest.raises(ValueError, match="normalization must be finite and positive"):
-        validate_redshift_distribution_support([0.0, 0.5], [0.0, 0.0])
+def test_validate_parameter_names_rejects_bare_string():
+    """Tests that a bare string is not interpreted as parameter names."""
+    with pytest.raises(TypeError, match="sequence of strings"):
+        validate_parameter_names("ab", [1.0, 2.0])
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+def test_validate_parameter_names_rejects_nonfinite_values(value):
+    """Tests that nonfinite fiducial parameter values are rejected."""
+    with pytest.raises(ValueError):
+        validate_parameter_names(["a", "b"], [1.0, value])
+
+
+def test_validate_parameter_names_preserves_order():
+    """Tests that the user-supplied parameter ordering is preserved."""
+    names = ["w0", "Omega_m", "log10Mmin_0"]
+
+    assert validate_parameter_names(names, [-1.0, 0.3, 12.5]) == tuple(names)
+
+
+def test_validate_parameter_names_accepts_numpy_names():
+    """Tests that parameter names can be supplied as a NumPy array."""
+    names = np.array(["Omega_m", "S8"])
+
+    assert validate_parameter_names(names, [0.3, 0.8]) == ("Omega_m", "S8")

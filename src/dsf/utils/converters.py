@@ -12,10 +12,6 @@ from .types import FloatArray, FloatLike
 from .validators import validate_positive_scalar
 
 __all__ = [
-    "C_LIGHT_M_PER_S",
-    "G_NEWTON_SI",
-    "M_PER_MPC",
-    "M_SUN_KG",
     "arcmin2_per_steradian",
     "comoving_delta_sigma_to_proper",
     "comoving_distance_h",
@@ -23,19 +19,13 @@ __all__ = [
     "hubble_constant_per_s_per_mpc",
     "hubble_over_c_cubed",
     "redshift_to_scale_factor",
-    "rho_critical_comoving_msun_mpc3",
-    "rho_critical_projected_msun_pc2_per_mpc",
+    "critical_density_h",
+    "projected_critical_density_h",
     "resolve_h",
     "resolve_omega_m",
     "scale_factor_to_redshift",
-    "sigma_crit_prefactor_msun_h_pc2",
     "speed_of_light_mpc_per_s",
 ]
-
-M_PER_MPC = 3.0856776e22
-M_SUN_KG = 1.989e30
-G_NEWTON_SI = 6.67408e-11
-C_LIGHT_M_PER_S = 2.99792458e8
 
 
 def arcmin2_per_steradian() -> float:
@@ -151,8 +141,8 @@ def comoving_delta_sigma_to_proper(
     return wrapper
 
 
-def rho_critical_comoving_msun_mpc3(cosmo: ccl.Cosmology, *, h: float | None = None) -> float:
-    """Return critical density in comoving Msun / Mpc^3.
+def critical_density_h(cosmo: ccl.Cosmology, *, h: float | None = None) -> float:
+    """Return the present-day critical density in h-scaled units.
 
     Args:
         cosmo: CCL cosmology object.
@@ -160,14 +150,14 @@ def rho_critical_comoving_msun_mpc3(cosmo: ccl.Cosmology, *, h: float | None = N
             ``cosmo``.
 
     Returns:
-        Critical density in ``Msun / Mpc^3``.
+        Critical density in ``(Msun/h) / (Mpc/h)^3``.
     """
-    h_value = float(cosmo["h"]) if h is None else float(h)
+    h_value = resolve_h(cosmo, h)
 
     return float(cosmo.rho_x(1.0, "critical", is_comoving=True) / h_value**2)
 
 
-def rho_critical_projected_msun_pc2_per_mpc(
+def projected_critical_density_h(
     cosmo: ccl.Cosmology,
     *,
     h: float | None = None,
@@ -180,28 +170,32 @@ def rho_critical_projected_msun_pc2_per_mpc(
             ``cosmo``.
 
     Returns:
-        Critical density in ``Msun / pc^2 / Mpc``.
+        Critical density in ``(h Msun/pc^2) / (Mpc/h)``.
     """
-    rho_crit = rho_critical_comoving_msun_mpc3(cosmo, h=h)
+    rho_crit = critical_density_h(cosmo, h=h)
 
     return float(rho_crit / 1.0e12)
 
 
 def comoving_distance_h(
     cosmo: ccl.Cosmology,
-    z: FloatArray,
+    z: float | FloatArray,
+    *,
+    h_ref: float | None = None,
 ) -> float | FloatArray:
     """Return the comoving radial distance in Mpc/h.
 
     Args:
         cosmo: Cosmology used to evaluate the distance.
         z: Redshift value or array of redshift values.
+        h_ref: Reference Hubble parameter defining the distance units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Comoving radial distance in Mpc/h.
     """
     z_arr = np.asarray(z, dtype=float)
-    h = float(cosmo["h"])
+    h = resolve_h(cosmo, h_ref)
 
     if z_arr.ndim == 0:
         a = float(redshift_to_scale_factor(float(z_arr)))
@@ -247,18 +241,3 @@ def resolve_omega_m(
 
     validate_positive_scalar(omega_m_float, "omega_m")
     return omega_m_float
-
-
-def sigma_crit_prefactor_msun_h_pc2() -> float:
-    """Return the Sigma_crit prefactor for comoving distances in Mpc / h.
-
-    This is the inverse of the prefactor used to compute comoving
-    Sigma_crit^{-1} in units of pc^2 / (Msol h). It is intended for
-    calculations where distances are supplied in Mpc / h and Delta Sigma-like
-    quantities are expressed in Msol h / pc^2.
-    """
-    sigma_crit_inverse_prefactor = (
-        4.0 * np.pi * G_NEWTON_SI * M_SUN_KG * (1.0e12 / C_LIGHT_M_PER_S**2) / M_PER_MPC
-    )
-
-    return 1.0 / sigma_crit_inverse_prefactor

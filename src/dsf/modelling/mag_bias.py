@@ -21,6 +21,7 @@ from dsf.hankel.transform import HankelTransform
 from dsf.utils.converters import (
     hubble_over_c_cubed,
     redshift_to_scale_factor,
+    resolve_h,
     scale_factor_to_redshift,
 )
 from dsf.utils.integrators import trapezoid_integral
@@ -257,6 +258,8 @@ def delta_sigma_lens_mag_correction(
     a_source: float,
     cosmo: ccl.Cosmology,
     alpha_lens: float,
+    *,
+    h_ref: float | None = None,
 ) -> NDArray[np.float64]:
     r"""Compute the lens-magnification correction to Delta Sigma.
 
@@ -269,16 +272,18 @@ def delta_sigma_lens_mag_correction(
     to be subtracted from the measured Delta Sigma signal.
 
     Args:
-        r: Comoving projected radii in Mpc.
+        r: Comoving projected radii in Mpc/h.
         a_lens: Lens scale factor.
-        a_source : Source scale factor.
+        a_source: Source scale factor.
         cosmo: CCL cosmology object.
         alpha_lens: Lens-sample magnification-bias slope. The correction is
             proportional to ``alpha_lens - 1``.
+        h_ref: Reference Hubble parameter defining the radius and
+            surface-density units. Defaults to the cosmology's h.
 
     Returns:
         Comoving lens-magnification correction in
-        :math:`M_\odot / \mathrm{pc}^2`.
+        :math:`h M_\odot / \mathrm{pc}^2`.
 
     Raises:
         ValueError: If the radius array, lens scale factor, source scale factor,
@@ -292,15 +297,15 @@ def delta_sigma_lens_mag_correction(
     validate_finite_scalar(alpha_lens, "alpha_lens")
 
     r_arr = validate_positive_1d_array(r, "r")
+    h_ref = resolve_h(cosmo, h_ref)
 
     z_lens = scale_factor_to_redshift(a_lens)
     z_source = scale_factor_to_redshift(a_source)
 
     d_ang_lens = ccl.angular_diameter_distance(cosmo, a_lens)
 
-    # r is comoving, while D_A is physical. The transverse comoving distance is
-    # D_M = D_A / a_lens, so theta = r / D_M = r * a_lens / D_A.
-    theta = r_arr * a_lens / d_ang_lens
+    # Convert the reference radius to Mpc before computing the angle.
+    theta = (r_arr / h_ref) * a_lens / d_ang_lens
 
     lss_shear = _lens_mag_lss_shear(
         cosmo,
@@ -315,7 +320,7 @@ def delta_sigma_lens_mag_correction(
         * ccl.sigma_critical(cosmo, a_lens=a_lens, a_source=a_source)
         * (alpha_lens - 1.0)
         * lss_shear
-        / 1.0e12
+        / (1.0e12 * h_ref)
     )
 
     return correction

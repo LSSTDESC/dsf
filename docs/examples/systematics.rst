@@ -6,254 +6,15 @@
 |dsflogo| Systematics modelling
 ===============================
 
-DSF supports different physical ingredients through the ``pk2d_func``
-argument of ``DataVector``. The examples below compare HOD,
-intrinsic alignment, and baryonified power-spectrum models, and illustrate
-a toy additive magnification bias contribution at the data-vector level.
+DSF supports physical modelling of galaxy-galaxy lensing, including
+halo concentration rescaling and lens magnification.
 
-All examples use the same projected-radius grid and lens redshift so that
-changes in the predicted :math:`\Delta\Sigma(R)` can be compared directly.
-Each lower panel shows the fractional difference from the HOD baseline,
-:math:`(\Delta\Sigma_{\rm model}-\Delta\Sigma_{\rm base})/\Delta\Sigma_{\rm base}`.
-These fractions require a nonzero baseline at the plotted radii.
-For a basic calculation, see :doc:`data_vector`.
+The examples below compare systematic contributions against a standard
+HOD prediction.
 
-Comparing physical models
--------------------------
-
-The ``pk2d_func`` argument can be swapped to test different physical model
-ingredients without changing the data-vector call.
-
-.. plot::
-   :include-source:
-   :context: close-figs
-
-   import matplotlib.pyplot as plt
-   import numpy as np
-
-   from dsf import palette, DataVector, style
-   from dsf.modelling import (
-       make_ccl_cosmology,
-       pk2d_hod,
-       pk2d_hod_baryonified,
-       pk2d_hod_baryonified_with_nla,
-       pk2d_hod_with_nla,
-   )
-
-   cosmo = make_ccl_cosmology(
-       transfer_function="eisenstein_hu",
-       matter_power_spectrum="halofit",
-   )
-
-   r = np.geomspace(0.2, 30.0, 24)
-   z_lens = 0.55
-   a_lens = 1.0 / (1.0 + z_lens)
-
-   k_array = np.geomspace(1.0e-3, 30.0, 64)
-   a_array = np.linspace(0.3, 1.0, 16)
-
-   model_builders = {
-       "HOD": lambda cosmo: pk2d_hod(
-           cosmo,
-           k_array=k_array,
-           a_array=a_array,
-       )["pk_deltasigma"],
-       "HOD + NLA": lambda cosmo: pk2d_hod_with_nla(
-           cosmo,
-           k_array=k_array,
-           a_array=a_array,
-           A_IA=5.0,
-           a_bias=a_lens,
-       )["pk_deltasigma"],
-       "baryonified HOD": lambda cosmo: pk2d_hod_baryonified(
-           cosmo,
-           k_array=k_array,
-           a_array=a_array,
-           f_c=0.8,
-       )["pk_deltasigma"],
-       "baryonified HOD + NLA": lambda cosmo: pk2d_hod_baryonified_with_nla(
-           cosmo,
-           k_array=k_array,
-           a_array=a_array,
-           f_c=0.8,
-           A_IA=5.0,
-           a_bias=a_lens,
-       )["pk_deltasigma"],
-   }
-
-   colors = palette[:len(model_builders)]
-
-   style.apply()
-
-   fig, (ax, ax_res) = plt.subplots(
-       2,
-       1,
-       sharex=True,
-       gridspec_kw={"height_ratios": [3.0, 1.5], "hspace": 0.06},
-   )
-
-   curves = {}
-
-   for color, (label, builder) in zip(colors, model_builders.items()):
-       calculator = DataVector(pk2d_func=builder)
-
-       curves[label] = calculator.delta_sigma(
-           r=r,
-           a=a_lens,
-           cosmo=cosmo,
-       )
-
-       ax.plot(
-           r,
-           curves[label],
-           color=color,
-           marker="o",
-           markersize=5,
-           label=label,
-       )
-
-   baseline = curves["HOD"]
-
-   for color, (label, curve) in zip(colors[1:], list(curves.items())[1:]):
-       ax_res.plot(
-           r,
-           (curve - baseline) / baseline,
-           color=color,
-       )
-
-   ax.set_xscale("log")
-   ax.set_yscale("log")
-   ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
-   ax.legend()
-
-   ax_res.axhline(0.0, color="lightgray", linestyle="--")
-   ax_res.set_xscale("log")
-   ax_res.set_ylabel(r"$\Delta\Sigma/\Delta\Sigma_{\rm fid}-1$")
-   ax_res.set_xlabel(r"$R\ [{\rm Mpc}]$")
-
-   fig.subplots_adjust(left=0.18, right=0.97, bottom=0.15, top=0.94)
-
-   plt.show()
-
-Intrinsic alignments
---------------------
-
-Intrinsic alignments arise when galaxy shapes are correlated with the
-surrounding tidal field, introducing correlations that can contaminate
-weak lensing measurements. The nonlinear linear alignment (NLA) model describes
-this contribution through the amplitude ``A_IA``, varied below while
-keeping the HOD baseline fixed.
-
-.. plot::
-   :include-source:
-   :context: close-figs
-
-   import matplotlib.pyplot as plt
-   import numpy as np
-
-   from dsf import palette, DataVector, style
-   from dsf.modelling import make_ccl_cosmology, pk2d_hod, pk2d_hod_with_nla
-
-
-   cosmo = make_ccl_cosmology(
-       transfer_function="eisenstein_hu",
-       matter_power_spectrum="halofit",
-   )
-
-   r = np.geomspace(0.2, 30.0, 24)
-   z_lens = 0.55
-   a_lens = 1.0 / (1.0 + z_lens)
-
-   k_array = np.geomspace(1.0e-3, 30.0, 64)
-   a_array = np.linspace(0.3, 1.0, 16)
-
-
-   def pk2d_baseline(*, cosmo):
-       return pk2d_hod(
-           cosmo,
-           k_array=k_array,
-           a_array=a_array,
-       )["pk_deltasigma"]
-
-
-   baseline_calculator = DataVector(pk2d_func=pk2d_baseline)
-
-   delta_sigma_baseline = baseline_calculator.delta_sigma(
-       r=r,
-       a=a_lens,
-       cosmo=cosmo,
-   )
-
-   ia_amplitudes = [0.5, 1.0, 2.0, 5.0]
-
-   colors = palette[:len(ia_amplitudes) + 1]
-
-   style.apply()
-
-   fig, (ax, ax_res) = plt.subplots(
-       2,
-       1,
-       sharex=True,
-       gridspec_kw={"height_ratios": [3.0, 1.5], "hspace": 0.06},
-   )
-
-   ax.plot(
-       r,
-       delta_sigma_baseline,
-       color=colors[0],
-       marker="o",
-       markersize=6,
-       label="HOD baseline",
-   )
-
-   for color, A_IA in zip(colors[1:], ia_amplitudes):
-
-       def pk2d_func(*, cosmo, A_IA=A_IA):
-           return pk2d_hod_with_nla(
-               cosmo,
-               k_array=k_array,
-               a_array=a_array,
-               A_IA=A_IA,
-               a_bias=a_lens,
-           )["pk_deltasigma"]
-
-       calculator = DataVector(pk2d_func=pk2d_func)
-
-       delta_sigma_ia = calculator.delta_sigma(
-           r=r,
-           a=a_lens,
-           cosmo=cosmo,
-       )
-
-       ax.plot(
-           r,
-           delta_sigma_ia,
-           color=color,
-           marker="o",
-           markersize=5,
-           label=rf"HOD + NLA, $A_{{\rm IA}}={A_IA:.1f}$",
-       )
-
-       ax_res.plot(
-           r,
-           (delta_sigma_ia - delta_sigma_baseline) / delta_sigma_baseline,
-           color=color,
-       )
-
-   ax.set_xscale("log")
-   ax.set_yscale("log")
-   ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
-   ax.legend()
-
-   ax_res.axhline(0.0, color="lightgray", linestyle="--")
-   ax_res.set_xscale("log")
-   ax_res.set_ylabel(r"$\Delta\Sigma/\Delta\Sigma_{\rm fid}-1$")
-   ax_res.set_xlabel(r"$R\ [{\rm Mpc}]$")
-
-   fig.subplots_adjust(left=0.18, right=0.97, bottom=0.15, top=0.94)
-
-   plt.show()
-
+Intrinsic alignment power spectra are available through the physical
+model, but their contribution to the measured excess surface density
+requires a source-dependent estimator projection.
 
 Baryonic effects
 ----------------
@@ -363,7 +124,7 @@ compared against the standard HOD prediction.
 
    ax.set_xscale("log")
    ax.set_yscale("log")
-   ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
+   ax.set_ylabel(r"$\Delta\Sigma(R)\ [h M_\odot / {\rm pc}^2]$")
    ax.legend()
 
    ax_res.axhline(
@@ -374,7 +135,7 @@ compared against the standard HOD prediction.
 
    ax_res.set_xscale("log")
    ax_res.set_ylabel(r"$\Delta\Sigma/\Delta\Sigma_{\rm fid}-1$")
-   ax_res.set_xlabel(r"$R\ [{\rm Mpc}]$")
+   ax_res.set_xlabel(r"$R\ [h^{-1}{\rm Mpc}]$")
 
    fig.subplots_adjust(
        left=0.18,
@@ -496,13 +257,13 @@ be subtracted from an observed signal.
 
    ax.set_xscale("log")
    ax.set_yscale("log")
-   ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
+   ax.set_ylabel(r"$\Delta\Sigma(R)\ [h M_\odot / {\rm pc}^2]$")
    ax.legend()
 
    ax_res.axhline(0.0, color="lightgray", linestyle="--")
    ax_res.set_xscale("log")
    ax_res.set_ylabel(r"$\Delta\Sigma/\Delta\Sigma_{\rm fid}-1$")
-   ax_res.set_xlabel(r"$R\ [{\rm Mpc}]$")
+   ax_res.set_xlabel(r"$R\ [h^{-1}{\rm Mpc}]$")
 
    fig.subplots_adjust(left=0.18, right=0.97, bottom=0.15, top=0.94)
 

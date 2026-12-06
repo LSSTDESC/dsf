@@ -1,4 +1,4 @@
-"""Unit tests for ``dsf.deta_sigma_forecast_builder``."""
+"""Unit tests for the DSF forecast builder."""
 
 from types import SimpleNamespace
 
@@ -11,7 +11,11 @@ from dsf.forecast import Forecast
 
 def dummy_pk2d_func(*args, **kwargs):
     """Return dummy objects for each Pk2D spectrum."""
-    return {name: object() for name in ("pk_deltasigma", "pk_gm", "pk_gg")}
+    return {
+        "pk_deltasigma": {key: value for key, value in kwargs.items() if key != "cosmo"},
+        "pk_gm": object(),
+        "pk_gg": object(),
+    }
 
 
 def make_tomography():
@@ -60,10 +64,18 @@ class DummyTomographyBuilder:
     def __init__(self, **kwargs):
         """Store initialization keyword arguments."""
         self.kwargs = kwargs
+        self.prepare_calls = []
         self.__class__.instances.append(self)
 
-    def prepare_bins(self):
+    def prepare_bins(self, *, cosmo=None, area_deg2=None, h_ref=None):
         """Return deterministic tomography products."""
+        self.prepare_calls.append(
+            {
+                "cosmo": cosmo,
+                "area_deg2": area_deg2,
+                "h_ref": h_ref,
+            }
+        )
         return make_tomography()
 
 
@@ -97,43 +109,40 @@ class DummyDeltaSigmaCalculator:
 
     instances = []
 
-    def __init__(self, pk2d_func):
-        """Store the supplied Pk2D function."""
+    def __init__(self, pk2d_func=None, *, pk2d=None):
+        """Store the supplied power-spectrum input."""
         self.pk2d_func = pk2d_func
+        self.pk2d = pk2d
         self.calls = []
         self.__class__.instances.append(self)
 
     def delta_sigma_lens_bin(
         self,
-        r_mpc,
+        r,
         *,
         lens_dndz,
         cosmo,
         pk2d_kwargs,
-        z_min,
-        z_max,
-        trim_edge_points,
+        h_ref,
     ):
         """Return a deterministic Delta Sigma block for one lens bin."""
         self.calls.append(
             {
-                "r_mpc": np.asarray(r_mpc, dtype=float).copy(),
+                "r": np.asarray(r, dtype=float).copy(),
                 "lens_dndz": (
                     np.asarray(lens_dndz[0], dtype=float).copy(),
                     np.asarray(lens_dndz[1], dtype=float).copy(),
                 ),
                 "cosmo": cosmo,
+                "h_ref": h_ref,
                 "pk2d_kwargs": dict(pk2d_kwargs),
-                "z_min": float(z_min),
-                "z_max": float(z_max),
-                "trim_edge_points": int(trim_edge_points),
             }
         )
 
-        lens_id = int(round(10.0 * float(z_min)))
+        lens_id = 1 if np.max(lens_dndz[1]) == 2.0 else 3
         amplitude = float(pk2d_kwargs.get("amplitude", 0.0))
 
-        return np.full(np.size(r_mpc), lens_id + amplitude, dtype=float)
+        return np.full(np.size(r), lens_id + amplitude, dtype=float)
 
     def stacked_delta_sigma(
         self,
@@ -142,13 +151,17 @@ class DummyDeltaSigmaCalculator:
         cosmo,
         pk2d_kwargs=None,
         *,
-        trim_edge_points=0,
+        h_ref=None,
     ):
         """Return stacked Delta Sigma profiles in tomography pair order."""
+        if self.pk2d is not None:
+            pk2d_kwargs = self.pk2d
+        else:
+            pk2d_kwargs = self.pk2d_func(cosmo=cosmo, **(pk2d_kwargs or {}))
+
         lens_result = tomography["lens_result"]
         bin_pairs = tomography["bin_pairs"]
 
-        lens_edges = np.asarray(lens_result.metadata["bins"]["bin_edges"], dtype=float)
         lens_z = np.asarray(lens_result.z, dtype=float)
 
         unique_lens_bins = sorted({int(lens_bin) for lens_bin, _ in bin_pairs})
@@ -160,9 +173,7 @@ class DummyDeltaSigmaCalculator:
                 lens_dndz=(lens_z, np.asarray(lens_result.bins[lens_bin], dtype=float)),
                 cosmo=cosmo,
                 pk2d_kwargs=pk2d_kwargs,
-                z_min=float(lens_edges[lens_bin]),
-                z_max=float(lens_edges[lens_bin + 1]),
-                trim_edge_points=trim_edge_points,
+                h_ref=h_ref,
             )
 
         return np.concatenate([block_by_lens_bin[int(lens_bin)] for lens_bin, _ in bin_pairs])
@@ -209,21 +220,40 @@ def make_builder(**overrides):
     return Forecast(**kwargs)
 
 
-def test_init_forwards_tomography_kwargs(patched_dependencies):
-    """Tests that tomography configuration is forwarded to Tomography."""
-    builder = make_builder(
-        tomography_kwargs={
-            "lens": {"survey": "custom", "sample": "custom_sample"},
-            "source": {"survey": "lsst", "role": "source", "year": "1"},
-        }
-    )
+def test_forecast_accepts_configured_tomography(patched_dependencies):
+    """Tests that Forecast uses the supplied tomography configuration."""
+    from unittest.mock import Mock
 
-    builder.prepare()
+    tomography = Mock()
+    tomography.prepare_bins.return_value = make_tomography()
 
-    kwargs = DummyTomographyBuilder.instances[-1].kwargs
+    builder = make_builder(tomography=tomography)
 
-    assert kwargs["lens"] == {"survey": "custom", "sample": "custom_sample"}
-    assert kwargs["source"] == {"survey": "lsst", "role": "source", "year": "1"}
+    assert builder.tomography is tomography
+    tomography.prepare_bins.assert_not_called()
+
+    forecast = builder.prepare()
+
+    tomography.prepare_bins.assert_called_once()
+    kwargs = tomography.prepare_bins.call_args.kwargs
+    assert kwargs["h_ref"] == pytest.approx(kwargs["cosmo"]["h"])
+    assert kwargs["area_deg2"] == builder.area_deg2
+    assert kwargs["cosmo"] is forecast["context"]["cosmo"]
+    assert forecast["bin_pairs"] == [(0, 2), (1, 3), (0, 4)]
+    assert DummyTomographyBuilder.instances == []
+
+
+def test_forecast_default_tomography(patched_dependencies):
+    """Tests that Forecast uses the default tomography when none is supplied."""
+    builder = make_builder()
+
+    assert isinstance(builder.tomography, DummyTomographyBuilder)
+    assert builder.tomography.kwargs == {}
+
+    forecast = builder.prepare()
+
+    assert forecast["bin_pairs"] == [(0, 2), (1, 3), (0, 4)]
+    assert len(DummyTomographyBuilder.instances) == 1
 
 
 def test_init_forwards_covariance_kwargs(patched_dependencies):
@@ -248,7 +278,7 @@ def test_prepare_builds_computed_covariance_and_stacked_data_vector(
     patched_dependencies,
 ):
     """Tests that prepare builds tomography, covariance, and the stacked data vector."""
-    builder = make_builder(trim_edge_points=1)
+    builder = make_builder()
 
     forecast = builder.prepare()
 
@@ -281,18 +311,19 @@ def test_prepare_builds_computed_covariance_and_stacked_data_vector(
     cov_builder = DummyDeltaSigmaCovarianceBuilder.instances[0]
     assert cov_builder.gm_calls == [expected_pairs]
 
-    calculator = DummyDeltaSigmaCalculator.instances[0]
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
     assert len(calculator.calls) == 2
 
-    np.testing.assert_allclose(calculator.calls[0]["r_mpc"], [10.0, 20.0, 30.0])
-    assert calculator.calls[0]["z_min"] == pytest.approx(0.1)
-    assert calculator.calls[0]["z_max"] == pytest.approx(0.3)
-    assert calculator.calls[0]["trim_edge_points"] == 1
+    lens_result = make_tomography()["lens_result"]
 
-    np.testing.assert_allclose(calculator.calls[1]["r_mpc"], [10.0, 20.0, 30.0])
-    assert calculator.calls[1]["z_min"] == pytest.approx(0.3)
-    assert calculator.calls[1]["z_max"] == pytest.approx(0.5)
-    assert calculator.calls[1]["trim_edge_points"] == 1
+    for index in (0, 1):
+        z, nz = calculator.calls[index]["lens_dndz"]
+        np.testing.assert_array_equal(z, lens_result.z)
+        np.testing.assert_array_equal(nz, lens_result.bins[index])
+
+    np.testing.assert_allclose(calculator.calls[0]["r"], [7.0, 14.0, 21.0])
+
+    np.testing.assert_allclose(calculator.calls[1]["r"], [7.0, 14.0, 21.0])
 
 
 def test_prepare_reuses_supplied_covariance_without_computing_covariance(
@@ -398,21 +429,12 @@ def test_context_returns_shallow_copy_of_cached_context(patched_dependencies):
     assert forecast["context"]["observable"] == "delta_sigma"
 
 
-def test_model_uses_theta_mapper_pk2d_kwargs(patched_dependencies):
-    """Tests that model passes theta-mapped pk2d keyword arguments."""
-
-    def theta_mapper(theta, context):
-        """Return profile keyword arguments from the parameter vector."""
-        return {
-            "pk2d_kwargs": {
-                "amplitude": float(theta[0]),
-            },
-        }
+def test_model_routes_physical_parameters(patched_dependencies):
+    """Tests that model routes physical parameter overrides."""
 
     builder = make_builder(
         theta0=np.array([2.0], dtype=float),
         parameter_names=["amplitude"],
-        theta_mapper=theta_mapper,
     )
 
     context = builder.prepare()["context"]
@@ -435,42 +457,8 @@ def test_model_uses_theta_mapper_pk2d_kwargs(patched_dependencies):
 
     np.testing.assert_allclose(data_vector, expected)
 
-    calculator = DummyDeltaSigmaCalculator.instances[0]
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
     assert calculator.calls[-1]["pk2d_kwargs"] == {"amplitude": 5.0}
-
-
-def test_model_inputs_defaults_missing_mapper_outputs(patched_dependencies):
-    """Tests that _model_inputs fills missing mapper outputs with defaults."""
-
-    def theta_mapper(theta, context):
-        """Return an intentionally incomplete mapper output."""
-        context["mutated"] = True
-        return {}
-
-    builder = make_builder(theta_mapper=theta_mapper)
-    context = {"tomography": make_tomography()}
-
-    model_inputs = builder._model_inputs(builder.theta0, context)
-
-    assert model_inputs["cosmo"] is builder.cosmo
-    assert model_inputs["pk2d_kwargs"] == {}
-    assert "mutated" not in context
-
-
-def test_model_rejects_non_mapping_pk2d_kwargs(patched_dependencies):
-    """Tests that model rejects non-mapping pk2d keyword arguments."""
-
-    def theta_mapper(theta, context):
-        """Return an invalid pk2d_kwargs value."""
-        return {
-            "pk2d_kwargs": 3.0,
-        }
-
-    builder = make_builder()
-    builder.theta_mapper = theta_mapper
-
-    with pytest.raises(TypeError, match="pk2d_kwargs"):
-        builder.model(builder.theta0, context={"tomography": make_tomography()})
 
 
 def test_init_does_not_evaluate_power_spectra(patched_dependencies):
@@ -564,9 +552,495 @@ def test_model_inputs_maps_parameters_and_preserves_fixed_kwargs(patched_depende
     builder.parameter_names = ["log10Mmin_0", "log10M1_0"]
     builder.theta0 = np.array([12.5, 13.5])
 
-    result = builder._model_inputs(builder.theta0, {})
+    result = builder._model_inputs(builder.theta0)
 
     assert result["cosmo"] is builder.cosmo
     np.testing.assert_array_equal(result["pk2d_kwargs"]["k_array"], [0.1, 1.0])
     assert result["pk2d_kwargs"]["log10Mmin_0"] == 12.5
     assert result["pk2d_kwargs"]["log10M1_0"] == 13.5
+
+
+def test_forecast_preserves_fiducial_reference_h(patched_dependencies):
+    """Tests that varying cosmology preserves the fiducial reference units."""
+
+    import pyccl as ccl
+
+    builder = make_builder(
+        cosmo=ccl.Cosmology(
+            Omega_c=0.25,
+            Omega_b=0.05,
+            h=0.6,
+            n_s=0.96,
+            sigma8=0.81,
+            transfer_function="eisenstein_hu",
+        ),
+        theta0=np.array([0.7]),
+        parameter_names=["h"],
+    )
+
+    forecast = builder.prepare()
+
+    assert forecast["context"]["h_ref"] == pytest.approx(0.7)
+    assert forecast["context"]["cosmo"]["h"] == pytest.approx(0.7)
+
+    cov_builder = DummyDeltaSigmaCovarianceBuilder.instances[0]
+    assert cov_builder.kwargs["cosmo"]["h"] == pytest.approx(0.7)
+    assert cov_builder.kwargs["h_ref"] == pytest.approx(0.7)
+
+    tomography = DummyTomographyBuilder.instances[0]
+    assert len(tomography.prepare_calls) == 1
+
+    call = tomography.prepare_calls[0]
+    assert call["cosmo"] is forecast["context"]["cosmo"]
+    assert call["h_ref"] == pytest.approx(0.7)
+    assert call["area_deg2"] == builder.area_deg2
+
+    assert cov_builder.kwargs["tomography"] is forecast["tomography"]
+    assert cov_builder.kwargs["cosmo"] is forecast["context"]["cosmo"]
+
+    for h in (0.65, 0.75, 0.85):
+        builder.model(np.array([h]))
+        calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+        for call in calculator.calls:
+            assert call["cosmo"]["h"] == pytest.approx(h)
+            assert call["h_ref"] == pytest.approx(0.7)
+            np.testing.assert_array_equal(call["r"], builder.r)
+
+    assert len(tomography.prepare_calls) == 1
+    assert len(DummyDeltaSigmaCovarianceBuilder.instances) == 1
+    assert len(cov_builder.gm_calls) == 1
+    assert builder.forecast() is forecast
+    assert builder.context()["h_ref"] == pytest.approx(0.7)
+    assert builder.cosmo["h"] == pytest.approx(0.6)
+
+
+def test_forecast_accepts_configured_model(patched_dependencies):
+    """Tests that Forecast evaluates the configured physical model."""
+    from unittest.mock import Mock
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({"amplitude"})
+    physical_model.power_spectra.side_effect = dummy_pk2d_func
+
+    builder = make_builder(
+        pk2d_func=None,
+        model=physical_model,
+        parameter_names=["amplitude"],
+        theta0=np.array([2.0]),
+    )
+
+    assert builder.physical_model is physical_model
+    physical_model.power_spectra.assert_not_called()
+
+    forecast = builder.prepare()
+
+    physical_model.power_spectra.assert_called_once_with(
+        cosmo=builder.cosmo,
+        h_ref=0.7,
+        amplitude=2.0,
+    )
+
+    np.testing.assert_array_equal(
+        forecast["data_vector"],
+        np.repeat([3.0, 5.0, 3.0], 3),
+    )
+
+    result = builder.model(np.array([5.0]))
+
+    assert physical_model.power_spectra.call_count == 2
+
+    physical_model.power_spectra.assert_called_with(
+        cosmo=builder.cosmo,
+        h_ref=0.7,
+        amplitude=5.0,
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.repeat([6.0, 8.0, 6.0], 3),
+    )
+
+
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        {"model": None, "pk2d_func": None},
+        {"model": object(), "pk2d_func": dummy_pk2d_func},
+    ],
+)
+def test_forecast_rejects_ambiguous_model_inputs(patched_dependencies, configuration):
+    """Tests that Forecast requires exactly one physical model input."""
+    with pytest.raises(ValueError, match="Supply exactly one"):
+        make_builder(**configuration)
+
+
+def test_forecast_reuses_fiducial_model_spectra(patched_dependencies):
+    """Tests that fiducial preparation reuses a single spectrum evaluation."""
+    from unittest.mock import Mock
+
+    spectra = {
+        "pk_deltasigma": {"amplitude": 2.0},
+        "pk_gm": object(),
+        "pk_gg": object(),
+    }
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({"amplitude"})
+    physical_model.power_spectra.return_value = spectra
+
+    builder = make_builder(
+        pk2d_func=None,
+        model=physical_model,
+        parameter_names=["amplitude"],
+        theta0=np.array([2.0]),
+    )
+
+    forecast = builder.prepare()
+
+    assert physical_model.power_spectra.call_count == 1
+
+    covariance_builder = forecast["covariance_builder"]
+    calculator = forecast["calculator"]
+
+    assert covariance_builder.kwargs["pk_gm"] is spectra["pk_gm"]
+    assert covariance_builder.kwargs["pk_gg"] is spectra["pk_gg"]
+    assert calculator.pk2d is spectra["pk_deltasigma"]
+
+
+def test_forecast_routes_cosmological_and_hod_parameters(patched_dependencies):
+    """Tests that cosmological and HOD parameters are routed separately."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    builder = make_builder(
+        cosmo=cosmo,
+        parameter_names=["Omega_m", "S8", "w0", "log10Mmin_0"],
+        theta0=[0.32, 0.82, -0.9, 12.5],
+    )
+
+    result = builder._model_inputs(builder.theta0)
+
+    actual_cosmo = result["cosmo"]
+
+    assert actual_cosmo["Omega_m"] == pytest.approx(0.32)
+    assert actual_cosmo["w0"] == pytest.approx(-0.9)
+
+    s8 = actual_cosmo["sigma8"] * (actual_cosmo["Omega_m"] / 0.3) ** 0.5
+
+    assert s8 == pytest.approx(0.82)
+    assert result["pk2d_kwargs"] == {"log10Mmin_0": 12.5}
+    assert actual_cosmo.to_dict()["transfer_function"] == "eisenstein_hu"
+
+
+def test_forecast_reuses_cosmology_for_physical_parameters(patched_dependencies):
+    """Tests that physical parameter variations reuse the reference cosmology."""
+    builder = make_builder(
+        parameter_names=["log10Mmin_0"],
+        theta0=[12.5],
+    )
+
+    result = builder._model_inputs(np.array([13.0]))
+
+    assert result["cosmo"] is builder.cosmo
+    assert result["pk2d_kwargs"] == {"log10Mmin_0": 13.0}
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Omega_m", "Omega_c"],
+        ["S8", "sigma8"],
+        ["S8", "A_s"],
+        ["sigma8", "A_s"],
+    ],
+)
+def test_forecast_rejects_conflicting_cosmological_parameters(patched_dependencies, names):
+    """Tests that conflicting cosmological parameterizations are rejected."""
+    with pytest.raises(ValueError, match="cannot be varied together"):
+        make_builder(
+            parameter_names=names,
+            theta0=[0.3, 0.8],
+        )
+
+
+def test_forecast_cosmology_evaluations_are_independent(patched_dependencies):
+    """Tests that cosmological evaluations do not modify the reference cosmology."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    original = cosmo.to_dict()
+
+    builder = make_builder(
+        cosmo=cosmo,
+        parameter_names=["Omega_m", "S8", "h", "m_nu"],
+        theta0=[0.32, 0.82, 0.67, 0.06],
+    )
+
+    first = builder._model_inputs(builder.theta0)["cosmo"]
+
+    builder._model_inputs(np.array([0.35, 0.85, 0.75, 0.15]))
+
+    repeated = builder._model_inputs(builder.theta0)["cosmo"]
+
+    assert first.to_dict() == repeated.to_dict()
+    assert cosmo.to_dict() == original
+    assert repeated["Omega_m"] == pytest.approx(0.32)
+
+
+@pytest.mark.parametrize(
+    "theta",
+    [
+        [1.0],
+        [1.0, 2.0, 3.0],
+        [1.0, np.nan],
+        [1.0, np.inf],
+        [[1.0, 2.0]],
+    ],
+)
+def test_forecast_rejects_invalid_evaluation_vectors(patched_dependencies, theta):
+    """Tests that invalid evaluation vectors are rejected."""
+    builder = make_builder()
+
+    with pytest.raises(ValueError):
+        builder._model_inputs(np.asarray(theta))
+
+
+@pytest.mark.parametrize(
+    "parameter,configuration",
+    [
+        ("log10Mmin_0", {}),
+        ("log10M1_0", {}),
+        ("alpha_0", {}),
+        ("Omega_m", {}),
+        ("S8", {}),
+        ("h", {}),
+        ("f_c", {"baryons": {}}),
+        ("A_IA", {"intrinsic_alignments": {}}),
+    ],
+)
+def test_forecast_accepts_supported_parameters(patched_dependencies, parameter, configuration):
+    """Tests that supported cosmological and physical parameters are accepted."""
+    from dsf import Model
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+        **configuration,
+    )
+
+    builder = make_builder(
+        model=model,
+        pk2d_func=None,
+        parameter_names=[parameter],
+        theta0=[1.0],
+    )
+
+    assert builder.parameter_names == (parameter,)
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "unknown",
+        "f_c",
+        "A_IA",
+        "C1rhocrit",
+        "b_g",
+        "concentration",
+        "mass_def",
+        "ns_independent",
+        "is_number_counts",
+        "a_pivot",
+        "a_bias",
+        "k_array",
+        "a_array",
+    ],
+)
+def test_forecast_rejects_unsupported_model_parameters(patched_dependencies, parameter):
+    """Tests that unknown, disabled, and configuration parameters are rejected."""
+    from dsf import Model
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+    )
+
+    with pytest.raises(ValueError, match="non-forecastable"):
+        make_builder(
+            model=model,
+            pk2d_func=None,
+            parameter_names=[parameter],
+            theta0=[1.0],
+        )
+
+
+@pytest.mark.parametrize("omega_k", [-0.1, -0.01, 0.0, 0.01, 0.1])
+def test_forecast_accepts_curvature_parameter(patched_dependencies, omega_k):
+    """Tests that Forecast routes spatial curvature to the cosmology."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    original = cosmo.to_dict()
+
+    builder = make_builder(
+        cosmo=cosmo,
+        parameter_names=["Omega_k"],
+        theta0=[0.0],
+    )
+
+    result = builder._model_inputs(np.array([omega_k]))
+
+    assert result["cosmo"]["Omega_k"] == pytest.approx(omega_k)
+    assert result["cosmo"]["h"] == pytest.approx(cosmo["h"])
+    assert result["cosmo"]["sigma8"] == pytest.approx(cosmo["sigma8"])
+    assert result["pk2d_kwargs"] == {}
+    assert cosmo.to_dict() == original
+
+
+def test_forecast_accepts_custom_model_parameters(patched_dependencies):
+    """Tests that custom spectrum functions retain their parameter flexibility."""
+    builder = make_builder(
+        parameter_names=["custom_amplitude"],
+        theta0=[1.0],
+    )
+
+    result = builder._model_inputs(np.array([2.0]))
+
+    assert result["pk2d_kwargs"] == {"custom_amplitude": 2.0}
+
+
+@pytest.mark.parametrize("parameters", [{}, {"alpha_0": 1.0}])
+def test_forecast_rejects_redundant_model_configuration(patched_dependencies, parameters):
+    """Tests that configured models reject redundant spectrum keyword arguments."""
+    from dsf import Model
+
+    model = Model(
+        k_array=np.geomspace(1e-3, 30.0, 64),
+        a_array=np.linspace(0.3, 1.0, 16),
+    )
+
+    with pytest.raises(ValueError, match="Configure fixed physical parameters"):
+        make_builder(
+            model=model,
+            pk2d_func=None,
+            pk2d_kwargs=parameters,
+            parameter_names=["log10Mmin_0"],
+            theta0=[12.5],
+        )
+
+
+def test_forecast_preserves_custom_fixed_parameters(patched_dependencies):
+    """Tests that custom spectrum functions retain their fixed parameters."""
+    builder = make_builder(
+        pk2d_kwargs={"fixed_parameter": 3.0, "amplitude": 1.0},
+        parameter_names=["amplitude"],
+        theta0=[2.0],
+    )
+
+    result = builder._model_inputs(np.array([5.0]))
+
+    assert result["pk2d_kwargs"] == {
+        "fixed_parameter": 3.0,
+        "amplitude": 5.0,
+    }
+
+    assert builder.pk2d_kwargs == {
+        "fixed_parameter": 3.0,
+        "amplitude": 1.0,
+    }
+
+
+@pytest.mark.parametrize("h", [0.65, 0.75, 0.85])
+def test_forecast_preserves_model_reference_h(patched_dependencies, h):
+    """Tests that physical model evaluations preserve fiducial reference units."""
+    from unittest.mock import Mock
+
+    import pyccl as ccl
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({"log10Mmin_0"})
+    physical_model.power_spectra.side_effect = dummy_pk2d_func
+
+    builder = make_builder(
+        cosmo=ccl.Cosmology(
+            Omega_c=0.25,
+            Omega_b=0.05,
+            h=0.6,
+            n_s=0.96,
+            sigma8=0.81,
+            transfer_function="eisenstein_hu",
+        ),
+        pk2d_func=None,
+        model=physical_model,
+        theta0=[0.7, 12.5],
+        parameter_names=["h", "log10Mmin_0"],
+    )
+
+    forecast = builder.prepare()
+
+    assert forecast["context"]["h_ref"] == pytest.approx(0.7)
+
+    fiducial_call = physical_model.power_spectra.call_args.kwargs
+
+    assert fiducial_call["cosmo"]["h"] == pytest.approx(0.7)
+    assert fiducial_call["h_ref"] == pytest.approx(0.7)
+    assert fiducial_call["log10Mmin_0"] == pytest.approx(12.5)
+
+    builder.model(np.array([h, 13.0]))
+
+    assert physical_model.power_spectra.call_count == 2
+
+    varied_call = physical_model.power_spectra.call_args.kwargs
+
+    assert varied_call["cosmo"]["h"] == pytest.approx(h)
+    assert varied_call["h_ref"] == pytest.approx(0.7)
+    assert varied_call["log10Mmin_0"] == pytest.approx(13.0)
+
+    assert builder.cosmo["h"] == pytest.approx(0.6)
+    assert builder.context()["h_ref"] == pytest.approx(0.7)
+
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    for call in calculator.calls:
+        assert call["cosmo"]["h"] == pytest.approx(h)
+        assert call["h_ref"] == pytest.approx(0.7)
+        np.testing.assert_array_equal(call["r"], builder.r)
+
+
+@pytest.mark.parametrize("h_ref", [None, 0.5, 0.7, 1.0])
+def test_forecast_rejects_covariance_reference_h(patched_dependencies, h_ref):
+    """Tests that Forecast controls the reference h automatically."""
+    with pytest.raises(ValueError, match="determines h_ref automatically"):
+        make_builder(covariance_kwargs={"h_ref": h_ref})
+
+
+@pytest.mark.parametrize("parameter", ["h", "Omega_k", "sigma8"])
+def test_forecast_rejects_ambiguous_parameters(patched_dependencies, parameter):
+    """Tests that cosmological and model parameter collisions are rejected."""
+    from unittest.mock import Mock
+
+    physical_model = Mock()
+    physical_model.forecastable_parameters = frozenset({parameter})
+
+    with pytest.raises(
+        ValueError,
+        match="Ambiguous cosmological and model parameters",
+    ):
+        make_builder(
+            model=physical_model,
+            pk2d_func=None,
+            parameter_names=[parameter],
+            theta0=[1.0],
+        )
+
+    physical_model.power_spectra.assert_not_called()

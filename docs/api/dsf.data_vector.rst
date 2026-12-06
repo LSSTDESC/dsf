@@ -8,7 +8,6 @@ Submodules
    :maxdepth: 2
 
    dsf.data_vector.calculator
-   dsf.data_vector.profiles
    dsf.data_vector.projection
 
 Module contents

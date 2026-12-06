@@ -8,11 +8,10 @@ Submodules
    :maxdepth: 2
 
    dsf.modelling.baryons
-   dsf.modelling.combinations
    dsf.modelling.cosmology
-   dsf.modelling.hod
+   dsf.modelling.halo
    dsf.modelling.mag_bias
-   dsf.modelling.nla
+   dsf.modelling.intrinsic_alignments
 
 Module contents
 ---------------

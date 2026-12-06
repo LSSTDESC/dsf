@@ -86,7 +86,7 @@ have identical :math:`\Delta\Sigma` profiles; source-bin
 dependence enters through the lensing geometry and covariance.
 
 DSF uses projected comoving radii and reports
-:math:`\Delta\Sigma` in :math:`M_\odot/\mathrm{pc}^2`.
+:math:`\Delta\Sigma` in :math:`h M_\odot/\mathrm{pc}^2`.
 
 
 Physical modelling and systematics

@@ -343,7 +343,12 @@ def test_lens_mag_lss_shear_rejects_invalid_theta(cosmo):
         )
 
 
-def test_delta_sigma_lens_mag_correction_matches_expected_formula(monkeypatch, cosmo):
+@pytest.mark.parametrize("h_ref", [None, 0.5, 0.7, 0.9, 1.0])
+def test_delta_sigma_lens_mag_correction_matches_expected_formula(
+    monkeypatch,
+    cosmo,
+    h_ref,
+):
     """Tests that the public correction applies the expected prefactors."""
     r = np.array([1.0, 2.0, 3.0])
     a_lens = 0.5
@@ -372,10 +377,12 @@ def test_delta_sigma_lens_mag_correction_matches_expected_formula(monkeypatch, c
         a_source=a_source,
         cosmo=cosmo,
         alpha_lens=alpha_lens,
+        h_ref=h_ref,
     )
 
-    theta = r * a_lens / 100.0
-    expected = 2.0 * a_lens**2 * 4.0e12 * (alpha_lens - 1.0) * (theta + 1.0) / 1.0e12
+    h_use = float(cosmo["h"]) if h_ref is None else h_ref
+    theta = (r / h_use) * a_lens / 100.0
+    expected = 2.0 * a_lens**2 * 4.0e12 * (alpha_lens - 1.0) * (theta + 1.0) / (1.0e12 * h_use)
 
     np.testing.assert_allclose(result, expected)
 
@@ -458,7 +465,10 @@ def test_delta_sigma_lens_mag_correction_matches_ccl():
 
     ell_ccl = np.geomspace(1e-5, 1e6, 5000)
     r = np.geomspace(1e0, 1e2)
-    theta = np.degrees(r / (1 + Z_LENS) / ccl.angular_diameter_distance(cosmo, 1 / (1 + Z_LENS)))
+    h_ref = float(cosmo["h"])
+    theta = np.degrees(
+        (r / h_ref) / (1 + Z_LENS) / ccl.angular_diameter_distance(cosmo, 1 / (1 + Z_LENS))
+    )
 
     z_lens_ccl = np.linspace(0.01, 1.0, 500)
     nz_lens_ccl = np.exp(-0.5 * ((z_lens_ccl - Z_LENS) / SIGMA_NZ) ** 2)
@@ -484,7 +494,7 @@ def test_delta_sigma_lens_mag_correction_matches_ccl():
     )
     correction_ccl = (
         gammat_ccl
-        / 1e12
+        / (1e12 * h_ref)
         * ((1 / (1 + Z_LENS)) ** 2)
         * ccl.sigma_critical(cosmo, a_lens=1 / (1 + Z_LENS), a_source=1 / (1 + Z_SOURCE))
     )
@@ -500,3 +510,52 @@ def test_delta_sigma_lens_mag_correction_matches_ccl():
 
     # This is just a rough comparison, so require a match only within 3%.
     assert np.allclose(correction_ccl, correction_dsf, rtol=0.03, atol=0)
+
+
+@pytest.mark.parametrize("h_ref", [0.0, -0.1, np.nan, np.inf, -np.inf])
+def test_delta_sigma_lens_mag_correction_rejects_invalid_reference_h(cosmo, h_ref):
+    """Tests that magnification rejects invalid reference Hubble parameters."""
+    with pytest.raises(ValueError, match="h"):
+        delta_sigma_lens_mag_correction(
+            r=np.array([1.0, 2.0]),
+            a_lens=0.5,
+            a_source=0.3,
+            cosmo=cosmo,
+            alpha_lens=2.0,
+            h_ref=h_ref,
+        )
+
+
+@pytest.mark.parametrize("h_ref", [0.5, 0.7, 0.9])
+def test_delta_sigma_lens_mag_correction_vanishes_at_unit_slope(
+    monkeypatch,
+    cosmo,
+    h_ref,
+):
+    """Tests that magnification vanishes at unit slope in any reference units."""
+    monkeypatch.setattr(
+        mag_bias.ccl,
+        "angular_diameter_distance",
+        lambda cosmo, a: 100.0,
+    )
+    monkeypatch.setattr(
+        mag_bias,
+        "_lens_mag_lss_shear",
+        lambda cosmo, theta, z_lens, z_source: np.ones_like(theta),
+    )
+    monkeypatch.setattr(
+        mag_bias.ccl,
+        "sigma_critical",
+        lambda cosmo, a_lens, a_source: 4.0e12,
+    )
+
+    result = delta_sigma_lens_mag_correction(
+        r=np.array([1.0, 2.0]),
+        a_lens=0.5,
+        a_source=0.3,
+        cosmo=cosmo,
+        alpha_lens=1.0,
+        h_ref=h_ref,
+    )
+
+    np.testing.assert_array_equal(result, np.zeros(2))

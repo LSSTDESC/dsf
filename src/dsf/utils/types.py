@@ -15,7 +15,6 @@ __all__ = [
     "FloatLike",
     "ScalarOrPerBin",
     "SpectrumInput",
-    "ThetaMapper",
     "TomoBins",
     "TomographyInputs",
 ]
@@ -29,8 +28,6 @@ TomoBins: TypeAlias = dict[int, dict[str, Any]]
 TomographyInputs: TypeAlias = dict[str, Any]
 
 
-ScalarOrPerBin = float | Sequence[float] | Mapping[int | str, float]
+ScalarOrPerBin = float | ArrayLike | Sequence[float] | Mapping[int, float]
 
 SpectrumInput: TypeAlias = ArrayLike | Callable[..., FloatArray]
-
-ThetaMapper = Callable[[FloatArray, dict[str, Any]], Mapping[str, Any]]

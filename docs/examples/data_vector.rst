@@ -103,7 +103,7 @@ Minimal example
    ax.set_xscale("log")
    ax.set_yscale("log")
 
-   ax.set_ylabel(r"$\Delta\Sigma(R)\ [M_\odot / {\rm pc}^2]$")
+   ax.set_ylabel(r"$\Delta\Sigma(R)\ [h M_\odot / {\rm pc}^2]$")
    ax.legend()
 
    ax_res.axhline(1.0, color="lightgray", linestyle="--")
@@ -115,7 +115,7 @@ Minimal example
 
    ax_res.set_xscale("log")
    ax_res.set_ylabel("ratio")
-   ax_res.set_xlabel(r"$R\ [{\rm Mpc}]$")
+   ax_res.set_xlabel(r"$R\ [h^{-1}{\rm Mpc}]$")
 
    fig.subplots_adjust(left=0.18, right=0.97, bottom=0.15, top=0.94)
 

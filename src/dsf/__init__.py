@@ -8,6 +8,12 @@ from dsf import style
 from dsf.style import cmap, cmap_discrete, norm, palette
 
 if TYPE_CHECKING:
+    from binny.binning import (
+        equidistant_chi_edges,
+        generalized_tomographic_edges,
+    )
+    from binny.nz import available_models, nz_model
+
     from dsf.covariance.builder import Covariance
     from dsf.data_vector.calculator import DataVector
     from dsf.data_vector.projection import Projection
@@ -15,6 +21,7 @@ if TYPE_CHECKING:
     from dsf.hankel.transform import HankelTransform
     from dsf.modelling.model import Model
     from dsf.tomography.builder import Tomography
+    from dsf.utils.converters import comoving_distance_h
 
 __all__ = [
     "Forecast",
@@ -29,11 +36,41 @@ __all__ = [
     "cmap",
     "cmap_discrete",
     "norm",
+    "nz_model",
+    "available_models",
+    "equidistant_chi_edges",
+    "generalized_tomographic_edges",
+    "comoving_distance_h",
 ]
 
 
 def __getattr__(name: str) -> Any:
-    """Lazily import public DSF classes when requested."""
+    """Lazily import public DSF objects when requested."""
+    if name == "equidistant_chi_edges":
+        from binny.binning import equidistant_chi_edges
+
+        return equidistant_chi_edges
+
+    if name == "generalized_tomographic_edges":
+        from binny.binning import generalized_tomographic_edges
+
+        return generalized_tomographic_edges
+
+    if name == "comoving_distance_h":
+        from dsf.utils.converters import comoving_distance_h
+
+        return comoving_distance_h
+
+    if name == "nz_model":
+        from binny.nz import nz_model
+
+        return nz_model
+
+    if name == "available_models":
+        from binny.nz import available_models
+
+        return available_models
+
     if name == "Forecast":
         from dsf.forecast import Forecast
 

@@ -32,8 +32,7 @@ from dsf.covariance.ingredients.galaxy_bias import linear_galaxy_bias
 from dsf.covariance.ingredients.geometry import (
     delta_pi_gg_from_edges,
     delta_pi_gm_factors,
-    effective_comoving_distance,
-    survey_volume_from_edges,
+    effective_transverse_comoving_distance,
 )
 from dsf.covariance.ingredients.noise import projected_shape_noise, shot_noise
 from dsf.covariance.ingredients.power_spectrum import (
@@ -41,11 +40,13 @@ from dsf.covariance.ingredients.power_spectrum import (
 )
 from dsf.covariance.ingredients.sigma_crit import effective_squared_sigma_crit
 from dsf.hankel.transform import HankelTransform
+from dsf.tomography.population import complete_population_stats
 from dsf.utils.converters import (
+    projected_critical_density_h,
     resolve_h,
     resolve_omega_m,
-    rho_critical_projected_msun_pc2_per_mpc,
 )
+from dsf.utils.geometry import survey_volume_from_edges
 from dsf.utils.types import ArrayLike, BinPairs, FloatArray, ScalarOrPerBin
 from dsf.utils.validators import validate_bin_pair, validate_positive_scalar
 
@@ -84,6 +85,7 @@ class Covariance:
         rp_bin_edges: ArrayLike,
         area_deg2: float,
         sigma_e: ScalarOrPerBin,
+        h_ref: float | None = None,
         pk_gg: ccl.Pk2D | None = None,
         pk_gm: ccl.Pk2D | None = None,
         galaxy_bias: ScalarOrPerBin | None = None,
@@ -105,6 +107,8 @@ class Covariance:
             rp_bin_edges: Projected-radius bin edges in ``Mpc / h``.
             area_deg2: Survey area in square degrees.
             sigma_e: Source ellipticity dispersion.
+            h_ref: Reference little-h defining comoving units.
+                Defaults to the Hubble parameter of ``cosmo``.
             pk_gg: Optional galaxy-galaxy power spectrum. If omitted, constructed
                 from nonlinear matter power and galaxy bias.
             pk_gm: Optional galaxy-matter power spectrum. Must be provided
@@ -135,16 +139,30 @@ class Covariance:
         self.lens_meta = self.lens_result.metadata
         self.source_meta = self.source_result.metadata
 
-        self.lens_edges = np.asarray(
-            self.lens_result.metadata["bins"]["bin_edges"],
-            dtype=float,
-        )
+        self.lens_indices = sorted(self.lens_result.bins)
+        self.source_indices = sorted(self.source_result.bins)
+
+        lens_edges = self.lens_meta["bins"].get("bin_edges")
+
+        if lens_edges is None:
+            raise ValueError("Covariance requires nominal lens bin_edges.")
+
+        self.lens_edges = np.asarray(lens_edges, dtype=float)
+
+        if (
+            self.lens_edges.ndim != 1
+            or self.lens_edges.size != len(self.lens_indices) + 1
+            or not np.all(np.isfinite(self.lens_edges))
+            or np.any(self.lens_edges < 0.0)
+            or not np.all(np.diff(self.lens_edges) > 0.0)
+        ):
+            raise ValueError(
+                "Lens bin_edges must be finite, nonnegative, strictly "
+                "increasing, and match the number of lens bins."
+            )
 
         self.lens_centers = np.asarray(
-            [
-                self.lens_meta["bins"]["truez_summary"][i]["z_mean"]
-                for i in self.lens_meta["bins"]["indices"]
-            ],
+            [tomography["lens_bin_centers"][index] for index in self.lens_indices],
             dtype=float,
         )
 
@@ -158,9 +176,9 @@ class Covariance:
         self.area_deg2 = float(area_deg2)
 
         self.sigma_e = sigma_e
-        self.h = resolve_h(cosmo, None)
+        self.h_ref = resolve_h(cosmo, h_ref)
         self.omega_m = resolve_omega_m(cosmo, None)
-        self.rho_crit = rho_critical_projected_msun_pc2_per_mpc(cosmo)
+        self.rho_crit = projected_critical_density_h(cosmo, h=self.h_ref)
 
         if pk_gg is None:
             self.galaxy_bias = (
@@ -594,14 +612,20 @@ class Covariance:
         if lens_bin_index in self._lens_ingredient_cache:
             return self._lens_ingredient_cache[lens_bin_index]
 
-        z_min = float(self.lens_edges[lens_bin_index])
-        z_max = float(self.lens_edges[lens_bin_index + 1])
-        z_center = float(self.lens_centers[lens_bin_index])
+        position = self.lens_indices.index(lens_bin_index)
+
+        z_min = float(self.lens_edges[position])
+        z_max = float(self.lens_edges[position + 1])
+        z_center = float(self.lens_centers[position])
 
         nz_lens = np.asarray(self.lens_result.bins[lens_bin_index], dtype=float)
 
         galaxy_bias = (
-            self.bin_value(self.galaxy_bias, lens_bin_index)
+            self.bin_value(
+                self.galaxy_bias,
+                lens_bin_index,
+                self.lens_indices,
+            )
             if self.galaxy_bias is not None
             else None
         )
@@ -611,20 +635,27 @@ class Covariance:
             z_min=z_min,
             z_max=z_max,
             area_deg2=self.area_deg2,
+            h_ref=self.h_ref,
         )
 
-        lens_density = self.lens_result.spec.get("sample_properties", {}).get(
-            "number_density",
-            {},
+        population = complete_population_stats(
+            self.lens_population_stats,
+            volume_per_bin={lens_bin_index: volume},
+            area_deg2=self.area_deg2,
+            h_ref=self.h_ref,
+            h_input=self.cosmo["h"],
         )
 
-        if "n_gal_comoving_h3_mpc3" in lens_density:
-            n_lens_arcmin2 = None
-            n_lens_3d = float(lens_density["n_gal_comoving_h3_mpc3"])
-        else:
-            n_lens_arcmin2 = float(self.lens_population_stats["density_per_bin"][lens_bin_index])
-            validate_positive_scalar(n_lens_arcmin2, "n_lens_arcmin2")
-            n_lens_3d = n_lens_arcmin2 * self.area_deg2 * 3600.0 / volume
+        comoving_density = population["comoving_density_per_bin"]
+        angular_density = population["angular_density_per_bin"]
+
+        if lens_bin_index not in comoving_density:
+            raise ValueError(f"No number density available for lens bin {lens_bin_index}.")
+
+        n_lens_3d = float(comoving_density[lens_bin_index])
+        n_lens_arcmin2 = float(angular_density[lens_bin_index])
+
+        validate_positive_scalar(n_lens_3d, "n_lens_3d")
 
         pk_mm = lens_averaged_power_spectrum(
             self.cosmo,
@@ -632,14 +663,25 @@ class Covariance:
             self.k,
             self.z_lens,
             nz_lens,
+            h_ref=self.h_ref,
         )
 
         if self.pk_gg is not None and self.pk_gm is not None:
             pk_gg = lens_averaged_power_spectrum(
-                self.cosmo, self.pk_gg, self.k, self.z_lens, nz_lens
+                self.cosmo,
+                self.pk_gg,
+                self.k,
+                self.z_lens,
+                nz_lens,
+                h_ref=self.h_ref,
             )
             pk_gm = lens_averaged_power_spectrum(
-                self.cosmo, self.pk_gm, self.k, self.z_lens, nz_lens
+                self.cosmo,
+                self.pk_gm,
+                self.k,
+                self.z_lens,
+                nz_lens,
+                h_ref=self.h_ref,
             )
         else:
             if galaxy_bias is None:
@@ -650,16 +692,18 @@ class Covariance:
 
         lens_shot_noise = shot_noise(n_lens_3d)
 
-        chi_eff = effective_comoving_distance(
+        dm_eff = effective_transverse_comoving_distance(
             self.cosmo,
             self.z_lens,
             nz_lens,
+            h_ref=self.h_ref,
         )
 
         delta_pi_gg = delta_pi_gg_from_edges(
             self.cosmo,
             z_min=z_min,
             z_max=z_max,
+            h_ref=self.h_ref,
         )
 
         ingredients = {
@@ -671,7 +715,7 @@ class Covariance:
             "n_lens_arcmin2": n_lens_arcmin2,
             "n_lens_3d": n_lens_3d,
             "shot_noise": lens_shot_noise,
-            "chi_eff": chi_eff,
+            "dm_eff": dm_eff,
             "delta_pi_gg": delta_pi_gg,
             "z_min": z_min,
             "z_max": z_max,
@@ -697,10 +741,68 @@ class Covariance:
             return self._source_ingredient_cache[source_bin_index]
 
         nz_source = np.asarray(self.source_result.bins[source_bin_index], dtype=float)
-        sigma_e = self.bin_value(self.sigma_e, source_bin_index)
-        n_eff_source_arcmin2 = float(
-            self.source_population_stats["density_per_bin"][source_bin_index]
+        sigma_e = self.bin_value(
+            self.sigma_e,
+            source_bin_index,
+            self.source_indices,
         )
+        population = self.source_population_stats.get(
+            "input_population_stats", self.source_population_stats
+        )
+
+        comoving = population.get("comoving_density_per_bin", {})
+        counts = population.get("total_count_per_bin", {})
+        angular = population.get("angular_density_per_bin", {})
+
+        effective = population.get("effective_angular_density_per_bin", {})
+
+        if source_bin_index in effective:
+            n_eff_source_arcmin2 = float(effective[source_bin_index])
+        elif source_bin_index in comoving:
+            edges = self.source_meta.get("bins", {}).get("bin_edges")
+
+            if edges is None:
+                raise ValueError("Source comoving density requires nominal source bin_edges.")
+
+            edges = np.asarray(edges, dtype=float)
+
+            if (
+                edges.ndim != 1
+                or edges.size != len(self.source_indices) + 1
+                or not np.all(np.isfinite(edges))
+                or np.any(edges < 0.0)
+                or not np.all(np.diff(edges) > 0.0)
+            ):
+                raise ValueError("Invalid source bin_edges.")
+
+            position = self.source_indices.index(source_bin_index)
+
+            volume = survey_volume_from_edges(
+                self.cosmo,
+                z_min=float(edges[position]),
+                z_max=float(edges[position + 1]),
+                area_deg2=self.area_deg2,
+                h_ref=self.h_ref,
+            )
+
+            completed = complete_population_stats(
+                self.source_population_stats,
+                volume_per_bin={source_bin_index: volume},
+                area_deg2=self.area_deg2,
+                h_ref=self.h_ref,
+                h_input=self.cosmo["h"],
+            )
+
+            n_eff_source_arcmin2 = float(completed["angular_density_per_bin"][source_bin_index])
+        elif source_bin_index in counts:
+            n_eff_source_arcmin2 = float(counts[source_bin_index]) / (self.area_deg2 * 3600.0)
+        elif source_bin_index in angular:
+            n_eff_source_arcmin2 = float(angular[source_bin_index])
+        else:
+            raise ValueError(
+                f"No angular number density available for source bin {source_bin_index}."
+            )
+        validate_positive_scalar(n_eff_source_arcmin2, "n_eff_source_arcmin2")
 
         ingredients = {
             "nz_source": nz_source,
@@ -735,7 +837,7 @@ class Covariance:
         source_shape_noise = projected_shape_noise(
             sigma_e=source["sigma_e"],
             n_eff_arcmin2=source["n_eff_source_arcmin2"],
-            chi_eff=lens["chi_eff"],
+            dm_eff=lens["dm_eff"],
         )
 
         delta_pi_gm_squared_window, delta_pi_gm_gg = delta_pi_gm_factors(
@@ -749,6 +851,7 @@ class Covariance:
             z_center=lens["z_center"],
             pi=self.pi,
             gm_window=self.gm_window,
+            h_ref=self.h_ref,
         )
 
         sigma_crit_squared_average = effective_squared_sigma_crit(
@@ -757,6 +860,7 @@ class Covariance:
             nz_lens=lens["nz_lens"],
             z_source=self.z_source,
             nz_source=source["nz_source"],
+            h_ref=self.h_ref,
         )
 
         return {
@@ -771,7 +875,7 @@ class Covariance:
             "shot_noise": lens["shot_noise"],
             "n_eff_source_arcmin2": source["n_eff_source_arcmin2"],
             "shape_noise": source_shape_noise,
-            "chi_eff": lens["chi_eff"],
+            "dm_eff": lens["dm_eff"],
             "delta_pi_gg": lens["delta_pi_gg"],
             "delta_pi_gm_squared_window": delta_pi_gm_squared_window,
             "delta_pi_gm_gg": delta_pi_gm_gg,
@@ -839,18 +943,32 @@ class Covariance:
         return pairs
 
     @staticmethod
-    def bin_value(value: ScalarOrPerBin, bin_index: int) -> float:
+    def bin_value(
+        value: ScalarOrPerBin,
+        bin_index: int,
+        bin_indices: list[int],
+    ) -> float:
         """Return the value associated with one tomographic bin.
 
         Args:
-            value: Scalar value shared by all bins, or an array/dictionary with
-                one value per tomographic bin.
-            bin_index: Tomographic bin index to select.
+            value: Shared scalar, mapping keyed by bin labels, or sequence
+                ordered by increasing bin label.
+            bin_index: Tomographic bin label.
+            bin_indices: All bin labels in increasing order.
 
         Returns:
             Scalar value for the requested bin.
+
+        Raises:
+            ValueError: If the bin label or parameter shape is invalid.
         """
+        if bin_index not in bin_indices:
+            raise ValueError(f"Unknown bin index {bin_index}.")
+
         if isinstance(value, Mapping):
+            if bin_index not in value:
+                raise ValueError(f"No parameter value for bin {bin_index}.")
+
             return float(value[bin_index])
 
         values = np.asarray(value, dtype=float)
@@ -858,7 +976,10 @@ class Covariance:
         if values.ndim == 0:
             return float(values)
 
-        return float(values[bin_index])
+        if values.ndim != 1 or values.size != len(bin_indices):
+            raise ValueError("Expected one parameter value per tomographic bin.")
+
+        return float(values[bin_indices.index(bin_index)])
 
     def correlation_matrix(self, covariance: FloatArray) -> FloatArray:
         """Return the correlation matrix for a covariance matrix.

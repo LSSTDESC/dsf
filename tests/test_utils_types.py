@@ -12,7 +12,6 @@ from dsf.utils.types import (
     FloatLike,
     ScalarOrPerBin,
     SpectrumInput,
-    ThetaMapper,
     TomoBins,
     TomographyInputs,
 )
@@ -62,7 +61,7 @@ def test_scalar_or_per_bin_accepts_scalar_sequence_and_mapping():
 
     assert float in args
     assert Sequence[float] in args
-    assert Mapping[int | str, float] in args
+    assert Mapping[int, float] in args
 
 
 def test_spectrum_input_accepts_array_like_members_or_callable():
@@ -73,8 +72,3 @@ def test_spectrum_input_accepts_array_like_members_or_callable():
     assert list[float] in args
     assert tuple[float, ...] in args
     assert Callable[..., FloatArray] in args
-
-
-def test_theta_mapper_alias_is_callable_returning_mapping():
-    """Tests that ThetaMapper aliases a callable parameter mapper."""
-    assert get_origin(ThetaMapper) is Callable

@@ -10,8 +10,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from getdist import plots
 
-from dsf import palette, Forecast
-from dsf.modelling import make_ccl_cosmology, pk2d_hod
+from dsf import Forecast, Model, Tomography, palette
+from dsf.modelling import make_ccl_cosmology
 
 OUTPUT = Path(__file__).resolve().parent / "forecast_hod_output"
 OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -33,35 +33,40 @@ cosmo = make_ccl_cosmology(
     matter_power_spectrum="halofit",
 )
 
+physical_model = Model(
+    k_array=np.geomspace(1e-3, 20.0, 40),
+    a_array=np.linspace(0.35, 1.0, 10),
+)
+
+tomography = Tomography(
+    lens={
+        "survey": "lsst",
+        "fraction_mode": "selected",
+        "role": "lens",
+        "year": "1",
+        "overrides": {"bins": {"n_bins": 2}},
+    },
+    source={
+        "survey": "lsst",
+        "fraction_mode": "selected",
+        "role": "source",
+        "year": "1",
+        "overrides": {"bins": {"n_bins": 2}},
+    },
+    overlap_threshold=1.0,
+    source_behind_lens=True,
+)
+
 builder = Forecast(
     cosmo=cosmo,
-    pk2d_func=pk2d_hod,
-    pk2d_kwargs={
-        "k_array": np.geomspace(1e-3, 20.0, 40),
-        "a_array": np.linspace(0.35, 1.0, 10),
-    },
+    model=physical_model,
+    tomography=tomography,
     theta0=theta0,
     parameter_names=names,
     r=np.geomspace(2.0, 25.0, 5),
     rp_bin_edges=np.geomspace(2.0, 25.0, 6),
     area_deg2=1000.0,
     sigma_e=0.26,
-    tomography_kwargs={
-        "lens": {
-            "survey": "lsst",
-            "role": "lens",
-            "year": "1",
-            "overrides": {"bins": {"n_bins": 2}},
-        },
-        "source": {
-            "survey": "lsst",
-            "role": "source",
-            "year": "1",
-            "overrides": {"bins": {"n_bins": 2}},
-        },
-        "overlap_threshold": 1.0,
-        "source_behind_lens": True,
-    },
 )
 
 # Prepare the DSF model and covariance.

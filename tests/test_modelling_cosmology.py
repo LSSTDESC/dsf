@@ -781,3 +781,29 @@ def test_cosmology_preserves_unmodified_defaults():
     expected["h"] = 0.72
 
     assert result.to_dict() == expected
+
+
+@pytest.mark.parametrize("omega_k", [-0.1, -0.01, 0.0, 0.01, 0.1])
+def test_cosmology_preserves_configuration_with_curvature(omega_k):
+    """Tests that curvature overrides preserve other cosmological parameters."""
+    fiducial = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+        matter_power_spectrum="halofit",
+    )
+
+    original = fiducial.to_dict()
+
+    result = cosmology.make_ccl_cosmology(
+        fiducial,
+        Omega_k=omega_k,
+    )
+
+    expected = dict(original)
+    expected["Omega_k"] = omega_k
+
+    assert result.to_dict() == expected
+    assert fiducial.to_dict() == original
+    assert result["Omega_k"] == pytest.approx(omega_k)
+    assert result["Omega_m"] == pytest.approx(fiducial["Omega_m"])
+    assert result["h"] == pytest.approx(fiducial["h"])
+    assert result["sigma8"] == pytest.approx(fiducial["sigma8"])

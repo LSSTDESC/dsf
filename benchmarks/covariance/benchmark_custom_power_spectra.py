@@ -46,6 +46,7 @@ def build_tomography():
         },
         source={
             "survey": "lsst",
+            "fraction_mode": "selected",
             "year": "1",
             "role": "source",
         },

@@ -72,7 +72,7 @@ def angular_shape_noise(
 def projected_shape_noise(
     sigma_e: float,
     n_eff_arcmin2: float,
-    chi_eff: float,
+    dm_eff: float,
 ) -> float:
     """Return source shape noise in projected comoving coordinates.
 
@@ -84,7 +84,7 @@ def projected_shape_noise(
     Args:
         sigma_e: Per-component intrinsic ellipticity dispersion.
         n_eff_arcmin2: Effective angular source galaxy density in ``arcmin^-2``.
-        chi_eff: Effective comoving lens distance in ``Mpc / h``.
+        dm_eff: Effective transverse comoving lens distance in ``Mpc / h``.
 
     Returns:
         Projected shape-noise amplitude in ``(Mpc / h)^2``.
@@ -93,9 +93,9 @@ def projected_shape_noise(
         raise ValueError("sigma_e must be positive.")
     if n_eff_arcmin2 <= 0.0:
         raise ValueError("n_eff_arcmin2 must be positive.")
-    if chi_eff <= 0.0:
-        raise ValueError("chi_eff must be positive.")
+    if dm_eff <= 0.0:
+        raise ValueError("dm_eff must be positive.")
 
     n_eff_sr = n_eff_arcmin2 * arcmin2_per_steradian()
 
-    return sigma_e**2 * chi_eff**2 / n_eff_sr
+    return sigma_e**2 * dm_eff**2 / n_eff_sr

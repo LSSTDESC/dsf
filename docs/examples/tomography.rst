@@ -19,11 +19,11 @@ centers, and selected pairs.
 Synthetic tomography
 --------------------
 
-Binny constructs two spectroscopic lens bins and four photometric source
-bins from Smail redshift distributions. The lenses include spectroscopic
-uncertainties, while the sources include photometric scatter, mean-redshift
-offsets, and 5% outliers. The resulting bins are passed to DSF with
-number-density metadata.
+DSF constructs two spectroscopic lens bins and four photometric source
+bins from Smail redshift distributions using Binny internally.
+The lenses include spectroscopic uncertainties, while the sources include
+photometric scatter, mean-redshift offsets, and 5% outliers.
+Population fractions are calculated from the resulting tomography.
 
 .. plot::
    :include-source:
@@ -32,74 +32,60 @@ number-density metadata.
 
    import matplotlib.pyplot as plt
    import numpy as np
-   from binny.tomography import build_tomography_from_spec
 
-   from dsf import palette, Tomography, style
+   from dsf import Tomography, nz_model, palette, style
 
    z_lens = np.linspace(0.1, 1.5, 500)
    z_source = np.linspace(0.0, 4.0, 500)
 
-   def smail_nz(z, z0, alpha, beta):
-       nz = z**alpha * np.exp(-(z / z0)**beta)
-       return nz / np.trapezoid(nz, z)
-
-   nz_lens = smail_nz(z_lens, z0=0.18, alpha=2.0, beta=1.5)
-   nz_source = smail_nz(z_source, z0=0.5, alpha=2.0, beta=1.0)
-
-   lens_result = build_tomography_from_spec(
-       z=z_lens,
-       nz=nz_lens,
-       tomo_spec={
-           "kind": "specz",
-           "bins": {"scheme": "equipopulated", "n_bins": 2},
-           "uncertainties": {
-               "completeness": [0.99] * 2,
-               "catastrophic_frac": 0.01,
-               "leakage_model": "neighbor",
-               "specz_scatter": 0.03,
-           },
-       },
+   nz_lens = nz_model(
+       "smail", z_lens,
+       z0=0.18, alpha=2.0, beta=1.5,
+       normalize=True,
    )
-
-   source_result = build_tomography_from_spec(
-       z=z_source,
-       nz=nz_source,
-       tomo_spec={
-           "kind": "photoz",
-           "bins": {"scheme": "equipopulated", "n_bins": 4},
-           "uncertainties": {
-               "scatter_scale": [0.02, 0.03, 0.035, 0.04],
-               "mean_offset": 0.005,
-               "outlier_frac": 0.05,
-               "outlier_scatter_scale": 0.15,
-           },
-       },
+   nz_source = nz_model(
+       "smail", z_source,
+       z0=0.5, alpha=2.0, beta=1.0,
+       normalize=True,
    )
 
    tomo = Tomography(
        lens={
            "z": z_lens,
-           "bins": lens_result.bins,
+           "nz": nz_lens,
            "config": {
+               "kind": "specz",
+               "bins": {"scheme": "equipopulated", "n_bins": 2},
+               "uncertainties": {
+                   "completeness": [0.99] * 2,
+                   "catastrophic_frac": 0.01,
+                   "leakage_model": "neighbor",
+                   "specz_scatter": 0.03,
+               },
                "sample_properties": {
                    "number_density": {
                        "n_gal_comoving_h3_mpc3": 3e-4,
                    },
                },
-               "population_fractions": {
-                   i: 1 / 2 for i in lens_result.bins
-               },
            },
        },
        source={
            "z": z_source,
-           "bins": source_result.bins,
+           "nz": nz_source,
            "config": {
-               "sample_properties": {
-                   "number_density": {"n_gal_arcmin2": 20.0},
+               "kind": "photoz",
+               "bins": {"scheme": "equipopulated", "n_bins": 4},
+               "uncertainties": {
+                   "scatter_scale": [0.02, 0.03, 0.035, 0.04],
+                   "mean_offset": 0.005,
+                   "outlier_frac": 0.05,
+                   "outlier_scatter_scale": 0.15,
                },
-               "population_fractions": {
-                   i: 1 / 4 for i in source_result.bins
+               "sample_properties": {
+                   "number_density": {
+                       "n_gal_arcmin2": 20.0,
+                       "fraction_mode": "parent",
+                   },
                },
            },
        },
@@ -192,6 +178,7 @@ unfilled colored outlines.
        },
        source={
            "survey": "lsst",
+           "fraction_mode": "selected",
            "year": "1",
            "role": "source",
        },
@@ -310,16 +297,17 @@ For example:
    inputs = tomo.prepare_bins()
 
    bin_pairs = inputs["bin_pairs"]
-   lens_density = inputs["lens_population_stats"]["density_per_bin"]
+   lens_density = inputs["lens_population_stats"]["comoving_density_per_bin"]
    lens_metadata = inputs["lens_result"].metadata
 
 Bin indices are zero-based and correspond to the Binny bin dictionary keys.
 
+See :doc:`../theory/conventions` for the number-density conventions.
 
 Predefined tomographic bins
 ---------------------------
 
-Precomputed tomography, as in the synthetic example, requires:
+Precomputed tomography requires:
 
 * ``z``: Redshift grid.
 * ``bins``: Dictionary of bin-indexed redshift distributions.
@@ -327,7 +315,9 @@ Precomputed tomography, as in the synthetic example, requires:
   ``population_fractions``.
 
 The sample properties must provide number-density information. Population
-fractions must be nonnegative and sum to one.
+fractions must be finite and nonnegative. Their sum need not equal
+one: incomplete selections can retain less than the parent population,
+while overlapping selections can count galaxies more than once.
 
 See the `Binny documentation
 <https://binny-org.github.io/binny/main/index.html>`_ for additional

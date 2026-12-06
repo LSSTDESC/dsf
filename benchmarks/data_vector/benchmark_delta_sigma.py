@@ -88,7 +88,12 @@ def benchmark_projection(legacy, standalone, cosmo, r, a):
     legacy_time = time.perf_counter() - start
 
     start = time.perf_counter()
-    result = standalone.delta_sigma(cosmo=cosmo, r=r, a=a) / 1e12
+    result = standalone.delta_sigma(
+        cosmo=cosmo,
+        r=r,
+        a=a,
+        h_ref=1.0,
+    )
     standalone_time = time.perf_counter() - start
 
     np.testing.assert_allclose(result, reference, rtol=RTOL, atol=0.0)

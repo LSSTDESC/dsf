@@ -1404,7 +1404,7 @@ requires-dist = [
     { name = "getdist" },
     { name = "matplotlib" },
     { name = "numpy" },
-    { name = "pybinny", specifier = ">=2.0.0" },
+    { name = "pybinny", specifier = ">=2.2.0" },
     { name = "pyccl" },
     { name = "pyyaml" },
     { name = "scipy" },
@@ -1999,7 +1999,7 @@ wheels = [
 
 [[package]]
 name = "pybinny"
-version = "2.1.0"
+version = "2.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "derivkit" },
@@ -2011,9 +2011,9 @@ dependencies = [
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/46/73/0d6eb688e3302f421581e6651c8634ddd19d8abca752b156556f6867ef80/pybinny-2.1.0.tar.gz", hash = "sha256:bf3ff59e293a8b4b72682e74510f4696ad4a6db80884a5c1707e196dce83cf41", size = 296377, upload-time = "2026-12-04T18:32:11.236Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/68/75a93530944653b2b5721a3c3be7eec9aafa83d22eb2a06cd433608e6aee/pybinny-2.2.0.tar.gz", hash = "sha256:751ffb2a0821682c5db63c340ddae150ac0b52dbadfbeb8653cf234c15c695e3", size = 302184, upload-time = "2026-12-04T22:01:15.755Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8a/56/ee6ea05a39344698f01484ba4c23c60f4dfedb77d9ab6f76d0521ed1e4be/pybinny-2.1.0-py3-none-any.whl", hash = "sha256:27b95ccfb7426a940a15efff20cddd455a22f3f28748185a422132de88cbb893", size = 203044, upload-time = "2026-12-04T18:32:10.077Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/13/0ebc79052a8d978bc472fab098ff1cb7e0794cea78c1bf847454e30f331d/pybinny-2.2.0-py3-none-any.whl", hash = "sha256:8b620e3d754825e3d5bc0ec76c7fdd7e5d60558b97d55c74d60dad38d90300f3", size = 204972, upload-time = "2026-12-04T22:01:14.506Z" },
 ]
 
 [[package]]

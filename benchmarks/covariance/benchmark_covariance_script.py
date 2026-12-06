@@ -37,6 +37,7 @@ tomography = Tomography(
     },
     source={
         "survey": "lsst",
+        "fraction_mode": "selected",
         "year": "1",
         "role": "source",
     },
@@ -144,7 +145,7 @@ def test_pos_semi_def():
 
 ### Now compare some ingredients:
 
-shot_noise_dsf = dsf_cov_dict['ingredients']['shot_noise'] # (h / Mpc)^3
+shot_noise_dsf = dsf_cov_dict['ingredients']['shot_noise'] # (Mpc / h)^3
 shape_noise_dsf = dsf_cov_dict['ingredients']['shape_noise'] # (h / Mpc)^2
 
 shot_noise_leg = np.loadtxt(DATA_DIR / "shot_noise_LSSTY1Bin5_DESILRG_legacy.dat")

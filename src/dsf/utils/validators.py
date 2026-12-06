@@ -16,7 +16,6 @@ __all__ = [
     "is_positive_integer",
     "normalize_axis",
     "occupied_redshift_range_from_nz",
-    "redshift_window_mask",
     "validate_1d_pair",
     "validate_bin_pair",
     "validate_finite_scalar",
@@ -34,7 +33,6 @@ __all__ = [
     "validate_positive_strictly_increasing_1d_array",
     "validate_power_spectrum_inputs",
     "validate_redshift_distribution",
-    "validate_redshift_distribution_support",
     "validate_redshift_edges",
     "validate_redshift_pair",
     "validate_pk2d_grids",
@@ -632,125 +630,48 @@ def validate_parameter_names(
     Args:
         parameter_names: Names associated with the forecast parameters.
         theta0: Fiducial parameter vector.
-        parameter_names_name: Name of the parameter-name sequence used in error
-            messages.
-        theta0_name: Name of the fiducial parameter vector used in error
-            messages.
+        parameter_names_name: Name used in parameter-name error messages.
+        theta0_name: Name used in fiducial-vector error messages.
 
     Returns:
-        Parameter names as a tuple of strings.
+        Validated parameter names as a tuple of strings.
 
     Raises:
-        ValueError: If the number of names does not match the number of
-            fiducial parameters.
-        TypeError: If any parameter name is not a string.
+        ValueError: If names or parameter values are invalid.
+        TypeError: If parameter names are not a sequence of strings.
     """
     theta0_arr = as_1d_float_array(theta0, theta0_name, min_size=1)
-    names = tuple(parameter_names or ())
+
+    if not np.all(np.isfinite(theta0_arr)):
+        raise ValueError(f"{theta0_name} must contain finite values.")
+
+    if parameter_names is None:
+        raise ValueError(f"{parameter_names_name} must be supplied.")
+
+    if isinstance(parameter_names, (str, bytes)):
+        raise TypeError(f"{parameter_names_name} must be a sequence of strings.")
+
+    names = tuple(parameter_names)
 
     if any(not isinstance(name, str) for name in names):
         raise TypeError(f"{parameter_names_name} must contain only strings.")
 
-    if names and len(names) != theta0_arr.size:
+    if any(not name or name != name.strip() for name in names):
+        raise ValueError(
+            f"{parameter_names_name} must contain nonempty names without "
+            "leading or trailing whitespace."
+        )
+
+    if len(names) != theta0_arr.size:
         raise ValueError(
             f"{parameter_names_name} must have the same length as {theta0_name}. "
             f"Got {len(names)} names for {theta0_arr.size} parameters."
         )
 
+    if len(set(names)) != len(names):
+        raise ValueError(f"{parameter_names_name} must contain unique names.")
+
     return names
-
-
-def redshift_window_mask(
-    z: NDArray[np.float64],
-    *,
-    z_min: float | None = None,
-    z_max: float | None = None,
-) -> NDArray[np.bool_]:
-    """Return a mask selecting redshifts inside optional window limits."""
-    z_arr = validate_nonnegative_1d_array(z, "z", min_size=2)
-
-    if z_min is not None:
-        validate_nonnegative_scalar(z_min, "z_min")
-
-    if z_max is not None:
-        validate_nonnegative_scalar(z_max, "z_max")
-
-    if z_min is not None and z_max is not None:
-        validate_redshift_edges(z_min, z_max)
-
-    mask = np.ones(z_arr.shape, dtype=bool)
-
-    if z_min is not None:
-        mask &= z_arr >= z_min
-
-    if z_max is not None:
-        mask &= z_arr <= z_max
-
-    return mask
-
-
-def validate_redshift_distribution_support(
-    z,
-    nz,
-    *,
-    name="redshift_distribution",
-    trim_edge_points=0,
-):
-    """Validate and select the positive support of a redshift distribution.
-
-    Leading and trailing zero-density points are removed. Interior non-positive
-    values inside the selected support are rejected.
-    """
-    z_arr, nz_arr = validate_redshift_distribution(z, nz, name=name)
-
-    if not is_non_negative_integer(trim_edge_points):
-        raise ValueError("trim_edge_points must be a non-negative integer.")
-
-    trim_edge_points = int(trim_edge_points)
-
-    positive_support = np.where(nz_arr > 0.0)[0]
-
-    if positive_support.size == 0:
-        raise ValueError(f"{name} normalization must be finite and positive.")
-
-    first_support = int(positive_support[0])
-    last_support = int(positive_support[-1]) + 1
-
-    z_use = z_arr[first_support:last_support]
-    nz_use = nz_arr[first_support:last_support]
-
-    if z_use.size < 2:
-        raise ValueError(
-            f"{name} support must contain at least two redshift values "
-            "after support/window filtering."
-        )
-
-    if np.any(nz_use < 0.0):
-        raise ValueError(f"{name} normalization must be finite and positive.")
-
-    if trim_edge_points > 0:
-        if z_use.size <= 2 * trim_edge_points:
-            raise ValueError(
-                f"trim_edge_points removes all {name} support. "
-                f"support size = {z_use.size}, "
-                f"trim_edge_points = {trim_edge_points}."
-            )
-
-        z_use = z_use[trim_edge_points:-trim_edge_points]
-        nz_use = nz_use[trim_edge_points:-trim_edge_points]
-
-    if z_use.size < 2:
-        raise ValueError(
-            f"{name} support must contain at least two redshift values "
-            "after support/window filtering."
-        )
-
-    norm = np.trapezoid(nz_use, z_use)
-
-    if not np.isfinite(norm) or norm <= 0.0:
-        raise ValueError(f"{name} normalization must be finite and positive.")
-
-    return z_use, nz_use, norm
 
 
 def validate_hankel_1d_grid_spacing(

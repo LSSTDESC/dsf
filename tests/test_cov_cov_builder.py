@@ -5,8 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pyccl as ccl
 import pytest
+from binny.tomography.core import build_tomography
+from scipy.integrate import trapezoid
 
 from dsf.covariance.builder import Covariance
+from dsf.lensing.pair_weights import tomographic_source_moments
+from dsf.utils.converters import arcmin2_per_steradian
 
 
 def test_selected_pairs_returns_stored_pairs_as_integer_tuples():
@@ -1063,3 +1067,218 @@ def test_source_population_from_comoving_density(covariance_builder_inputs, h_re
     assert builder.source_ingredients(0)["n_eff_source_arcmin2"] == pytest.approx(
         expected, rel=1e-7
     )
+
+
+@pytest.fixture
+def pair_noise_builder_inputs(monkeypatch):
+    """Returns theoretical lens and source populations for covariance tests."""
+    monkeypatch.setattr(
+        Covariance,
+        "hankel_transform",
+        lambda self, config: None,
+    )
+
+    cosmo = ccl.CosmologyVanillaLCDM(
+        transfer_function="eisenstein_hu",
+    )
+
+    zl = np.linspace(0.2, 0.8, 51)
+    zs = np.linspace(0.1, 2.5, 241)
+
+    lens = build_tomography(
+        zl,
+        np.exp(-zl),
+        edges=[0.2, 0.8],
+        method="specz",
+        include_metadata=True,
+    )
+
+    source = build_tomography(
+        zs,
+        zs**2 * np.exp(-3.0 * zs),
+        edges=[0.5, 1.0, 2.5],
+        method="photoz",
+        params={
+            "scatter_scale": 0.1,
+            "mean_offset": 0.0,
+        },
+        include_metadata=True,
+    )
+
+    return {
+        "cosmo": cosmo,
+        "tomography": {
+            "lens_result": lens,
+            "source_result": source,
+            "lens_bin_centers": {0: 0.5},
+            "bin_pairs": [(0, 0), (0, 1)],
+            "lens_population_stats": {
+                "comoving_density_per_bin": {0: 1e-4},
+            },
+            "source_population_stats": {
+                "angular_density_per_bin": {0: 5.0, 1: 5.0},
+            },
+        },
+        "rp_bin_edges": [1.0, 2.0, 5.0],
+        "area_deg2": 1000.0,
+        "sigma_e": 0.26,
+        "k": np.geomspace(1e-3, 30.0, 128),
+        "projection": {
+            "pi": np.linspace(-3000.0, 3000.0, 601),
+            "gm_window": np.exp(-0.5 * (np.linspace(-3000.0, 3000.0, 601) / 500.0) ** 2),
+        },
+    }
+
+
+@pytest.mark.parametrize("source_bin", [0, 1])
+def test_default_covariance_noise_normalization(
+    pair_noise_builder_inputs,
+    source_bin,
+):
+    """Tests that the default builder retains the legacy noise normalization."""
+    builder = Covariance(**pair_noise_builder_inputs)
+    ingredients = builder.pair_ingredients(0, source_bin)
+
+    assert builder.pair_weighted_noise is False
+
+    assert ingredients["shape_noise_amplitude"] == pytest.approx(
+        ingredients["shape_noise"] * ingredients["sigma_crit_squared_average"]
+    )
+
+    assert not builder._pair_noise_cache
+
+
+@pytest.mark.parametrize("source_bin", [0, 1])
+@pytest.mark.parametrize("perfect_redshifts", [False, True])
+def test_covariance_pair_noise_normalization(
+    pair_noise_builder_inputs,
+    source_bin,
+    perfect_redshifts,
+):
+    """Tests that covariance noise agrees with the theoretical pair normalization."""
+    builder = Covariance(
+        **pair_noise_builder_inputs,
+        pair_weighted_noise=True,
+        assume_perfect_redshifts=perfect_redshifts,
+    )
+
+    ingredients = builder.pair_ingredients(0, source_bin)
+
+    zl = builder.z_lens
+    nz = builder.lens_result.bins[0]
+
+    moments = tomographic_source_moments(
+        builder.cosmo,
+        zl,
+        builder.source_result,
+        source_bin,
+        h_ref=builder.h_ref,
+        assume_perfect_redshifts=perfect_redshifts,
+    )
+
+    dm = (
+        ccl.comoving_angular_distance(
+            builder.cosmo,
+            1.0 / (1.0 + zl),
+        )
+        * builder.h_ref
+    )
+
+    pair_weight = trapezoid(
+        nz * moments["mean_squared_inverse"] / dm**2,
+        x=zl,
+    ) / trapezoid(nz, x=zl)
+
+    n_source_sr = ingredients["n_eff_source_arcmin2"] * arcmin2_per_steradian()
+
+    expected = ingredients["sigma_e"] ** 2 / (n_source_sr * pair_weight)
+
+    assert np.isfinite(expected)
+    assert expected > 0.0
+
+    assert ingredients["shape_noise_amplitude"] == pytest.approx(
+        expected,
+        rel=1e-12,
+    )
+
+
+@pytest.mark.parametrize("source_bin", [0, 1])
+def test_covariance_pair_noise_preserves_other_ingredients(
+    pair_noise_builder_inputs,
+    source_bin,
+):
+    """Tests that pair-weighted noise leaves other covariance ingredients unchanged."""
+    legacy = Covariance(**pair_noise_builder_inputs)
+
+    weighted = Covariance(
+        **pair_noise_builder_inputs,
+        pair_weighted_noise=True,
+    )
+
+    original = legacy.pair_ingredients(0, source_bin)
+    modified = weighted.pair_ingredients(0, source_bin)
+
+    assert original.keys() == modified.keys()
+
+    for name in original:
+        if name == "shape_noise_amplitude":
+            continue
+
+        np.testing.assert_equal(modified[name], original[name])
+
+
+def test_covariance_pair_noise_responds_to_photoz(
+    pair_noise_builder_inputs,
+):
+    """Tests that conditional photometric redshifts affect the noise amplitude."""
+    photoz = Covariance(
+        **pair_noise_builder_inputs,
+        pair_weighted_noise=True,
+    )
+
+    perfect = Covariance(
+        **pair_noise_builder_inputs,
+        pair_weighted_noise=True,
+        assume_perfect_redshifts=True,
+    )
+
+    for source_bin in (0, 1):
+        actual = photoz.pair_ingredients(0, source_bin)
+        exact = perfect.pair_ingredients(0, source_bin)
+
+        assert not np.isclose(
+            actual["shape_noise_amplitude"],
+            exact["shape_noise_amplitude"],
+            rtol=1e-4,
+            atol=0.0,
+        )
+
+
+def test_covariance_pair_noise_cache(
+    pair_noise_builder_inputs,
+    monkeypatch,
+):
+    """Tests that repeated covariance calculations reuse pair noise amplitudes."""
+    builder = Covariance(
+        **pair_noise_builder_inputs,
+        pair_weighted_noise=True,
+    )
+
+    first = builder.pair_ingredients(0, 0)
+
+    def unexpected_moments(*args, **kwargs):
+        """Rejects unnecessary recomputation of source moments."""
+        raise AssertionError("Source moments were recomputed.")
+
+    monkeypatch.setattr(
+        "dsf.covariance.builder.tomographic_source_moments",
+        unexpected_moments,
+    )
+
+    second = builder.pair_ingredients(0, 0)
+
+    assert first["shape_noise_amplitude"] == second["shape_noise_amplitude"]
+
+    assert builder._pair_noise_cache == {
+        (0, 0): first["shape_noise_amplitude"],
+    }

@@ -34,11 +34,19 @@ from dsf.covariance.ingredients.geometry import (
     delta_pi_gm_factors,
     effective_transverse_comoving_distance,
 )
-from dsf.covariance.ingredients.noise import projected_shape_noise, shot_noise
+from dsf.covariance.ingredients.noise import (
+    pair_weighted_shape_noise,
+    projected_shape_noise,
+    shot_noise,
+)
 from dsf.covariance.ingredients.power_spectrum import (
     lens_averaged_power_spectrum,
 )
 from dsf.hankel.transform import HankelTransform
+from dsf.lensing.pair_weights import (
+    lens_pair_geometry,
+    tomographic_source_moments,
+)
 from dsf.lensing.sigma_crit import effective_squared_sigma_crit
 from dsf.tomography.population import complete_population_stats
 from dsf.utils.converters import (
@@ -92,6 +100,9 @@ class Covariance:
         k: FloatArray | None = None,
         projection: Mapping[str, Any] | None = None,
         hankel: Mapping[str, Any] | HankelTransform | None = None,
+        pair_weighted_noise: bool = False,
+        quadrature_order: int = 32,
+        assume_perfect_redshifts: bool = False,
     ) -> None:
         """Initialize the covariance builder.
 
@@ -121,6 +132,14 @@ class Covariance:
                 line-of-sight window).
             hankel: Optional Hankel configuration mapping or precomputed
                 HankelTransform instance.
+            pair_weighted_noise: Whether to use the pair-weighted shape-noise
+                normalization. Defaults to False, preserving the original
+                effective-distance and critical-surface-density approximation.
+            quadrature_order: Photometric-redshift quadrature order.
+                Defaults to 32.
+            assume_perfect_redshifts: Whether to use true source redshifts
+                for pair-weighted noise while preserving the selected source
+                population. Defaults to False.
         """
         if (pk_gg is None) != (pk_gm is None):
             raise ValueError("pk_gg and pk_gm must be provided together.")
@@ -176,6 +195,9 @@ class Covariance:
         self.area_deg2 = float(area_deg2)
 
         self.sigma_e = sigma_e
+        self.pair_weighted_noise = pair_weighted_noise
+        self.quadrature_order = quadrature_order
+        self.assume_perfect_redshifts = assume_perfect_redshifts
         self.h_ref = resolve_h(cosmo, h_ref)
         self.omega_m = resolve_omega_m(cosmo, None)
         self.rho_crit = projected_critical_density_h(cosmo, h=self.h_ref)
@@ -226,6 +248,7 @@ class Covariance:
 
         self._lens_ingredient_cache: dict[int, dict[str, Any]] = {}
         self._source_ingredient_cache: dict[int, dict[str, Any]] = {}
+        self._pair_noise_cache: dict[tuple[int, int], float] = {}
 
         self.hankel = (
             hankel if isinstance(hankel, HankelTransform) else self.hankel_transform(hankel_config)
@@ -326,6 +349,9 @@ class Covariance:
             delta_pi_gm_squared_window=ingredients["delta_pi_gm_squared_window"],
             sigma_crit_squared_average=ingredients["sigma_crit_squared_average"],
             shape_noise=ingredients["shape_noise"],
+            pair_shape_noise_amplitude=(
+                ingredients["shape_noise_amplitude"] if self.pair_weighted_noise else None
+            ),
             shot_noise=ingredients["shot_noise"],
             volume=ingredients["volume"],
             rp_bin_edges=self.rp_bin_edges,
@@ -863,6 +889,45 @@ class Covariance:
             h_ref=self.h_ref,
         )
 
+        shape_noise_amplitude = source_shape_noise * sigma_crit_squared_average
+
+        if self.pair_weighted_noise:
+            pair = (lens_bin_index, source_bin_index)
+
+            if pair not in self._pair_noise_cache:
+                geometry = np.zeros_like(self.z_lens)
+                positive = self.z_lens > 0.0
+
+                if np.any((~positive) & (lens["nz_lens"] > 0.0)):
+                    raise ValueError("Active lens redshifts must be positive.")
+
+                geometry[positive], _ = lens_pair_geometry(
+                    self.cosmo,
+                    self.z_lens[positive],
+                )
+
+                moments = tomographic_source_moments(
+                    self.cosmo,
+                    self.z_lens,
+                    self.source_result,
+                    source_bin_index,
+                    h_ref=self.h_ref,
+                    quadrature_order=self.quadrature_order,
+                    assume_perfect_redshifts=self.assume_perfect_redshifts,
+                )
+
+                self._pair_noise_cache[pair] = pair_weighted_shape_noise(
+                    sigma_e=source["sigma_e"],
+                    n_eff_arcmin2=source["n_eff_source_arcmin2"],
+                    z_lens=self.z_lens,
+                    nz_lens=lens["nz_lens"],
+                    geometry=geometry,
+                    mean_squared_inverse=moments["mean_squared_inverse"],
+                    h_ref=self.h_ref,
+                )
+
+            shape_noise_amplitude = self._pair_noise_cache[pair]
+
         return {
             "pk_gg": lens["pk_gg"],
             "pk_gm": lens["pk_gm"],
@@ -875,6 +940,7 @@ class Covariance:
             "shot_noise": lens["shot_noise"],
             "n_eff_source_arcmin2": source["n_eff_source_arcmin2"],
             "shape_noise": source_shape_noise,
+            "shape_noise_amplitude": shape_noise_amplitude,
             "dm_eff": lens["dm_eff"],
             "delta_pi_gg": lens["delta_pi_gg"],
             "delta_pi_gm_squared_window": delta_pi_gm_squared_window,

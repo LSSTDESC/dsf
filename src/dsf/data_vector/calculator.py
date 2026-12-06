@@ -420,9 +420,9 @@ class DataVector:
                 geometry and projected radial separations. Defaults
                 to ``cosmo``.
             quadrature_order: Order of the photometric-redshift quadrature.
-            assume_perfect_redshifts: Whether to assume exact source
-                redshifts for populations without a conditional
-                photometric-redshift model.
+            assume_perfect_redshifts: Whether to use true source redshifts
+                for lensing weights while preserving the selected source
+                population. Defaults to False.
             magnification_kwargs: Numerical settings for the magnification
                 projection, including the angular multipole grid, CCL kernel
                 sampling, and Limber integration method. Defaults to the

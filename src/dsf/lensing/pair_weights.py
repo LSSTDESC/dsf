@@ -437,8 +437,10 @@ def tomographic_source_moments(
         h_ref: Reference Hubble parameter defining the surface-density units.
             Defaults to the reference cosmology's h.
         quadrature_order: Order of the photometric-redshift quadrature.
-        assume_perfect_redshifts: Whether to assume exact source redshifts
-            for populations without a conditional photometric-redshift model.
+        assume_perfect_redshifts: Whether to use true source redshifts for
+            lensing weights while preserving the selected source population.
+            Defaults to False, using conditional photometric-redshift
+            information when available.
 
     Returns:
         Conditional and source-averaged inverse critical surface density
@@ -464,7 +466,7 @@ def tomographic_source_moments(
 
     z_source = np.asarray(source_result.z, dtype=float)
 
-    if method == "photoz":
+    if method == "photoz" and not assume_perfect_redshifts:
         edges = np.asarray(
             metadata["bins"]["bin_edges"],
             dtype=float,

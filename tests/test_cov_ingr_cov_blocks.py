@@ -746,3 +746,184 @@ def test_covariance_blocks_validate_each_spectrum(
         covariance_function(hankel, k, **spectra, **kwargs)
 
     assert hankel.calls == []
+
+
+@pytest.mark.parametrize("pair_amplitude", [0.3, 0.6, 1.2])
+def test_gm_covariance_pair_weighted_noise(
+    monkeypatch,
+    hankel,
+    power_spectrum_inputs,
+    pair_amplitude,
+):
+    """Tests that pair weighting modifies only the independent-pair noise term."""
+    patch_projected_covariance(monkeypatch, hankel)
+    k, pk = power_spectrum_inputs
+
+    delta_sigma_gm_covariance(
+        hankel,
+        k,
+        pk,
+        pk,
+        pk,
+        omega_m=0.3,
+        rho_crit=2.0,
+        delta_pi_gm_squared_window=4.0,
+        sigma_crit_squared_average=6.0,
+        shape_noise=0.1,
+        shot_noise=0.2,
+        volume=10.0,
+        pair_shape_noise_amplitude=pair_amplitude,
+    )
+
+    p_kappa = pk * (2.0 * 0.3) ** 2 * 4.0
+    legacy_noise = 0.1 * 6.0
+
+    expected = pk * p_kappa + 0.2 * p_kappa + pk * legacy_noise + 0.2 * pair_amplitude
+
+    first = hankel.calls[0]
+    second = hankel.calls[1]
+
+    np.testing.assert_allclose(
+        first["pk1"] * first["pk2"],
+        expected,
+        rtol=1e-12,
+    )
+
+    np.testing.assert_allclose(second["pk1"], pk * 2.0 * 0.3)
+    np.testing.assert_allclose(second["pk2"], pk * 2.0 * 0.3)
+
+    assert len(hankel.calls) == 2
+
+
+def test_gm_covariance_pair_weighted_noise_recovers_legacy(
+    monkeypatch,
+    hankel,
+    power_spectrum_inputs,
+):
+    """Tests that equivalent noise amplitudes recover the legacy covariance."""
+    patch_projected_covariance(monkeypatch, hankel)
+    k, pk = power_spectrum_inputs
+
+    inputs = {
+        "omega_m": 0.3,
+        "rho_crit": 2.0,
+        "delta_pi_gm_squared_window": 4.0,
+        "sigma_crit_squared_average": 6.0,
+        "shape_noise": 0.1,
+        "shot_noise": 0.2,
+        "volume": 10.0,
+    }
+
+    r_legacy, cov_legacy = delta_sigma_gm_covariance(
+        hankel,
+        k,
+        pk,
+        pk,
+        pk,
+        **inputs,
+    )
+
+    r_pair, cov_pair = delta_sigma_gm_covariance(
+        hankel,
+        k,
+        pk,
+        pk,
+        pk,
+        **inputs,
+        pair_shape_noise_amplitude=0.1 * 6.0,
+    )
+
+    np.testing.assert_array_equal(r_pair, r_legacy)
+    np.testing.assert_allclose(cov_pair, cov_legacy, rtol=1e-12)
+
+
+@pytest.mark.parametrize("pair_amplitude", [0.0, -1.0, np.nan, np.inf])
+def test_gm_covariance_rejects_invalid_pair_noise(
+    monkeypatch,
+    hankel,
+    power_spectrum_inputs,
+    pair_amplitude,
+):
+    """Tests that invalid pair-weighted noise amplitudes are rejected."""
+    patch_projected_covariance(monkeypatch, hankel)
+    k, pk = power_spectrum_inputs
+
+    with pytest.raises(ValueError, match="pair_shape_noise_amplitude"):
+        delta_sigma_gm_covariance(
+            hankel,
+            k,
+            pk,
+            pk,
+            pk,
+            omega_m=0.3,
+            rho_crit=2.0,
+            delta_pi_gm_squared_window=4.0,
+            sigma_crit_squared_average=6.0,
+            shape_noise=0.1,
+            shot_noise=0.2,
+            volume=10.0,
+            pair_shape_noise_amplitude=pair_amplitude,
+        )
+
+
+def test_gm_covariance_pair_weighted_noise_only(
+    monkeypatch,
+    hankel,
+    power_spectrum_inputs,
+):
+    """Tests that the noise-only integrand recovers the pair-weighted amplitude."""
+    patch_projected_covariance(monkeypatch, hankel)
+    k, pk = power_spectrum_inputs
+    zeros = np.zeros_like(pk)
+
+    delta_sigma_gm_covariance(
+        hankel,
+        k,
+        zeros,
+        zeros,
+        zeros,
+        omega_m=0.3,
+        rho_crit=2.0,
+        delta_pi_gm_squared_window=4.0,
+        sigma_crit_squared_average=6.0,
+        shape_noise=0.1,
+        shot_noise=0.2,
+        volume=10.0,
+        pair_shape_noise_amplitude=1.2,
+    )
+
+    first = hankel.calls[0]
+    second = hankel.calls[1]
+
+    np.testing.assert_allclose(first["pk1"] * first["pk2"], 0.2 * 1.2)
+    np.testing.assert_array_equal(second["pk1"], zeros)
+    np.testing.assert_array_equal(second["pk2"], zeros)
+
+
+def test_gm_covariance_rejects_nonpositive_total_galaxy_power(
+    monkeypatch,
+    hankel,
+    power_spectrum_inputs,
+):
+    """Tests that nonpositive total galaxy power is rejected with pair weighting."""
+    patch_projected_covariance(monkeypatch, hankel)
+    k, pk = power_spectrum_inputs
+
+    with pytest.raises(ValueError):
+        delta_sigma_gm_covariance(
+            hankel,
+            k,
+            np.full_like(pk, -0.2),
+            pk,
+            pk,
+            omega_m=0.3,
+            rho_crit=2.0,
+            delta_pi_gm_squared_window=4.0,
+            sigma_crit_squared_average=6.0,
+            shape_noise=0.1,
+            shot_noise=0.2,
+            volume=10.0,
+            pair_shape_noise_amplitude=1.2,
+        )
+
+    assert not hankel.calls

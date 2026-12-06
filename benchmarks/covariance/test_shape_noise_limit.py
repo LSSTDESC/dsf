@@ -10,7 +10,8 @@ from dsf.covariance.ingredients.cov_blocks import (
 
 
 @pytest.mark.parametrize("k_max", [50.0, 100.0, 200.0])
-def test_shape_noise_limit(k_max):
+@pytest.mark.parametrize("pair_noise_scale", [None, 1.0, 1.5])
+def test_shape_noise_limit(k_max, pair_noise_scale):
     """Tests that the covariance recovers independent galaxy-pair shape noise."""
     volume = 1e8
     n_lens = 5e-4
@@ -26,6 +27,9 @@ def test_shape_noise_limit(k_max):
 
     shot_noise = 1.0 / n_lens
     shape_noise = sigma_e**2 / n_source_2d
+    legacy_amplitude = shape_noise * sigma_crit_squared
+
+    pair_amplitude = None if pair_noise_scale is None else pair_noise_scale * legacy_amplitude
 
     edges = np.array([1.0, 2.0, 4.0, 8.0, 16.0])
 
@@ -59,18 +63,21 @@ def test_shape_noise_limit(k_max):
         rp_bin_edges=edges,
         taper=False,
         gkgk_taper=False,
+        pair_shape_noise_amplitude=pair_amplitude,
     )
 
     annular_area = np.pi * np.diff(edges**2)
 
-    expected = sigma_e**2 * sigma_crit_squared / (n_lens_total * n_source_2d * annular_area)
+    expected_amplitude = legacy_amplitude if pair_amplitude is None else pair_amplitude
+
+    expected = expected_amplitude / (n_lens_total * annular_area)
 
     diagonal_ratio = np.diag(actual) / expected
 
     normalized = actual / np.sqrt(np.outer(expected, expected))
     off_diagonal = normalized - np.diag(np.diag(normalized))
 
-    print(f"\nk_max={k_max}")
+    print(f"\nk_max={k_max}, pair_noise_scale={pair_noise_scale}")
     print("Expected diagonal:", expected)
     print("Computed diagonal:", np.diag(actual))
     print("Diagonal ratios:", diagonal_ratio)

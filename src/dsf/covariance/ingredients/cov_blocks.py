@@ -99,6 +99,7 @@ def delta_sigma_gm_covariance(
     taper_kwargs: dict | None = None,
     gkgk_taper: bool = False,
     gkgk_taper_kwargs: dict | None = None,
+    pair_shape_noise_amplitude: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""Return the auto-covariance of the galaxy-matter Delta Sigma signal.
 
@@ -136,6 +137,11 @@ def delta_sigma_gm_covariance(
             projection.
         gkgk_taper_kwargs: Optional taper settings for the shared
             matter-fluctuation term.
+        pair_shape_noise_amplitude: Optional pair-weighted projected Delta Sigma
+            noise amplitude in
+            :math:`(\mathrm{Mpc}/h)^2(h M_\odot/\mathrm{pc}^2)^2`.
+            Replaces the independent-pair noise contribution only.
+            If omitted, the original noise normalization is retained.
 
     Returns:
         Projected radii and the ``gm x gm`` Delta Sigma covariance matrix.
@@ -168,10 +174,29 @@ def delta_sigma_gm_covariance(
 
     shape_delta_sigma_noise = shape_noise * sigma_crit_squared_average
 
+    p_ggkk = p_kappa + shape_delta_sigma_noise
+
+    if pair_shape_noise_amplitude is not None:
+        validate_positive_scalar(
+            pair_shape_noise_amplitude,
+            "pair_shape_noise_amplitude",
+        )
+
+        total_galaxy_power = p_g + shot_noise
+
+        if not np.all(np.isfinite(total_galaxy_power)) or np.any(total_galaxy_power <= 0.0):
+            raise ValueError("Total galaxy power must be finite and positive.")
+
+        p_ggkk = (
+            p_kappa
+            + (p_g * shape_delta_sigma_noise + shot_noise * pair_shape_noise_amplitude)
+            / total_galaxy_power
+        )
+
     r_ggkk, cov_ggkk = hankel.backend.projected_covariance(
         k_pk=k,
         pk1=p_g + shot_noise,
-        pk2=p_kappa + shape_delta_sigma_noise,
+        pk2=p_ggkk,
         order=order,
         taper=taper,
         taper_kwargs=taper_kwargs,

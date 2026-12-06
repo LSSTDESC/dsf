@@ -12,10 +12,19 @@ for galaxy-matter lensing and related projected observables.
 
 from __future__ import annotations
 
+import numpy as np
+
 from dsf.utils.converters import arcmin2_per_steradian
+from dsf.utils.integrators import weighted_trapezoid_average
+from dsf.utils.types import FloatArray
+from dsf.utils.validators import (
+    validate_finite_scalar,
+    validate_redshift_distribution,
+)
 
 __all__ = [
     "angular_shape_noise",
+    "pair_weighted_shape_noise",
     "projected_shape_noise",
     "shot_noise",
 ]
@@ -99,3 +108,91 @@ def projected_shape_noise(
     n_eff_sr = n_eff_arcmin2 * arcmin2_per_steradian()
 
     return sigma_e**2 * dm_eff**2 / n_eff_sr
+
+
+def pair_weighted_shape_noise(
+    sigma_e: float,
+    n_eff_arcmin2: float,
+    z_lens: FloatArray,
+    nz_lens: FloatArray,
+    geometry: FloatArray,
+    mean_squared_inverse: FloatArray,
+    *,
+    h_ref: float,
+) -> float:
+    r"""Return the projected shape-noise amplitude for pair-weighted lensing.
+
+    The amplitude accounts for the redshift dependence of the projected
+    annular area and the second moment of the estimated inverse critical
+    surface density:
+
+    .. math::
+
+        \mathcal{N} =
+        \frac{\sigma_e^2 h_{\rm ref}^2}
+        {n_s^{\rm sr}
+        \left\langle G_{\rm ref}(z_l) M_2(z_l)\right\rangle_l}.
+
+    This recovers the independent-pair shape-noise limit for constant
+    per-component ellipticity dispersion and uniform angular source density.
+
+    Args:
+        sigma_e: Per-component intrinsic ellipticity dispersion.
+        n_eff_arcmin2: Effective angular source density in
+            :math:`\mathrm{arcmin}^{-2}`.
+        z_lens: Lens-redshift integration grid.
+        nz_lens: Nonnegative lens redshift distribution.
+        geometry: Reference angular-area factors in :math:`\mathrm{Mpc}^{-2}`.
+            Must have the same shape as ``z_lens``.
+        mean_squared_inverse: Source-averaged second moment of the estimated
+            inverse critical surface density in
+            :math:`\mathrm{pc}^4/(h^2 M_\odot^2)`.
+            Must have the same shape as ``z_lens``.
+        h_ref: Reference Hubble parameter defining the projected units.
+
+    Returns:
+        Projected Delta Sigma shape-noise amplitude in
+        :math:`(\mathrm{Mpc}/h)^2(h M_\odot/\mathrm{pc}^2)^2`.
+
+    Raises:
+        ValueError: If the noise parameters, redshift distribution, geometry,
+            lensing moments, or total pair weight are invalid.
+    """
+    for name, value in (
+        ("sigma_e", sigma_e),
+        ("n_eff_arcmin2", n_eff_arcmin2),
+        ("h_ref", h_ref),
+    ):
+        validate_finite_scalar(value, name)
+
+        if value <= 0.0:
+            raise ValueError(f"{name} must be positive.")
+
+    z_lens, nz_lens = validate_redshift_distribution(
+        z_lens,
+        nz_lens,
+        name="nz_lens",
+    )
+
+    geometry = np.asarray(geometry, dtype=float)
+    mean_squared_inverse = np.asarray(mean_squared_inverse, dtype=float)
+
+    for name, values in (
+        ("geometry", geometry),
+        ("mean_squared_inverse", mean_squared_inverse),
+    ):
+        if values.shape != z_lens.shape or not np.all(np.isfinite(values)) or np.any(values < 0.0):
+            raise ValueError(f"Invalid {name}.")
+
+    pair_weight = float(
+        weighted_trapezoid_average(
+            z_lens,
+            geometry * mean_squared_inverse,
+            nz_lens,
+        )
+    )
+
+    if not np.isfinite(pair_weight) or pair_weight <= 0.0:
+        raise ValueError("The lens-source pair has zero or invalid total weight.")
+
+    return angular_shape_noise(sigma_e, n_eff_arcmin2) * h_ref**2 / pair_weight

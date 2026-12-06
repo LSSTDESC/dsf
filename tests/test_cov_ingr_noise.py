@@ -5,6 +5,7 @@ import pytest
 
 from dsf.covariance.ingredients.noise import (
     angular_shape_noise,
+    pair_weighted_shape_noise,
     projected_shape_noise,
     shot_noise,
 )
@@ -148,3 +149,147 @@ def test_projected_shape_noise_requires_positive_inputs(
     """Tests that projected shape noise rejects non-positive inputs."""
     with pytest.raises(ValueError, match=message):
         projected_shape_noise(sigma_e, n_eff_arcmin2, dm_eff)
+
+
+def test_pair_weighted_shape_noise_constant_limit():
+    """Tests that constant geometry and lensing moments recover projected shape noise."""
+    z = np.linspace(0.2, 0.8, 101)
+    nz = np.ones_like(z)
+    h_ref = 0.7
+    dm = 1500.0
+    sigma_crit_squared = 1e6
+
+    actual = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        nz,
+        np.full_like(z, (h_ref / dm) ** 2),
+        np.full_like(z, 1.0 / sigma_crit_squared),
+        h_ref=h_ref,
+    )
+
+    expected = projected_shape_noise(0.26, 10.0, dm) * sigma_crit_squared
+
+    np.testing.assert_allclose(actual, expected, rtol=1e-12)
+
+
+def test_pair_weighted_shape_noise_redshift_dependence():
+    """Tests that shape noise uses the joint redshift-dependent pair weight."""
+    z = np.linspace(0.2, 0.8, 101)
+    nz = z**2
+    geometry = 1e-6 / z**2
+    squared = 1e-6 * z
+
+    actual = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        nz,
+        geometry,
+        squared,
+        h_ref=0.7,
+    )
+
+    weight = np.trapezoid(nz * geometry * squared, z) / np.trapezoid(nz, z)
+    density = 10.0 * (60.0 * 180.0 / np.pi) ** 2
+    expected = 0.26**2 * 0.7**2 / (density * weight)
+
+    np.testing.assert_allclose(actual, expected, rtol=1e-12)
+
+
+def test_pair_weighted_shape_noise_distribution_normalization():
+    """Tests that lens distribution normalization does not affect shape noise."""
+    z = np.linspace(0.2, 0.8, 101)
+    nz = z**2
+    geometry = 1e-6 / z**2
+    squared = 1e-6 * z
+
+    reference = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        nz,
+        geometry,
+        squared,
+        h_ref=0.7,
+    )
+
+    actual = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        100.0 * nz,
+        geometry,
+        squared,
+        h_ref=0.7,
+    )
+
+    np.testing.assert_allclose(actual, reference, rtol=1e-12)
+
+
+@pytest.mark.parametrize("h_ref", [0.5, 0.67, 0.8, 1.0])
+def test_pair_weighted_shape_noise_reference_h(h_ref):
+    """Tests that the combined projected noise amplitude is reference-h invariant."""
+    z = np.linspace(0.2, 0.8, 101)
+    nz = z**2
+    geometry = 1e-6 / z**2
+    squared = 1e-6 * z
+
+    reference = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        nz,
+        geometry,
+        squared,
+        h_ref=1.0,
+    )
+
+    actual = pair_weighted_shape_noise(
+        0.26,
+        10.0,
+        z,
+        nz,
+        geometry,
+        squared * h_ref**2,
+        h_ref=h_ref,
+    )
+
+    np.testing.assert_allclose(actual, reference, rtol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("sigma_e", 0.0),
+        ("sigma_e", np.nan),
+        ("n_eff_arcmin2", -1.0),
+        ("n_eff_arcmin2", np.inf),
+        ("h_ref", 0.0),
+        ("h_ref", np.nan),
+        ("geometry", np.array([1.0])),
+        ("geometry", np.array([1.0, -1.0, 1.0])),
+        ("geometry", np.array([1.0, np.nan, 1.0])),
+        ("mean_squared_inverse", np.array([1.0])),
+        ("mean_squared_inverse", np.array([1.0, -1.0, 1.0])),
+        ("mean_squared_inverse", np.array([1.0, np.inf, 1.0])),
+        ("mean_squared_inverse", np.zeros(3)),
+    ],
+)
+def test_pair_weighted_shape_noise_invalid_inputs(name, value):
+    """Tests that invalid noise parameters and pair weights are rejected."""
+    inputs = {
+        "sigma_e": 0.26,
+        "n_eff_arcmin2": 10.0,
+        "z_lens": np.array([0.2, 0.5, 0.8]),
+        "nz_lens": np.ones(3),
+        "geometry": np.full(3, 1e-6),
+        "mean_squared_inverse": np.full(3, 1e-6),
+        "h_ref": 0.7,
+    }
+
+    inputs[name] = value
+
+    with pytest.raises(ValueError):
+        pair_weighted_shape_noise(**inputs)

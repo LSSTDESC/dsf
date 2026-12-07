@@ -1,0 +1,87 @@
+DSF / OnePower halo-model validation
+=======================================================
+
+DSF: 1.2.0
+CCL: 3.3.6
+OnePower: 1.0.0
+LFKit: 1.1.0
+
+Redshifts: [np.float64(0.0), np.float64(0.25), np.float64(0.5), np.float64(1.0)]
+Configurations: ['native', 'normalized', 'matched_concentration']
+
+Fractional residual statistics
+-------------------------------------------------------
+Residual convention: DSF / OnePower - 1
+
+ZHENG
+------------------------------
+
+native:
+  P_gm 1h: median |residual| = 0.52666% ; RMS = 10.80322%
+  P_gm 2h: median |residual| = 2.67275% ; RMS = 40.78947%
+  P_gm tot: median |residual| = 1.42013% ; RMS = 10.82180%
+  P_gg 1h: median |residual| = 14.64150% ; RMS = 17.53907%
+  P_gg 2h: median |residual| = 2.07057% ; RMS = 48.38860%
+  P_gg tot: median |residual| = 5.33725% ; RMS = 15.83440%
+  Delta Sigma: median |residual| = 0.97632% ; RMS = 3.39511%
+
+normalized:
+  P_gm 1h: median |residual| = 0.52666% ; RMS = 10.80322%
+  P_gm 2h: median |residual| = 2.50210% ; RMS = 39.79051%
+  P_gm tot: median |residual| = 1.40000% ; RMS = 10.82046%
+  P_gg 1h: median |residual| = 5.16190% ; RMS = 12.26112%
+  P_gg 2h: median |residual| = 2.07057% ; RMS = 48.38860%
+  P_gg tot: median |residual| = 3.06011% ; RMS = 12.06740%
+  Delta Sigma: median |residual| = 0.95888% ; RMS = 3.38661%
+
+matched_concentration:
+  P_gm 1h: median |residual| = 0.01582% ; RMS = 0.05905%
+  P_gm 2h: median |residual| = 2.29520% ; RMS = 38.69294%
+  P_gm tot: median |residual| = 0.19476% ; RMS = 0.57878%
+  P_gg 1h: median |residual| = 2.56931% ; RMS = 3.18992%
+  P_gg 2h: median |residual| = 1.84263% ; RMS = 48.36975%
+  P_gg tot: median |residual| = 0.85258% ; RMS = 2.35925%
+  Delta Sigma: median |residual| = 0.34348% ; RMS = 0.62652%
+
+CACCIATO
+------------------------------
+
+native:
+  P_gm 1h: median |residual| = 0.37469% ; RMS = 11.21748%
+  P_gm 2h: median |residual| = 2.55693% ; RMS = 40.79403%
+  P_gm tot: median |residual| = 1.32178% ; RMS = 11.23694%
+  P_gg 1h: median |residual| = 15.29251% ; RMS = 17.38516%
+  P_gg 2h: median |residual| = 1.88041% ; RMS = 48.30706%
+  P_gg tot: median |residual| = 4.49519% ; RMS = 15.76638%
+  Delta Sigma: median |residual| = 0.87664% ; RMS = 3.40783%
+
+normalized:
+  P_gm 1h: median |residual| = 0.37469% ; RMS = 11.21748%
+  P_gm 2h: median |residual| = 2.39177% ; RMS = 39.79500%
+  P_gm tot: median |residual| = 1.29979% ; RMS = 11.23497%
+  P_gg 1h: median |residual| = 4.37265% ; RMS = 12.19887%
+  P_gg 2h: median |residual| = 1.88041% ; RMS = 48.30706%
+  P_gg tot: median |residual| = 2.50208% ; RMS = 12.06515%
+  Delta Sigma: median |residual| = 0.85265% ; RMS = 3.39441%
+
+matched_concentration:
+  P_gm 1h: median |residual| = 0.22626% ; RMS = 0.23030%
+  P_gm 2h: median |residual| = 2.19773% ; RMS = 38.69730%
+  P_gm tot: median |residual| = 0.20441% ; RMS = 0.61390%
+  P_gg 1h: median |residual| = 1.91598% ; RMS = 2.63310%
+  P_gg 2h: median |residual| = 1.70667% ; RMS = 48.28899%
+  P_gg tot: median |residual| = 0.96060% ; RMS = 1.98367%
+  Delta Sigma: median |residual| = 0.24521% ; RMS = 0.59732%
+
+
+Runtime measurements
+-------------------------------------------------------
+OnePower: [0.3623 0.2924]
+DSF: [0.1845 0.1387 0.1349 0.7493 0.7575 0.7173]
+
+Notes
+-------------------------------------------------------
+Native and normalized configurations retain their
+respective mass-function normalization conventions.
+Matched concentration additionally matches the halo
+concentration prescription.

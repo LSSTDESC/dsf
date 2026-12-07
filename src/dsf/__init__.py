@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
 from dsf import style
 from dsf.style import cmap, cmap_discrete, norm, palette
+
+try:
+    __version__ = version("lsst-desc-dsf")
+except PackageNotFoundError:
+    __version__ = "0+unknown"
+
 
 if TYPE_CHECKING:
     from binny.binning import (
@@ -24,6 +31,7 @@ if TYPE_CHECKING:
     from dsf.utils.converters import comoving_distance_h
 
 __all__ = [
+    "__version__",
     "Forecast",
     "Covariance",
     "DataVector",

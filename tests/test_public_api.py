@@ -1,5 +1,7 @@
 """Tests for the public DSF API."""
 
+from importlib.metadata import version
+
 import binny.binning
 import binny.nz
 import numpy as np
@@ -80,3 +82,13 @@ def test_equidistant_chi_edges_are_independent_of_distance_units():
         rtol=1e-12,
         atol=0.0,
     )
+
+
+def test_package_version():
+    """Tests that the DSF version matches the installed distribution metadata."""
+    assert dsf.__version__ == version("lsst-desc-dsf")
+
+
+def test_package_version_public_export():
+    """Tests that the package version is part of the public API."""
+    assert "__version__" in dsf.__all__

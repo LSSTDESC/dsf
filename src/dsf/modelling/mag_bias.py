@@ -35,51 +35,50 @@ def magnification_shear(
     limber_integration_method: str = "qag_quad",
     pk_mm: ccl.Pk2D | None = None,
 ) -> FloatArray:
-    r"""Compute tangential shear induced by lens magnification.
+    r"""Compute the tangential shear contribution from lens magnification.
 
-    The prediction includes the correlation of lens magnification
-    with gravitational shear and, optionally, intrinsic alignments
-    of the source population.
-
-    The observed lens density contrast contains the magnification term
+    The magnification contribution to the observed lens density is
 
     .. math::
 
         \delta_{\rm mag}(z) =
         2[\alpha_{\rm lens}(z)-1]\kappa(z).
 
-    Intrinsic alignments follow the nonlinear alignment model.
+    Angular spectra are calculated using CCL and projected through
+    an order-two Hankel transform. Both gravitational shear and
+    source intrinsic alignments are included.
 
     Args:
-        cosmo: CCL cosmology.
-        theta: Positive angular separations in degrees, with shape
-            ``(n_theta,)``.
+        cosmo: Cosmology.
+        theta: Positive angular separations in degrees.
         z_lens: True lens redshift grid.
-        nz_lens: Lens redshift distribution evaluated at ``z_lens``.
+        nz_lens: Lens redshift distribution.
         z_source: True source redshift grid.
-        nz_source: Source redshift distribution evaluated at ``z_source``.
-            Both redshift distributions are normalized internally by CCL.
-        alpha_lens: Dimensionless magnification slope, either a scalar
-            or a tuple ``(z, alpha)``.
-        A_IA: Dimensionless intrinsic alignment amplitude, either a scalar
-            or a tuple ``(z, amplitude)``. Defaults to zero.
-        C1rhocrit: Dimensionless NLA normalization. Defaults to 0.0134.
+        nz_source: Source redshift distribution.
+        alpha_lens: Dimensionless magnification slope or redshift
+            table ``(z, alpha)``.
+        A_IA: Dimensionless NLA amplitude or redshift table
+            ``(z, amplitude)``.
+        C1rhocrit: Dimensionless NLA normalization.
         ell: Positive, strictly increasing angular multipoles.
-            Defaults to 1000 logarithmically spaced values from 2 to
-            :math:`10^6`.
+            If None, use 1000 logarithmically spaced values
+            between 2 and :math:`10^6`.
         n_samples: Number of radial samples for CCL lensing kernels.
-            Defaults to 256.
-        limber_integration_method: Limber integration method passed to CCL.
-            Defaults to ``"qag_quad"``.
-        pk_mm: Nonlinear matter power spectrum in :math:`\mathrm{Mpc}^3`.
-            Defaults to the nonlinear matter spectrum of ``cosmo``.
+        limber_integration_method: Limber integration method used by CCL.
+        pk_mm: Nonlinear matter spectrum in cubic Mpc.
+            If None, use the cosmology's nonlinear matter spectrum.
 
     Returns:
-        Dimensionless tangential shear with shape ``(n_theta,)``.
+        Dimensionless tangential shear evaluated at ``theta``.
 
     Raises:
-        ValueError: If redshift distributions, physical parameters,
-            angular separations, or numerical settings are invalid.
+        ValueError: If the physical inputs, numerical settings,
+            or shear prediction are invalid.
+
+    Notes:
+        CCL normalizes both redshift distributions internally.
+        Magnification vanishes when ``alpha_lens`` is unity
+        throughout the lens population.
     """
     theta_arr = validate_positive_1d_array(theta, "theta")
 

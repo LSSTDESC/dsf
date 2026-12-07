@@ -1,13 +1,12 @@
-"""Intrinsic alignment power-spectrum models."""
+"""Intrinsic alignment power spectrum models."""
 
 from __future__ import annotations
 
 import numpy as np
 import pyccl as ccl
-from numpy.typing import NDArray
 
 from dsf.utils.interpolators import evaluate_redshift_dependent
-from dsf.utils.types import RedshiftDependent
+from dsf.utils.types import FloatArray, FloatLike, RedshiftDependent
 from dsf.utils.validators import validate_finite_scalar, validate_pk2d_grids
 
 __all__ = ["pk2d_nla"]
@@ -16,15 +15,13 @@ __all__ = ["pk2d_nla"]
 def pk2d_nla(
     cosmo: ccl.Cosmology,
     *,
-    k_array: NDArray[np.float64],
-    a_array: NDArray[np.float64],
+    k_array: FloatArray,
+    a_array: FloatArray,
     A_IA: RedshiftDependent,
     C1rhocrit: float = 0.0134,
-    b_g: float | NDArray[np.float64] = 1.0,
+    b_g: FloatLike = 1.0,
 ) -> dict[str, ccl.Pk2D]:
-    r"""Construct nonlinear alignment galaxy-intrinsic power spectra.
-
-    The galaxy-intrinsic spectrum follows the nonlinear alignment model,
+    r"""Compute the galaxy-intrinsic spectrum using nonlinear alignment.
 
     .. math::
 
@@ -32,38 +29,26 @@ def pk2d_nla(
         -b_g(a) A_{\rm IA}(a) C_1\rho_{\rm crit}
         \frac{\Omega_m}{D(a)} P_{\rm mm}^{\rm NL}(k,a),
 
-    where :math:`D(a)` is the linear growth factor normalized to unity
-    at the present epoch and :math:`P_{\rm mm}^{\rm NL}` is the nonlinear
-    matter power spectrum.
-
+    where :math:`D(a)` is the linear growth factor normalized at
+    the present epoch. The galaxy bias is scale-independent.
     The negative sign follows the intrinsic shear E-mode convention.
-    For positive galaxy bias and positive alignment normalization,
-    a positive intrinsic alignment amplitude produces a negative
-    galaxy-intrinsic cross-spectrum.
-
-    The model assumes a scale-independent galaxy bias that may evolve
-    with redshift.
 
     Args:
-        cosmo: CCL cosmology.
-        k_array: Comoving wavenumbers in :math:`\mathrm{Mpc}^{-1}`.
-        a_array: Scale-factor grid.
-        A_IA: Dimensionless intrinsic alignment amplitude, either a
-            scalar or a tuple ``(z, amplitude)`` specifying its redshift
-            evolution. Tabulated amplitudes are linearly interpolated,
-            with constant continuation beyond the supplied redshift grid.
-        C1rhocrit: Dimensionless normalization :math:`C_1\rho_{\rm crit}`.
-            Defaults to 0.0134.
-        b_g: Linear galaxy bias, either a scalar or an array evaluated
-            at ``a_array``. Defaults to unity.
+        cosmo: Cosmology.
+        k_array: Comoving wavenumbers in inverse Mpc.
+        a_array: Scale factor grid.
+        A_IA: Dimensionless alignment amplitude or redshift table
+            ``(z, amplitude)``. Tabulated values are linearly
+            interpolated with constant continuation outside the grid.
+        C1rhocrit: Dimensionless NLA normalization.
+        b_g: Linear galaxy bias, constant or evaluated on ``a_array``.
 
     Returns:
-        Dictionary containing the galaxy-intrinsic power spectrum
-        ``pk_gi`` in :math:`\mathrm{Mpc}^3`.
+        Spectrum under the key ``pk_gi``, in cubic Mpc.
 
     Raises:
-        ValueError: If the power-spectrum grids, alignment parameters,
-            galaxy bias, growth factor, or matter power spectrum are invalid.
+        ValueError: If the grids, alignment parameters, galaxy bias,
+            growth factor, or matter spectrum are invalid.
     """
     k_arr, a_arr = validate_pk2d_grids(k_array, a_array)
 

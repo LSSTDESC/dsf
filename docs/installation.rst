@@ -33,6 +33,13 @@ Install the latest released version of DSF from
 
    python -m pip install lsst-desc-dsf
 
+Alternatively, DSF can be installed through
+`conda-forge <https://anaconda.org/channels/conda-forge/packages/lsst-desc-dsf>`_:
+
+.. code-block:: console
+
+   conda install -c conda-forge lsst-desc-dsf
+
 DSF requires Python 3.10 or newer.
 
 Verify the installation

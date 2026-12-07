@@ -4,6 +4,22 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- Cacciato-style conditional luminosity function and halo occupation modelling
+  through `HaloProfileCacciato`.
+- Luminosity-selected galaxy-matter and galaxy-galaxy power spectra.
+- CLF-HOD excess surface density predictions and Fisher and DALI forecasts.
+- Comprehensive CLF-HOD scientific validation and numerical convergence benchmarks.
+- Configurable Hankel-transform tapering in `Projection`, `DataVector`, and `Forecast`.
+
+### Changed
+- Added LFKit >= 1.1.0 as a direct runtime dependency.
+- Expanded physical modelling examples and scientific visualizations.
+- Unified standard HOD and CLF-HOD forecasting documentation.
+- Expanded mathematical documentation, unit conventions, and API references.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed

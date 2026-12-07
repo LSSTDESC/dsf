@@ -109,12 +109,23 @@ class DummyDeltaSigmaCalculator:
 
     instances = []
 
-    def __init__(self, pk2d_func=None, *, model=None, pk2d=None, pk_gi=None):
+    def __init__(
+        self,
+        pk2d_func=None,
+        *,
+        model=None,
+        pk2d=None,
+        pk_gi=None,
+        taper=True,
+        taper_kwargs=None,
+    ):
         """Store the supplied physical model or power-spectrum input."""
         self.model = model
         self.pk_gi = pk_gi
         self.pk2d_func = pk2d_func
         self.pk2d = pk2d
+        self.taper = taper
+        self.taper_kwargs = dict(taper_kwargs or {})
         self.calls = []
         self.stacked_calls = []
         self.__class__.instances.append(self)
@@ -668,6 +679,13 @@ def test_forecast_accepts_configured_model(patched_dependencies):
         model=physical_model,
         parameter_names=["amplitude"],
         theta0=np.array([2.0]),
+        data_vector_kwargs={
+            "taper": True,
+            "taper_kwargs": {
+                "large_k_lower": 1000.0,
+                "large_k_upper": 10000.0,
+            },
+        },
     )
 
     assert builder.physical_model is physical_model
@@ -677,6 +695,13 @@ def test_forecast_accepts_configured_model(patched_dependencies):
     )
 
     forecast = builder.prepare()
+
+    calculator = forecast["calculator"]
+    assert calculator.taper is True
+    assert calculator.taper_kwargs == {
+        "large_k_lower": 1000.0,
+        "large_k_upper": 10000.0,
+    }
 
     physical_model.tomographic_power_spectra.assert_called_once_with(
         cosmo=builder.cosmo,
@@ -691,6 +716,11 @@ def test_forecast_accepts_configured_model(patched_dependencies):
     )
 
     result = builder.model(np.array([5.0]))
+
+    varied_calculator = DummyDeltaSigmaCalculator.instances[-1]
+    assert varied_calculator is not calculator
+    assert varied_calculator.taper is True
+    assert varied_calculator.taper_kwargs == calculator.taper_kwargs
 
     assert physical_model.tomographic_power_spectra.call_count == 2
 
@@ -1321,3 +1351,58 @@ def test_forecast_accepts_valid_radial_grids(
 
     np.testing.assert_array_equal(builder.r, r)
     np.testing.assert_array_equal(builder.rp_bin_edges, edges)
+
+
+@pytest.mark.parametrize("taper", [True, False])
+def test_forecast_forwards_data_vector_kwargs(patched_dependencies, taper):
+    """Tests that Forecast forwards projection settings to data vectors."""
+    settings = {
+        "large_k_lower": 1000.0,
+        "large_k_upper": 10000.0,
+    }
+
+    builder = make_builder(
+        data_vector_kwargs={
+            "taper": taper,
+            "taper_kwargs": settings,
+        },
+    )
+
+    builder.prepare()
+
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    assert calculator.taper is taper
+    assert calculator.taper_kwargs == settings
+
+    builder.model(builder.theta0 + 0.1)
+
+    varied_calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    assert varied_calculator is not calculator
+    assert varied_calculator.taper is taper
+    assert varied_calculator.taper_kwargs == settings
+
+
+def test_forecast_preserves_default_projection_settings(patched_dependencies):
+    """Tests that Forecast preserves the default projection configuration."""
+    builder = make_builder()
+    builder.prepare()
+
+    calculator = DummyDeltaSigmaCalculator.instances[-1]
+
+    assert calculator.taper is True
+    assert calculator.taper_kwargs == {}
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    ["model", "pk2d", "pk_gi", "pk2d_func"],
+)
+def test_forecast_rejects_reserved_data_vector_kwargs(
+    patched_dependencies,
+    parameter,
+):
+    """Tests that numerical settings cannot override physical model inputs."""
+    with pytest.raises(ValueError, match="Configure physical models"):
+        make_builder(data_vector_kwargs={parameter: None})

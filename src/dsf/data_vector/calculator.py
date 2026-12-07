@@ -76,6 +76,8 @@ class DataVector:
         model: model_module.Model | None = None,
         pk2d: ccl.Pk2D | None = None,
         pk_gi: ccl.Pk2D | None = None,
+        taper: bool = True,
+        taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
         """Initialize the calculator with a density profile.
 
@@ -86,6 +88,10 @@ class DataVector:
             pk2d: Precomputed density-weighted CCL power spectrum.
             pk_gi: Optional precomputed galaxy-intrinsic cross-spectrum
                 in native CCL units. Requires ``pk2d``.
+            taper: Whether to taper spectra before radial projection.
+                Defaults to True.
+            taper_kwargs: Optional spectrum taper settings.
+                Wavenumber limits are expressed in h/Mpc.
         """
         if sum(value is not None for value in (pk2d_func, model, pk2d)) != 1:
             raise ValueError("Supply exactly one of model, pk2d, or pk2d_func.")
@@ -93,6 +99,8 @@ class DataVector:
         if pk_gi is not None and pk2d is None:
             raise ValueError("A precomputed pk_gi requires pk2d.")
 
+        self.taper = taper
+        self.taper_kwargs = dict(taper_kwargs or {})
         self.pk_gi = pk_gi
         self.model = model
         self.pk2d = pk2d
@@ -218,7 +226,7 @@ class DataVector:
             parameters = {**pk2d_kwargs, **parameters}
 
         pk2d = self._power_spectrum(cosmo, h_ref=h_ref, **parameters)
-        profile = Projection(pk2d=pk2d, k=k)
+        profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
 
         return self._delta_sigma_from_profile(
             profile=profile,
@@ -305,7 +313,7 @@ class DataVector:
 
         if profile is None:
             pk2d = self._power_spectrum(cosmo, h_ref=h_ref, **parameters)
-            profile = Projection(pk2d=pk2d, k=k)
+            profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
 
         delta_sigma_arr = np.zeros((z_use.size, r_arr.size), dtype=float)
 
@@ -588,7 +596,7 @@ class DataVector:
             )
             pk_gi = self.pk_gi
 
-        profile = Projection(pk2d=pk2d, k=k)
+        profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
 
         profiles = np.zeros(
             (lens_z.size, r_arr.size),
@@ -635,7 +643,9 @@ class DataVector:
             )
 
             if np.any(intrinsic_active):
-                ia_profile = Projection(pk2d=pk_gi, k=k)
+                ia_profile = Projection(
+                    pk2d=pk_gi, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs
+                )
 
                 a_ia = redshift_to_scale_factor(lens_z[intrinsic_active])
 

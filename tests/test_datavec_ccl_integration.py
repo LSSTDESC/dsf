@@ -435,3 +435,142 @@ def test_projection_rejects_invalid_reference_h(h_ref):
             a=0.8,
             h_ref=h_ref,
         )
+
+
+def test_projection_preserves_default_taper():
+    """Tests that projection tapering remains enabled by default."""
+    projection = Projection(pk2d=DummyPk2D())
+
+    assert projection.taper is True
+    assert projection.taper_kwargs == {}
+
+
+def test_projection_copies_taper_configuration():
+    """Tests that external changes do not mutate the taper configuration."""
+    settings = {
+        "large_k_lower": 1000.0,
+        "large_k_upper": 10000.0,
+    }
+
+    projection = Projection(
+        pk2d=DummyPk2D(),
+        taper_kwargs=settings,
+    )
+
+    settings["large_k_lower"] = 10.0
+
+    assert projection.taper_kwargs["large_k_lower"] == 1000.0
+
+
+@pytest.mark.parametrize("taper", [True, False])
+@pytest.mark.parametrize(
+    "method",
+    ["delta_sigma", "projected_galaxy_intrinsic"],
+)
+def test_projection_forwards_taper_configuration(
+    monkeypatch,
+    taper,
+    method,
+):
+    """Tests that both projection methods forward the taper configuration."""
+    settings = {
+        "large_k_lower": 1000.0,
+        "large_k_upper": 10000.0,
+    }
+
+    projection = Projection(
+        pk2d=DummyPk2D(),
+        taper=taper,
+        taper_kwargs=settings,
+    )
+
+    calls = []
+
+    def transform(**kwargs):
+        """Record the Hankel transform configuration."""
+        calls.append(kwargs)
+        return kwargs["theta"], np.ones_like(kwargs["theta"])
+
+    monkeypatch.setattr(
+        projection.hankel,
+        "projected_correlation_interpolated",
+        transform,
+    )
+
+    getattr(projection, method)(
+        cosmo={"h": 1.0},
+        r=np.array([0.04, 0.1, 1.0]),
+        a=0.8,
+    )
+
+    assert len(calls) == 1
+    assert calls[0]["taper"] is taper
+    assert calls[0]["taper_kwargs"] == settings
+
+
+def test_extended_taper_preserves_small_scale_signal():
+    """Tests that an extended taper preserves the analytic small-scale signal."""
+    alpha = 1.0e-4
+
+    def gaussian_pk(k, a):
+        """Return a Gaussian spectrum with substantial high-k power."""
+        return 1.0e12 * a * np.exp(-alpha * np.asarray(k) ** 2)
+
+    k = np.geomspace(1.0e-6, 1.0e4, 8192)
+    r = np.geomspace(0.01, 0.1, 20)
+
+    default = Projection(
+        pk2d=gaussian_pk,
+        k=k,
+    )
+
+    extended = Projection(
+        pk2d=gaussian_pk,
+        k=k,
+        taper_kwargs={
+            "large_k_lower": 1000.0,
+            "large_k_upper": 10000.0,
+        },
+    )
+
+    untapered = Projection(
+        pk2d=gaussian_pk,
+        k=k,
+        taper=False,
+    )
+
+    x = r**2 / (4.0 * alpha)
+
+    expected = (1.0 - (1.0 + x) * np.exp(-x)) / (np.pi * r**2)
+
+    default_result = default.delta_sigma(
+        cosmo={"h": 1.0},
+        r=r,
+        a=1.0,
+    )
+
+    extended_result = extended.delta_sigma(
+        cosmo={"h": 1.0},
+        r=r,
+        a=1.0,
+    )
+
+    untapered_result = untapered.delta_sigma(
+        cosmo={"h": 1.0},
+        r=r,
+        a=1.0,
+    )
+
+    np.testing.assert_allclose(
+        extended_result,
+        expected,
+        rtol=1.0e-3,
+    )
+
+    np.testing.assert_allclose(
+        untapered_result,
+        expected,
+        rtol=1.0e-3,
+    )
+
+    assert np.max(np.abs(default_result / expected - 1.0)) > 0.1

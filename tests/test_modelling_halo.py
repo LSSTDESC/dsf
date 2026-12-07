@@ -259,3 +259,60 @@ def test_invalid_bias_normalization(cosmo, monkeypatch, normalization):
             hmc=components["hmc"],
             galaxy_profile=profile,
         )
+
+
+@pytest.mark.parametrize("concentration", ["Duffy08", "Diemer15"])
+@pytest.mark.parametrize("f_c", [0.5, 1.0, 2.0])
+def test_shared_halo_concentration(concentration, f_c):
+    """Tests that matter and galaxy profiles share the rescaled concentration."""
+    components = build_halo_components(
+        concentration=concentration,
+        f_c=f_c,
+    )
+
+    assert (
+        components["matter_profile"].concentration
+        is components["galaxy_profile"].concentration
+    )
+
+
+@pytest.mark.parametrize("a", [0.3, 0.7, 1.0])
+@pytest.mark.parametrize("ns_independent", [False, True])
+@pytest.mark.parametrize("concentration", ["Duffy08", "Diemer15"])
+@pytest.mark.parametrize("f_c", [0.5, 2.0])
+def test_galaxy_bias_concentration_independence(
+    cosmo, a, ns_independent, concentration, f_c
+):
+    """Tests that large-scale galaxy bias is insensitive to concentration."""
+    galaxy_parameters = {
+        "log10Mmin_0": 12.5,
+        "ns_independent": ns_independent,
+    }
+
+    baseline = build_halo_components(
+        galaxy_parameters=galaxy_parameters,
+    )
+
+    modified = build_halo_components(
+        concentration=concentration,
+        f_c=f_c,
+        galaxy_parameters=galaxy_parameters,
+    )
+
+    expected = halo_galaxy_bias(
+        cosmo,
+        a=a,
+        hmc=baseline["hmc"],
+        galaxy_profile=baseline["galaxy_profile"],
+    )
+
+    actual = halo_galaxy_bias(
+        cosmo,
+        a=a,
+        hmc=modified["hmc"],
+        galaxy_profile=modified["galaxy_profile"],
+    )
+
+    np.testing.assert_allclose(
+        actual, expected, rtol=1e-8, atol=0.0
+    )

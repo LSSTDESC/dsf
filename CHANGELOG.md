@@ -4,6 +4,8 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
 ### Added
 - Unified physical modelling interface through `Model`.
 - Public `HankelTransform` interface with multiple numerical backends.

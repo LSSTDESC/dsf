@@ -25,6 +25,7 @@ class _RescaledConcentration(ccl.halos.Concentration):
         concentration: ccl.halos.Concentration,
         f_c: float,
     ) -> None:
+        """Initialize the rescaled concentration relation."""
         self.concentration = concentration
         self.f_c = float(f_c)
         super().__init__(mass_def=concentration.mass_def)

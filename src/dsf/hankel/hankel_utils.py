@@ -56,6 +56,14 @@ def bessel_zeros(order: float | int, n_zeros: int) -> FloatArray:
     roots = np.empty(n_zeros, dtype=float)
 
     def bessel_order_value(x: float) -> float:
+        """Evaluate the Bessel function at a scalar argument.
+
+        Args:
+            x: Bessel function argument.
+
+        Returns:
+            Bessel function value as a float.
+        """
         value = np.real_if_close(jv(order_float, x))
         return float(np.asarray(value).item())
 

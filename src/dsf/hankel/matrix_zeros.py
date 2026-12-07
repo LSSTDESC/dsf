@@ -81,6 +81,7 @@ class HankelMatrixZeros(HankelBase):
         max_iterations: int = 100,
         radial_weight_method: RadialWeightMethod = "voronoi",
     ) -> None:
+        """Initialize the Bessel zero transform and precompute its grids."""
         super().__init__()
 
         self.r_min = float(r_min)

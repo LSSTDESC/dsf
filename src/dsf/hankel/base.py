@@ -4,8 +4,6 @@ Defines the common interface for FFTLog, direct matrix, and Bessel
 zero based transforms. Backends implement the supported projected
 and spherical transforms, covariance projections, and radial averaging
 operations.
-
-Unsupported operations raise NotImplementedError.
 """
 
 from __future__ import annotations

@@ -59,6 +59,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         orders: Iterable[float | int] = (0, 2),
         radial_weight_method: RadialWeightMethod = "voronoi",
     ) -> None:
+        """Initialize the direct matrix transform and precompute its grids."""
         self.r_min = float(r_min)
         self.r_max = float(r_max)
         self.k_min = float(k_min)

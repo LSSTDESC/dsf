@@ -116,6 +116,7 @@ class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
         bmax_0: float = 1.0,
         n_m: int = 512,
     ) -> None:
+        """Initialize the CLF parameters and inherited CCL halo occupation profile."""
         if not np.isfinite(h_ref) or h_ref <= 0:
             raise ValueError("h_ref must be finite and positive.")
 

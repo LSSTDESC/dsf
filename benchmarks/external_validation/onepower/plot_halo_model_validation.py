@@ -40,9 +40,8 @@ plt.rcParams.update(
 
 
 def save(fig, name):
-    """Save a figure in PNG and PDF formats."""
+    """Save a figure in a PNG format."""
     fig.savefig(OUTPUT / f"{name}.png", bbox_inches="tight")
-    fig.savefig(OUTPUT / f"{name}.pdf", bbox_inches="tight")
     plt.close(fig)
     print(f"Saved {name}")
 
@@ -400,17 +399,14 @@ def main():
         write_report(data, redshifts)
 
     figures = list(OUTPUT.glob("*.png"))
-    pdfs = list(OUTPUT.glob("*.pdf"))
 
     print("\n" + "=" * 55)
     print("VALIDATION FIGURES COMPLETE")
     print("=" * 55)
     print(f"PNG figures: {len(figures)}")
-    print(f"PDF figures: {len(pdfs)}")
     print(f"Output directory: {OUTPUT}")
 
     assert len(figures) == 5, f"Expected 5 PNGs, found {len(figures)}"
-    assert len(pdfs) == 5, f"Expected 5 PDFs, found {len(pdfs)}"
 
 
 if __name__ == "__main__":

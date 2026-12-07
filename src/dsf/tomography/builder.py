@@ -314,6 +314,7 @@ class Tomography:
             population,
             volume_per_bin=volumes,
             area_deg2=area_deg2,
+            cosmo=cosmo,
             h_ref=cosmo["h"] if h_ref is None else h_ref,
             h_input=cosmo["h"],
         )

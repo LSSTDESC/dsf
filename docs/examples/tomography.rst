@@ -436,6 +436,11 @@ An effective angular number density can be supplied through
 The corresponding per-bin values are available through
 ``effective_angular_density_per_bin`` when supplied.
 
+The reference little-h defaults to the value of the supplied
+cosmology and can be specified explicitly through ``h_ref``.
+Theoretical volumes and completed comoving number densities
+use this reference convention.
+
 The comoving unit convention is described in
 :doc:`../theory/conventions`.
 

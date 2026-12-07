@@ -645,6 +645,7 @@ class Covariance:
             self.lens_population_stats,
             volume_per_bin={lens_bin_index: volume},
             area_deg2=self.area_deg2,
+            cosmo=self.cosmo,
             h_ref=self.h_ref,
             h_input=self.cosmo["h"],
         )
@@ -793,6 +794,7 @@ class Covariance:
                 self.source_population_stats,
                 volume_per_bin={source_bin_index: volume},
                 area_deg2=self.area_deg2,
+                cosmo=self.cosmo,
                 h_ref=self.h_ref,
                 h_input=self.cosmo["h"],
             )

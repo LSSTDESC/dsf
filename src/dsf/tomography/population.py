@@ -6,16 +6,19 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+import pyccl as ccl
 
+from dsf.utils.converters import resolve_h
 from dsf.utils.validators import validate_positive_scalar
 
 
 def complete_population_stats(
     population: Mapping[str, Any],
     *,
+    cosmo: ccl.Cosmology,
     volume_per_bin: Mapping[int, float],
     area_deg2: float,
-    h_ref: float = 1.0,
+    h_ref: float | None = None,
     h_input: float | None = None,
 ) -> dict[str, Any]:
     r"""Complete population statistics using theoretical survey volumes.
@@ -33,10 +36,13 @@ def complete_population_stats(
     Args:
         population: Population statistics returned by Binny or
             previously completed by this function.
+        cosmo: Cosmology.
         volume_per_bin: Theoretical volumes indexed by bin in
             :math:`(\mathrm{Mpc}/h_{\rm ref})^3`.
         area_deg2: Survey area in square degrees.
-        h_ref: Reference Hubble parameter defining comoving units.
+        h_ref: Reference Hubble parameter defining the units of
+            the supplied comoving volumes. If None, use the
+            cosmology's h.
         h_input: Hubble parameter defining supplied comoving density
             units. Population metadata takes precedence. If neither
             is supplied, use ``h_ref``.
@@ -59,6 +65,7 @@ def complete_population_stats(
         their theoretical volume but have no derived population
         quantities.
     """
+    h_ref = resolve_h(cosmo, h_ref)
     validate_positive_scalar(area_deg2, "area_deg2")
     area_arcmin2 = area_deg2 * 3600.0
 
@@ -71,7 +78,6 @@ def complete_population_stats(
     if h_input is None:
         h_input = h_ref
 
-    validate_positive_scalar(h_ref, "h_ref")
     validate_positive_scalar(h_input, "h_input")
 
     density_scale = (h_input / h_ref) ** 3

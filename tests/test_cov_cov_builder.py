@@ -952,6 +952,8 @@ def test_source_population_angular_provenance(covariance_builder_inputs, complet
             population,
             volume_per_bin={0: 1e8},
             area_deg2=3000.0,
+            cosmo=ccl.CosmologyVanillaLCDM(),
+            h_ref=1.0,
         )
 
     inputs["tomography"]["source_population_stats"] = population
@@ -993,6 +995,8 @@ def test_explicit_effective_source_density(covariance_builder_inputs, n_eff, com
             population,
             volume_per_bin={0: 1e8},
             area_deg2=1000.0,
+            cosmo=ccl.CosmologyVanillaLCDM(),
+            h_ref=1.0,
         )
 
     inputs["tomography"]["source_population_stats"] = population
@@ -1054,6 +1058,7 @@ def test_source_population_from_comoving_density(covariance_builder_inputs, h_re
             population,
             volume_per_bin={0: physical_volume * 0.6**3},
             area_deg2=area,
+            cosmo=ccl.CosmologyVanillaLCDM(),
             h_ref=0.6,
         )
 

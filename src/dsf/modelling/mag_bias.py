@@ -60,9 +60,10 @@ def magnification_shear(
         A_IA: Dimensionless NLA amplitude or redshift table
             ``(z, amplitude)``.
         C1rhocrit: Dimensionless NLA normalization.
-        ell: Positive, strictly increasing angular multipoles.
-            If None, use 1000 logarithmically spaced values
-            between 2 and :math:`10^6`.
+        ell: Positive, logarithmically spaced angular multipoles.
+            If None, use the physical portion of a 2000-point
+            logarithmic grid between 0.1 and :math:`10^7`,
+            retaining multipoles greater than or equal to 2.
         n_samples: Number of radial samples for CCL lensing kernels.
         limber_integration_method: Limber integration method used by CCL.
         pk_mm: Nonlinear matter spectrum in cubic Mpc.
@@ -79,6 +80,10 @@ def magnification_shear(
         CCL normalizes both redshift distributions internally.
         Magnification vanishes when ``alpha_lens`` is unity
         throughout the lens population.
+
+        The FFTLog grid is extended towards lower multipoles with
+        zero padding to suppress boundary ringing without adding
+        power outside the physical integration domain.
     """
     theta_arr = validate_positive_1d_array(theta, "theta")
 
@@ -103,9 +108,22 @@ def magnification_shear(
     validate_finite_scalar(C1rhocrit, "C1rhocrit")
 
     if ell is None:
-        ell = np.geomspace(2.0, 1.0e6, 1000)
+        ell_fftlog = np.geomspace(0.1, 1.0e7, 2000)
+        ell_arr = ell_fftlog[ell_fftlog >= 2.0]
+    else:
+        ell_arr = validate_positive_strictly_increasing_1d_array(ell, "ell")
 
-    ell_arr = validate_positive_strictly_increasing_1d_array(ell, "ell")
+        log_steps = np.diff(np.log(ell_arr))
+
+        if not np.allclose(log_steps, log_steps[0], rtol=1e-6, atol=0.0):
+            raise ValueError("ell must be logarithmically spaced.")
+
+        dln = log_steps[0]
+        n_pad = max(0, int(np.ceil(np.log(ell_arr[0] / 0.1) / dln)))
+
+        padding = ell_arr[0] * np.exp(-dln * np.arange(n_pad, 0, -1))
+
+        ell_fftlog = np.concatenate((padding, ell_arr))
 
     if not isinstance(n_samples, (int, np.integer)) or n_samples < 2:
         raise ValueError("n_samples must be an integer of at least two.")
@@ -155,14 +173,18 @@ def magnification_shear(
         limber_integration_method=limber_integration_method,
     )
 
+    cl_padded = np.zeros_like(ell_fftlog)
+    cl_padded[-ell_arr.size :] = cl
+
     hankel = HankelTransform(backend="fftlog")
     _, shear = hankel.projected_correlation_interpolated(
         theta=np.deg2rad(theta_arr),
-        radial_input=ell_arr,
-        spectrum=cl,
+        radial_input=ell_fftlog,
+        spectrum=cl_padded,
         order=2,
         grid_spacing="linear",
         taper=False,
+        use_offset=True,
     )
 
     if shear.shape != theta_arr.shape or np.any(~np.isfinite(shear)):

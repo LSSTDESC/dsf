@@ -4,6 +4,29 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-07
+
+### Added
+- External scientific validation benchmarks against cluster_toolkit
+  and OnePower (#102).
+- Regression tests for concentration consistency in combined
+  baryonic HOD and NLA models (#103).
+- Independent quadrature regression tests for magnification shear (#109).
+
+### Changed
+- Improved source docstrings, type annotations, and scientific
+  terminology throughout the package (#106).
+- Standardized external validation figures to PNG format (#108).
+- Added conda-forge installation instructions (#88).
+- Improved magnification convergence benchmarks and multipole
+  sampling defaults (#109).
+
+### Fixed
+- Resolved the population reference Hubble parameter from the supplied
+  cosmology when no explicit reference value is provided (#105).
+- Suppressed FFTLog boundary ringing in magnification shear projections
+  using zero padding and an optimized transform offset (#107).
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

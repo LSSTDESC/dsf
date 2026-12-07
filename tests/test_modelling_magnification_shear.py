@@ -304,3 +304,63 @@ def test_magnification_shear_invalid_inputs(
 
     with pytest.raises(ValueError):
         magnification_shear(**inputs)
+
+
+def test_magnification_shear_projection_accuracy():
+    """Tests that magnification shear agrees with independent quadrature."""
+    cosmo = ccl.CosmologyVanillaLCDM()
+    cosmo.compute_nonlin_power()
+
+    zl = np.linspace(0.292, 0.308, 512)
+    zs = np.linspace(0.01, 2.5, 1001)
+
+    r = np.geomspace(0.1, 100.0, 50)[[0, 5, 10, 20, 30, 40, 49]]
+    distance = ccl.comoving_angular_distance(cosmo, 1.0 / 1.3)
+    theta = np.rad2deg(r / (cosmo["h"] * distance))
+
+    result = magnification_shear(
+        cosmo,
+        theta=theta,
+        z_lens=zl,
+        nz_lens=np.exp(-0.5 * ((zl - 0.3) / 0.001) ** 2),
+        z_source=zs,
+        nz_source=zs**2 * np.exp(-3.0 * zs),
+        alpha_lens=1.5,
+        A_IA=1.0,
+    )
+
+    expected = np.array(
+        [
+            5.107769423312e-6,
+            5.751611995306e-6,
+            6.188452595069e-6,
+            4.791261779915e-6,
+            1.687838151435e-6,
+            5.486462818643e-7,
+            1.901255015261e-7,
+        ]
+    )
+
+    np.testing.assert_allclose(result, expected, rtol=1e-3, atol=0.0)
+
+
+def test_magnification_shear_custom_ell(magnification_inputs):
+    """Tests that custom multipole grids produce finite shear."""
+    result = magnification_shear(
+        **magnification_inputs,
+        alpha_lens=1.5,
+        ell=np.geomspace(2.0, 1.0e7, 4000),
+    )
+
+    assert np.all(np.isfinite(result))
+    assert np.all(result > 0.0)
+
+
+def test_magnification_shear_nonlogarithmic_ell(magnification_inputs):
+    """Tests that nonlogarithmic multipole grids are rejected."""
+    with pytest.raises(ValueError, match="logarithmically spaced"):
+        magnification_shear(
+            **magnification_inputs,
+            alpha_lens=1.5,
+            ell=np.array([2.0, 3.0, 10.0]),
+        )

@@ -4,6 +4,11 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+- Exposed the installed package version through `dsf.__version__` (#87).
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

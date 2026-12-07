@@ -191,18 +191,24 @@ def test_population_recompletion(population):
         population,
         volume_per_bin={0: 1e8},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
+        h_ref=1.0,
     )
 
     actual = complete_population_stats(
         first,
         volume_per_bin={0: 3e8},
         area_deg2=2000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
+        h_ref=1.0,
     )
 
     expected = complete_population_stats(
         population,
         volume_per_bin={0: 3e8},
         area_deg2=2000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
+        h_ref=1.0,
     )
 
     assert actual == expected
@@ -282,6 +288,7 @@ def test_population_density_reference_h(h_input, h_ref):
         population,
         volume_per_bin={0: physical_volume * h_ref**3},
         area_deg2=area,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=h_ref,
     )
 
@@ -306,6 +313,7 @@ def test_population_recompletion_reference_h(h_ref):
         population,
         volume_per_bin={0: 1e9 * 0.6**3},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=0.6,
     )
 
@@ -313,6 +321,7 @@ def test_population_recompletion_reference_h(h_ref):
         first,
         volume_per_bin={0: 1e9 * h_ref**3},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=h_ref,
     )
 
@@ -320,6 +329,7 @@ def test_population_recompletion_reference_h(h_ref):
         population,
         volume_per_bin={0: 1e9 * h_ref**3},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=h_ref,
     )
 
@@ -339,6 +349,7 @@ def test_population_preserves_resolved_input_h(h_input):
         population,
         volume_per_bin={0: 1e9 * 0.7**3},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=0.7,
         h_input=h_input,
     )
@@ -347,6 +358,7 @@ def test_population_preserves_resolved_input_h(h_input):
         first,
         volume_per_bin={0: 1e9 * 0.8**3},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
         h_ref=0.8,
         h_input=0.9,
     )
@@ -371,6 +383,8 @@ def test_population_preserves_parent_and_selected_density():
         population,
         volume_per_bin={0: 1e8, 1: 2e8},
         area_deg2=1000.0,
+        cosmo=ccl.CosmologyVanillaLCDM(),
+        h_ref=1.0,
     )
 
     expected = (5e-4 * 1e8 + 3e-4 * 2e8) / (1000.0 * 3600.0)

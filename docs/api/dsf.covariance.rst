@@ -15,7 +15,7 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.covariance.cov_builder
+   dsf.covariance.builder
 
 Module contents
 ---------------

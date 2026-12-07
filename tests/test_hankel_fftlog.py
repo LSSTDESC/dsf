@@ -1,15 +1,15 @@
-"""Unit tests for ``dsf.utils.hankel_transform_1d``."""
+"""Unit tests for ``dsf.hankel.fftlog``."""
 
 import numpy as np
 import pytest
 from pytest import param
 
-from dsf.hankel.hankel_transform import HankelTransform
-from dsf.hankel.hankel_transform_fftlog import (
-    HankelTransformFFTLog,
+from dsf.hankel.fftlog import (
+    HankelFFTLog,
     hankel_projected,
     hankel_spherical,
 )
+from dsf.hankel.transform import HankelTransform
 
 
 @pytest.mark.parametrize(
@@ -250,7 +250,7 @@ def test_projected_correlation_interpolated_rejects_interpolation_outside_bounds
 
 def test_fftlog_projected_correlation_requires_spectrum():
     """Test that the FFTLog backend requires a projected spectrum input."""
-    transform = HankelTransformFFTLog()
+    transform = HankelFFTLog()
 
     with pytest.raises(ValueError, match="radial_input must be supplied"):
         transform.projected_correlation(order=2)
@@ -258,7 +258,7 @@ def test_fftlog_projected_correlation_requires_spectrum():
 
 def test_fftlog_spherical_correlation_requires_spectrum():
     """Test that the FFTLog backend requires a spherical spectrum input."""
-    transform = HankelTransformFFTLog()
+    transform = HankelFFTLog()
 
     with pytest.raises(ValueError, match="pk must be supplied"):
         transform.spherical_correlation(order=0)
@@ -291,7 +291,7 @@ def test_hankel_spherical_rejects_nonzero_order():
 
 def test_projected_covariance_returns_not_implemented():
     """Test that the FFTLog backend does not support projected_covariance."""
-    transform = HankelTransformFFTLog()
+    transform = HankelFFTLog()
 
     with pytest.raises(NotImplementedError, match="does not support projected_covariance"):
         transform.projected_covariance(order=2)

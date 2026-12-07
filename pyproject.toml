@@ -45,7 +45,7 @@ dependencies = [
   "pyyaml",
   "pyccl",
   "astropy",
-  "pybinny>=2.0.0",
+  "pybinny>=2.3.1",
   "derivkit>=1.5.0",
   "cmasher",
   "getdist",
@@ -93,12 +93,7 @@ exclude = ["runs*", "notebooks*", "docs*", "tests*", "benchmarks*"]
 # =============================================================================
 
 [tool.pytest.ini_options]
-addopts = "-m 'not slow'"
 testpaths = ["tests"]
-markers = [
-  "slow: long-running tests (opt-in)",
-  "regression: heavier regression / sweep tests (opt-in)",
-]
 
 [tool.coverage.run]
 branch = true
@@ -160,7 +155,7 @@ change_dir = "{tox_root}/tests"
 dependency_groups = ["test"]
 allowlist_externals = ["pytest"]
 commands = [
-  ["pytest", "-m", "not slow", { replace = "posargs", extend = true }],
+  ["pytest", { replace = "posargs", extend = true }],
 ]
 
 [tool.tox.env_run_base.setenv]

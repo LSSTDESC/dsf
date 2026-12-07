@@ -19,8 +19,9 @@ Theory topics
 .. toctree::
    :maxdepth: 1
 
+   conventions
+   modelling
    data_vector
    covariance
    hankel
    forecasting
-   conventions

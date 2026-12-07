@@ -8,11 +8,24 @@
 
 Delta Sigma forecasting tools for LSST DESC galaxy-galaxy lensing analyses.
 
-DSF is a modelling package for projected galaxy-galaxy lensing observables,
-with a focus on $\Delta\Sigma$ data vectors, covariance ingredients, tomography choices,
-and LSST DESC forecasting workflows.
+DSF is a Python package for theoretical modelling and forecasting of the
+galaxy-galaxy lensing excess surface density, $\Delta\Sigma$.
 
-The package is currently in early development.
+## Capabilities
+
+- Lens and source tomography with photometric-redshift uncertainties.
+- Halo-model predictions with configurable galaxy and baryonic physics.
+- Pair-weighted tomographic excess surface density.
+- Intrinsic alignments and lens magnification.
+- Gaussian covariance matrices and optional pair-weighted shape noise.
+- Fisher and DALI forecasts through DerivKit.
+- Numerical Hankel transforms and custom power-spectrum support.
+
+DSF uses CCL for cosmological calculations, Binny for redshift distributions
+and tomography, and DerivKit for forecasting.
+
+DSF is a theoretical modelling package, not a galaxy catalogue measurement
+pipeline.
 
 ## Contacts
 
@@ -47,7 +60,7 @@ pip install -e .
 The package can then be imported using:
 
 ```python
-import dsf
+from dsf import Model, Tomography, DataVector, Covariance, Forecast
 ```
 
 ## Documentation

@@ -7,8 +7,8 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.utils.colors
    dsf.utils.converters
+   dsf.utils.geometry
    dsf.utils.integrators
    dsf.utils.interpolators
    dsf.utils.thread_limits

@@ -1,321 +1,172 @@
-"""Lens-magnification correction for Delta Sigma calculations.
-
-This module computes the correction to the comoving excess surface density
-profile caused by magnification of the lens sample. The correction is evaluated
-using a nested integral over foreground redshift and multipole.
-
-The public function ``delta_sigma_lens_mag_correction`` returns the quantity
-that should be subtracted from the observed Delta Sigma signal when including
-lens magnification.
-"""
+"""Lens magnification contributions to galaxy–galaxy lensing."""
 
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 import pyccl as ccl
-from numpy.typing import NDArray
 
-from dsf.hankel.hankel_transform import HankelTransform
-from dsf.utils.converters import (
-    hubble_over_c_cubed,
-    redshift_to_scale_factor,
-    scale_factor_to_redshift,
-)
-from dsf.utils.integrators import trapezoid_integral
+from dsf.hankel.transform import HankelTransform
+from dsf.utils.interpolators import evaluate_redshift_dependent
+from dsf.utils.types import FloatArray, RedshiftDependent
 from dsf.utils.validators import (
     validate_finite_scalar,
-    validate_integration_params,
+    validate_nonnegative_1d_array,
     validate_positive_1d_array,
-    validate_redshift_pair,
-    validate_scale_factor,
+    validate_positive_strictly_increasing_1d_array,
+    validate_strictly_increasing,
 )
 
-_LENS_MAG_INTEG_PARAMS: dict[str, int | float | bool] = {
-    "n_ell": 5000,
-    "ell_min": 1.0e-4,
-    "ell_max": 1.0e6,
-    "z_stepsize": 0.02,
-    "z_min": 1.0e-5,
-    "use_hankel_offset": False,
-}
+__all__ = ["magnification_shear"]
 
 
-def get_lens_mag_integ_params() -> dict[str, int | float]:
-    """Return the lens-magnification integration parameters.
+def magnification_shear(
+    cosmo: ccl.Cosmology,
+    *,
+    theta: FloatArray,
+    z_lens: FloatArray,
+    nz_lens: FloatArray,
+    z_source: FloatArray,
+    nz_source: FloatArray,
+    alpha_lens: RedshiftDependent,
+    A_IA: RedshiftDependent = 0.0,
+    C1rhocrit: float = 0.0134,
+    ell: FloatArray | None = None,
+    n_samples: int = 256,
+    limber_integration_method: str = "qag_quad",
+    pk_mm: ccl.Pk2D | None = None,
+) -> FloatArray:
+    r"""Compute tangential shear induced by lens magnification.
 
-    Returns:
-        Copy of the current lens-magnification integration parameter
-        dictionary.
-    """
-    return _LENS_MAG_INTEG_PARAMS.copy()
+    The prediction includes the correlation of lens magnification
+    with gravitational shear and, optionally, intrinsic alignments
+    of the source population.
 
+    The observed lens density contrast contains the magnification term
 
-def set_lens_mag_integ_params(**kwargs: Any) -> None:
-    """Update the lens-magnification integration parameters.
+    .. math::
+
+        \delta_{\rm mag}(z) =
+        2[\alpha_{\rm lens}(z)-1]\kappa(z).
+
+    Intrinsic alignments follow the nonlinear alignment model.
 
     Args:
-        **kwargs: Integration parameters to update. Supported keys are
-            ``n_ell``, ``ell_min``, ``ell_max``, ``z_stepsize``, ``z_min``,
-            and ``use_hankel_offset``. ``use_hankel_offset`` applies an
-            offset to the logarithmic spacing of the output, which
-            can reduce numerical ringing at the cost of some accuracy.
+        cosmo: CCL cosmology.
+        theta: Positive angular separations in degrees, with shape
+            ``(n_theta,)``.
+        z_lens: True lens redshift grid.
+        nz_lens: Lens redshift distribution evaluated at ``z_lens``.
+        z_source: True source redshift grid.
+        nz_source: Source redshift distribution evaluated at ``z_source``.
+            Both redshift distributions are normalized internally by CCL.
+        alpha_lens: Dimensionless magnification slope, either a scalar
+            or a tuple ``(z, alpha)``.
+        A_IA: Dimensionless intrinsic alignment amplitude, either a scalar
+            or a tuple ``(z, amplitude)``. Defaults to zero.
+        C1rhocrit: Dimensionless NLA normalization. Defaults to 0.0134.
+        ell: Positive, strictly increasing angular multipoles.
+            Defaults to 1000 logarithmically spaced values from 2 to
+            :math:`10^6`.
+        n_samples: Number of radial samples for CCL lensing kernels.
+            Defaults to 256.
+        limber_integration_method: Limber integration method passed to CCL.
+            Defaults to ``"qag_quad"``.
+        pk_mm: Nonlinear matter power spectrum in :math:`\mathrm{Mpc}^3`.
+            Defaults to the nonlinear matter spectrum of ``cosmo``.
+
+    Returns:
+        Dimensionless tangential shear with shape ``(n_theta,)``.
 
     Raises:
-        KeyError: If an unknown integration parameter is supplied.
-        ValueError: If the updated integration parameters are invalid.
+        ValueError: If redshift distributions, physical parameters,
+            angular separations, or numerical settings are invalid.
     """
-    unknown_keys = set(kwargs) - set(_LENS_MAG_INTEG_PARAMS)
-
-    if unknown_keys:
-        raise KeyError(
-            f"Unknown lens-magnification integration parameter(s): {sorted(unknown_keys)}"
-        )
-
-    updated_params = _LENS_MAG_INTEG_PARAMS.copy()
-    updated_params.update(kwargs)
-
-    validate_integration_params(updated_params)
-
-    _LENS_MAG_INTEG_PARAMS.update(updated_params)
-
-
-def _lens_mag_distance_kernel(
-    cosmo: ccl.Cosmology,
-    a_inner: NDArray[np.float64],
-    a_lens: NDArray[np.float64],
-    a_source: NDArray[np.float64],
-) -> NDArray[np.float64]:
-    """Compute the distance kernel for the lens-magnification redshift integral.
-
-    Args:
-        cosmo: CCL cosmology object.
-        a_inner: Scale-factor grid for the foreground redshift integral.
-        a_lens: Lens scale factor broadcast to the shape of ``a_inner``.
-        a_source: Source scale factor broadcast to the shape of ``a_inner``.
-
-    Returns:
-        Distance kernel evaluated on the foreground scale-factor grid.
-    """
-    distance_observer_to_lens = ccl.angular_diameter_distance(cosmo, a_lens)
-    distance_observer_to_source = ccl.angular_diameter_distance(cosmo, a_source)
-    distance_inner_to_lens = ccl.angular_diameter_distance(
-        cosmo,
-        a_inner,
-        a_lens,
-    )
-    distance_inner_to_source = ccl.angular_diameter_distance(
-        cosmo,
-        a_inner,
-        a_source,
-    )
-
-    kernel = (
-        distance_inner_to_lens
-        * distance_inner_to_source
-        / (distance_observer_to_lens * distance_observer_to_source)
-    )
-
-    return kernel
-
-
-def _inner_redshift_integrand(
-    z_inner: NDArray[np.float64],
-    ell: NDArray[np.float64],
-    cosmo: ccl.Cosmology,
-    z_lens: float,
-    z_source: float,
-) -> NDArray[np.float64]:
-    """Evaluate the foreground-redshift integrand.
-
-    The inner integral runs over redshift between the observer and the lens.
-    The returned array has shape ``(n_z, n_ell)``.
-
-    Args:
-        z_inner: Foreground redshift grid for the inner integral.
-        ell: Multipole grid for the outer integral.
-        cosmo: CCL cosmology object.
-        z_lens: Lens redshift.
-        z_source: Source redshift.
-
-    Returns:
-        Foreground-redshift integrand evaluated on the redshift and multipole
-        grids.
-
-    Raises:
-        ValueError: If the lens/source redshift pair or multipole grid is
-            invalid.
-    """
-    validate_redshift_pair(z_lens, z_source)
-    z_arr = validate_positive_1d_array(z_inner, name="z_inner", min_size=2)
-    ell_arr = validate_positive_1d_array(ell, "ell")
-
-    a_inner = np.atleast_1d(redshift_to_scale_factor(z_arr))
-    a_lens = np.broadcast_to(redshift_to_scale_factor(z_lens), np.shape(a_inner))
-    a_source = np.broadcast_to(
-        redshift_to_scale_factor(z_source),
-        np.shape(a_inner),
-    )
-
-    distance_kernel = _lens_mag_distance_kernel(
-        cosmo,
-        a_inner,
-        a_lens,
-        a_source,
-    )
-
-    redshift_kernel = ((1.0 + z_arr) ** 2) / ccl.h_over_h0(cosmo, a_inner)
-    prefactor = redshift_kernel * distance_kernel
-
-    d_a = ccl.angular_diameter_distance(cosmo, a_inner)
-    ell_plus = (ell_arr + 0.5).reshape((1, -1))
-    lk_grid = np.log(a_inner.reshape((-1, 1)) * ell_plus / d_a.reshape((-1, 1)))
-
-    pk2d_m = cosmo.get_nonlin_power()
-    matter_power = np.array(
-        [
-            ccl.lib.pk2d_eval_multi(
-                pk2d_m.psp,
-                lk_grid[a_i],
-                a_use,
-                cosmo.cosmo,
-                lk_grid[a_i].size,
-                0,
-            )[0]
-            for a_i, a_use in enumerate(a_inner)
-        ],
-        dtype=float,
-    )
-
-    return prefactor[:, None] * matter_power
-
-
-def _lens_mag_lss_shear(
-    cosmo: ccl.Cosmology,
-    theta: NDArray[np.float64],
-    z_lens: float,
-    z_source: float,
-) -> NDArray[np.float64]:
-    """Compute the LSS tangential shear entering the lens-magnification term.
-
-    Args:
-        cosmo: CCL cosmology object.
-        theta: Angular separation values in radians.
-        z_lens: Lens redshift.
-        z_source: Source redshift.
-
-    Returns:
-        Large-scale-structure tangential shear contribution evaluated at each
-        angular separation.
-
-    Raises:
-        ValueError: If the redshift pair, angular grid, or integration
-            parameters are invalid.
-    """
-    validate_redshift_pair(z_lens, z_source)
-
     theta_arr = validate_positive_1d_array(theta, "theta")
 
-    ell_arr = np.geomspace(
-        float(_LENS_MAG_INTEG_PARAMS["ell_min"]),
-        float(_LENS_MAG_INTEG_PARAMS["ell_max"]),
-        int(_LENS_MAG_INTEG_PARAMS["n_ell"]),
-    )
-    ell_arr = validate_positive_1d_array(ell_arr, "ell")
+    zl = validate_nonnegative_1d_array(z_lens, "z_lens", min_size=2)
+    zs = validate_nonnegative_1d_array(z_source, "z_source", min_size=2)
 
-    z_arr = np.arange(
-        float(_LENS_MAG_INTEG_PARAMS["z_min"]),
-        z_lens,
-        step=float(_LENS_MAG_INTEG_PARAMS["z_stepsize"]),
-    )
-    z_arr = validate_positive_1d_array(z_arr, "z", min_size=2)
+    zl = validate_strictly_increasing(zl, "z_lens")
+    zs = validate_strictly_increasing(zs, "z_source")
 
-    angular_spectrum = trapezoid_integral(
-        _inner_redshift_integrand(z_arr, ell_arr, cosmo, z_lens, z_source),
-        z_arr,
-        axis=0,
-    )
+    nl = validate_nonnegative_1d_array(nz_lens, "nz_lens")
+    ns = validate_nonnegative_1d_array(nz_source, "nz_source")
 
-    ht_fft = HankelTransform(backend="fftlog")
-    _, gamma_t = ht_fft.projected_correlation_interpolated(
-        theta_arr,
-        radial_input=ell_arr,
-        spectrum=angular_spectrum,
-        order=2,
-        use_offset=bool(_LENS_MAG_INTEG_PARAMS["use_hankel_offset"]),
-    )
+    if nl.shape != zl.shape or ns.shape != zs.shape:
+        raise ValueError("Redshift distributions must match their redshift grids.")
 
-    prefactor = 9.0 * hubble_over_c_cubed(float(cosmo["h"])) * float(cosmo["Omega_m"]) ** 2 / 4
+    if not np.any(nl > 0.0) or not np.any(ns > 0.0):
+        raise ValueError("Redshift distributions must have positive support.")
 
-    return prefactor * gamma_t
+    alpha = evaluate_redshift_dependent(zl, alpha_lens, name="alpha_lens")
+    alignment = evaluate_redshift_dependent(zs, A_IA, name="A_IA")
 
+    validate_finite_scalar(C1rhocrit, "C1rhocrit")
 
-def delta_sigma_lens_mag_correction(
-    r: NDArray[np.float64],
-    a_lens: float,
-    a_source: float,
-    cosmo: ccl.Cosmology,
-    alpha_lens: float,
-) -> NDArray[np.float64]:
-    r"""Compute the lens-magnification correction to Delta Sigma.
+    if ell is None:
+        ell = np.geomspace(2.0, 1.0e6, 1000)
 
-    This returns the comoving correction to the excess surface density profile
-    caused by magnification of the lens sample. The correction is evaluated at
-    lens scale factor ``a_lens``, source scale factor ``a_source``, and
-    projected comoving radii ``r``.
+    ell_arr = validate_positive_strictly_increasing_1d_array(ell, "ell")
 
-    The returned correction has the same radial shape as ``r`` and is intended
-    to be subtracted from the measured Delta Sigma signal.
+    if not isinstance(n_samples, (int, np.integer)) or n_samples < 2:
+        raise ValueError("n_samples must be an integer of at least two.")
 
-    Args:
-        r: Comoving projected radii in Mpc.
-        a_lens: Lens scale factor.
-        a_source : Source scale factor.
-        cosmo: CCL cosmology object.
-        alpha_lens: Lens-sample magnification-bias slope. The correction is
-            proportional to ``alpha_lens - 1``.
+    if np.all(alpha == 1.0):
+        return np.zeros_like(theta_arr)
 
-    Returns:
-        Comoving lens-magnification correction in
-        :math:`M_\odot / \mathrm{pc}^2`.
-
-    Raises:
-        ValueError: If the radius array, lens scale factor, source scale factor,
-        lens magnification-bias slope, or derived lens/source redshift pair is invalid.
-    """
-    validate_scale_factor(a_lens)
-    validate_scale_factor(a_source)
-    if a_lens <= a_source:
-        raise ValueError("a_lens must be larger than a_source.")
-
-    validate_finite_scalar(alpha_lens, "alpha_lens")
-
-    r_arr = validate_positive_1d_array(r, "r")
-
-    z_lens = scale_factor_to_redshift(a_lens)
-    z_source = scale_factor_to_redshift(a_source)
-
-    d_ang_lens = ccl.angular_diameter_distance(cosmo, a_lens)
-
-    # r is comoving, while D_A is physical. The transverse comoving distance is
-    # D_M = D_A / a_lens, so theta = r / D_M = r * a_lens / D_A.
-    theta = r_arr * a_lens / d_ang_lens
-
-    lss_shear = _lens_mag_lss_shear(
+    lens = ccl.NumberCountsTracer(
         cosmo,
-        theta,
-        z_lens,
-        z_source,
+        dndz=(zl, nl),
+        bias=None,
+        mag_bias=(zl, alpha / 2.5),
+        has_rsd=False,
+        n_samples=n_samples,
     )
 
-    correction = (
-        2.0
-        * a_lens**2
-        * ccl.sigma_critical(cosmo, a_lens=a_lens, a_source=a_source)
-        * (alpha_lens - 1.0)
-        * lss_shear
-        / 1.0e12
+    ia_bias = None
+
+    if np.any(alignment != 0.0) and C1rhocrit != 0.0:
+        growth = np.asarray(
+            cosmo.growth_factor(1.0 / (1.0 + zs)),
+            dtype=float,
+        )
+
+        if np.any(~np.isfinite(growth)) or np.any(growth <= 0.0):
+            raise ValueError("Growth factors must be finite and positive.")
+
+        ia_amplitude = -alignment * C1rhocrit * cosmo["Omega_m"] / growth
+
+        ia_bias = (zs, ia_amplitude)
+
+    source = ccl.WeakLensingTracer(
+        cosmo,
+        dndz=(zs, ns),
+        has_shear=True,
+        ia_bias=ia_bias,
+        use_A_ia=False,
+        n_samples=n_samples,
     )
 
-    return correction
+    cl = ccl.angular_cl(
+        cosmo,
+        lens,
+        source,
+        ell_arr,
+        p_of_k_a=pk_mm,
+        limber_integration_method=limber_integration_method,
+    )
+
+    hankel = HankelTransform(backend="fftlog")
+    _, shear = hankel.projected_correlation_interpolated(
+        theta=np.deg2rad(theta_arr),
+        radial_input=ell_arr,
+        spectrum=cl,
+        order=2,
+        grid_spacing="linear",
+        taper=False,
+    )
+
+    if shear.shape != theta_arr.shape or np.any(~np.isfinite(shear)):
+        raise ValueError("Invalid magnification shear prediction.")
+
+    return shear

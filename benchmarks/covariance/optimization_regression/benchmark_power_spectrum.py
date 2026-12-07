@@ -5,11 +5,10 @@ from time import perf_counter
 import numpy as np
 import pyccl as ccl
 
+from dsf import Tomography
 from dsf.covariance.ingredients.power_spectrum import lens_averaged_power_spectrum
-from dsf.tomography.tomo_builder import TomographyBuilder
 from dsf.utils.converters import redshift_to_scale_factor
 from dsf.utils.integrators import weighted_trapezoid_average
-
 
 N_REPEATS = 5
 RTOL = 1e-12
@@ -61,7 +60,7 @@ def benchmark(function, cosmo, k, z_lens, nz_lens, **kwargs):
 
 def main():
     """Compare the original and optimized implementations for DESI LRG bins."""
-    tomography = TomographyBuilder(
+    tomography = Tomography(
         lens={
             "survey": "desi",
             "sample": "lrg",
@@ -74,6 +73,7 @@ def main():
         },
         source={
             "survey": "lsst",
+            "fraction_mode": "selected",
             "year": "1",
             "role": "source",
         },

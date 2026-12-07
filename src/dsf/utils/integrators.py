@@ -5,9 +5,15 @@ from __future__ import annotations
 import numpy as np
 
 from .types import FloatArray, FloatLike
-from .validators import validate_1d_pair, validate_integration_axis
+from .validators import (
+    validate_1d_pair,
+    validate_finite_scalar,
+    validate_integration_axis,
+    validate_strictly_increasing,
+)
 
 __all__ = [
+    "restrict_integration_interval",
     "normalize_distribution",
     "trapezoid_integral",
     "weighted_trapezoid_average",
@@ -61,7 +67,7 @@ def normalize_distribution(
         ``x`` is one.
 
     Raises:
-        ValueError: If the distribution integral is not positive.
+        ValueError: If the distribution integral is not positive and finite.
     """
     x_arr = np.asarray(x, dtype=float)
     y_arr = np.asarray(y, dtype=float)
@@ -70,8 +76,8 @@ def normalize_distribution(
 
     norm = np.trapezoid(y_arr, x_arr)
 
-    if norm <= 0.0:
-        raise ValueError("Distribution integral must be positive.")
+    if not np.isfinite(norm) or norm <= 0.0:
+        raise ValueError("Distribution integral must be positive and finite.")
 
     return np.asarray(y_arr / norm, dtype=float)
 
@@ -115,3 +121,62 @@ def weighted_trapezoid_average(
     weighted_values = values_arr * weights_arr.reshape(weight_shape)
 
     return trapezoid_integral(weighted_values, x_arr, axis=axis)
+
+
+def restrict_integration_interval(
+    x: FloatArray,
+    y: FloatArray,
+    *,
+    x_min: float | None = None,
+    x_max: float | None = None,
+) -> tuple[FloatArray, FloatArray]:
+    """Restrict tabulated values to an exact integration interval.
+
+    Boundary values are obtained by linear interpolation. Original grid
+    points inside the interval are retained without modification.
+
+    Args:
+        x: Strictly increasing coordinate array.
+        y: Values evaluated on the coordinate array.
+        x_min: Lower integration boundary. Defaults to the first coordinate.
+        x_max: Upper integration boundary. Defaults to the last coordinate.
+
+    Returns:
+        Restricted coordinate and value arrays including both boundaries.
+
+    Raises:
+        ValueError: If the interval is invalid or extends outside the grid.
+    """
+    x_arr = validate_strictly_increasing(x, "x", min_size=2)
+    y_arr = np.asarray(y, dtype=float)
+
+    validate_1d_pair(x_arr, y_arr)
+
+    lower = float(x_arr[0]) if x_min is None else float(x_min)
+    upper = float(x_arr[-1]) if x_max is None else float(x_max)
+
+    validate_finite_scalar(lower, "x_min")
+    validate_finite_scalar(upper, "x_max")
+
+    if upper <= lower:
+        raise ValueError("x_max must be greater than x_min.")
+
+    if lower < x_arr[0] or upper > x_arr[-1]:
+        raise ValueError("Integration boundaries lie outside the data grid.")
+
+    if lower == x_arr[0] and upper == x_arr[-1]:
+        return x_arr, y_arr
+
+    interior = (x_arr > lower) & (x_arr < upper)
+
+    x_use = np.concatenate(([lower], x_arr[interior], [upper]))
+
+    y_use = np.concatenate(
+        (
+            [np.interp(lower, x_arr, y_arr)],
+            y_arr[interior],
+            [np.interp(upper, x_arr, y_arr)],
+        )
+    )
+
+    return x_use, y_use

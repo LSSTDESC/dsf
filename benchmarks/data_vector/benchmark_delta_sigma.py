@@ -9,8 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pyccl as ccl
 
-from dsf.data_vector.ccl_integration import DeltaSigma
-
+from dsf import Projection
 
 __all__ = ["main"]
 
@@ -89,7 +88,12 @@ def benchmark_projection(legacy, standalone, cosmo, r, a):
     legacy_time = time.perf_counter() - start
 
     start = time.perf_counter()
-    result = standalone.delta_sigma(cosmo=cosmo, r=r, a=a) / 1e12
+    result = standalone.delta_sigma(
+        cosmo=cosmo,
+        r=r,
+        a=a,
+        h_ref=1.0,
+    )
     standalone_time = time.perf_counter() - start
 
     np.testing.assert_allclose(result, reference, rtol=RTOL, atol=0.0)
@@ -143,7 +147,7 @@ def main():
     pk2d = cosmo.get_nonlin_power()
 
     legacy = LegacyHaloProfile(pk2d=pk2d)
-    standalone = DeltaSigma(pk2d=pk2d)
+    standalone = Projection(pk2d=pk2d)
 
     results = {}
 

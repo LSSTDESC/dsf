@@ -8,16 +8,15 @@ from dsf.utils.converters import (
     arcmin2_per_steradian,
     comoving_delta_sigma_to_proper,
     comoving_distance_h,
+    critical_density_h,
     deg2_to_arcmin2,
     hubble_constant_per_s_per_mpc,
     hubble_over_c_cubed,
+    projected_critical_density_h,
     redshift_to_scale_factor,
     resolve_h,
     resolve_omega_m,
-    rho_critical_comoving_msun_mpc3,
-    rho_critical_projected_msun_pc2_per_mpc,
     scale_factor_to_redshift,
-    sigma_crit_prefactor_msun_h_pc2,
     speed_of_light_mpc_per_s,
 )
 
@@ -94,11 +93,11 @@ def test_comoving_delta_sigma_to_proper_rescales_radius_and_amplitude():
 
 
 def test_rho_critical_projected_divides_comoving_density_by_pc2_factor():
-    """Tests that projected critical density uses Msun / pc^2 / Mpc."""
+    """Tests that projected critical density uses h-scaled surface-density units."""
     cosmo = ccl.CosmologyVanillaLCDM()
 
-    rho_crit = rho_critical_comoving_msun_mpc3(cosmo)
-    projected = rho_critical_projected_msun_pc2_per_mpc(cosmo)
+    rho_crit = critical_density_h(cosmo)
+    projected = projected_critical_density_h(cosmo)
 
     assert projected == pytest.approx(rho_crit / 1.0e12)
 
@@ -107,7 +106,7 @@ def test_rho_critical_comoving_allows_explicit_h_override():
     """Tests that critical density can use an explicit Hubble parameter."""
     cosmo = ccl.CosmologyVanillaLCDM()
 
-    actual = rho_critical_comoving_msun_mpc3(cosmo, h=0.5)
+    actual = critical_density_h(cosmo, h=0.5)
     expected = float(cosmo.rho_x(1.0, "critical", is_comoving=True) / 0.5**2)
 
     assert actual == pytest.approx(expected)
@@ -180,6 +179,60 @@ def test_resolve_omega_m_rejects_invalid_values(bad_omega_m):
         resolve_omega_m(cosmo, bad_omega_m)
 
 
-def test_sigma_crit_prefactor_is_positive():
-    """Tests that the Sigma_crit prefactor is positive."""
-    assert sigma_crit_prefactor_msun_h_pc2() > 0.0
+@pytest.mark.parametrize("h", [0.5, 0.6, 0.7, 0.8, 0.9])
+def test_critical_density_h_is_independent_of_h(h):
+    """Tests that the h-scaled critical density is independent of h."""
+    cosmo = ccl.Cosmology(
+        Omega_c=0.25,
+        Omega_b=0.05,
+        h=h,
+        n_s=0.96,
+        sigma8=0.8,
+        transfer_function="bbks",
+    )
+
+    assert critical_density_h(cosmo) == pytest.approx(
+        2.7754e11,
+        rel=1e-4,
+    )
+
+    assert projected_critical_density_h(cosmo) == pytest.approx(
+        0.27754,
+        rel=1e-4,
+    )
+
+
+@pytest.mark.parametrize("h", [0.0, -0.1, np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize(
+    "density_function",
+    [critical_density_h, projected_critical_density_h],
+)
+def test_critical_density_rejects_invalid_h(density_function, h):
+    """Tests that critical-density conversions reject invalid h values."""
+    cosmo = ccl.CosmologyVanillaLCDM()
+
+    with pytest.raises(ValueError, match="h"):
+        density_function(cosmo, h=h)
+
+
+@pytest.mark.parametrize("h_ref", [0.5, 0.7, 0.9, 1.0])
+@pytest.mark.parametrize("z", [0.5, np.array([0.1, 0.5, 1.0])])
+def test_comoving_distance_h_uses_reference_units(h_ref, z):
+    """Tests that radial distances use the supplied reference units."""
+    cosmo = ccl.CosmologyVanillaLCDM()
+
+    a = 1.0 / (1.0 + np.asarray(z))
+    expected = ccl.comoving_radial_distance(cosmo, a) * h_ref
+
+    actual = comoving_distance_h(cosmo, z, h_ref=h_ref)
+
+    np.testing.assert_allclose(actual, expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize("h_ref", [0.0, -0.1, np.nan, np.inf, -np.inf])
+def test_comoving_distance_h_rejects_invalid_reference_h(h_ref):
+    """Tests that radial distances reject invalid reference units."""
+    cosmo = ccl.CosmologyVanillaLCDM()
+
+    with pytest.raises(ValueError, match="h"):
+        comoving_distance_h(cosmo, 0.5, h_ref=h_ref)

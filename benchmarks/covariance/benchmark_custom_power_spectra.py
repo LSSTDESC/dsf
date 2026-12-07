@@ -7,9 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pyccl as ccl
 
-from dsf.covariance.cov_builder import DeltaSigmaCovarianceBuilder
-from dsf.tomography.tomo_builder import TomographyBuilder
-
+from dsf import Covariance, Tomography
 
 __all__ = ["main"]
 
@@ -39,7 +37,7 @@ def build_cosmology():
 
 def build_tomography():
     """Construct the DESI lens and LSST source tomography."""
-    tomography = TomographyBuilder(
+    tomography = Tomography(
         lens={
             "survey": "desi",
             "sample": "lrg",
@@ -48,6 +46,7 @@ def build_tomography():
         },
         source={
             "survey": "lsst",
+            "fraction_mode": "selected",
             "year": "1",
             "role": "source",
         },
@@ -270,7 +269,7 @@ def main():
     print("\n[5/9] Building default covariance builder...", flush=True)
     start = time.perf_counter()
 
-    default_builder = DeltaSigmaCovarianceBuilder(
+    default_builder = Covariance(
         **builder_inputs,
         galaxy_bias=GALAXY_BIAS,
     )
@@ -280,7 +279,7 @@ def main():
     print("\n[6/9] Building equivalent custom covariance builder...", flush=True)
     start = time.perf_counter()
 
-    equivalent_builder = DeltaSigmaCovarianceBuilder(
+    equivalent_builder = Covariance(
         **(builder_inputs | {"hankel": default_builder.hankel}),
         pk_gg=GALAXY_BIAS**2 * pk_mm,
         pk_gm=GALAXY_BIAS * pk_mm,
@@ -299,7 +298,7 @@ def main():
 
     start = time.perf_counter()
 
-    modified_builder = DeltaSigmaCovarianceBuilder(
+    modified_builder = Covariance(
         **(builder_inputs | {"hankel": default_builder.hankel}),
         pk_gg=pk_gg_modified,
         pk_gm=pk_gm_modified,

@@ -34,4 +34,4 @@ To run the benchmark, just run `python benchmark_covariance_scripy.py`. This wil
 
 `shape_noise_LSSTY1Bin5_DESILRG_legacy.dat` contains the projected shape noise term in the legacy implementation, in units `h^2 / Mpc^2`.
 
-`shot_noise_LSSTY1Bin5_DESILRG_legacy.dat` contains the projected shot noise term in the legacy implementation, in units `h^3 / Mpc^3`.
+`shot_noise_LSSTY1Bin5_DESILRG_legacy.dat` contains the projected shot noise term in the legacy implementation, in units `(Mpc / h)^3`.

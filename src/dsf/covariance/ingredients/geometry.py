@@ -12,13 +12,22 @@ from __future__ import annotations
 
 import numpy as np
 import pyccl as ccl
+from scipy.interpolate import PchipInterpolator
 
+from dsf.lensing.sigma_crit import (
+    _sigma_crit_inverse_grid,
+    effective_squared_sigma_crit,
+)
 from dsf.utils.converters import (
     comoving_distance_h,
-    deg2_to_arcmin2,
-    sigma_crit_prefactor_msun_h_pc2,
+    resolve_h,
 )
-from dsf.utils.integrators import trapezoid_integral
+from dsf.utils.integrators import (
+    normalize_distribution,
+    restrict_integration_interval,
+    trapezoid_integral,
+    weighted_trapezoid_average,
+)
 from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
     validate_1d_pair,
@@ -26,9 +35,8 @@ from dsf.utils.validators import (
     validate_positive_scalar,
     validate_redshift_distribution,
     validate_redshift_edges,
+    validate_strictly_increasing,
 )
-
-from .sigma_crit import effective_squared_sigma_crit
 
 __all__ = [
     "delta_pi_from_window",
@@ -36,10 +44,8 @@ __all__ = [
     "delta_pi_gm_factors",
     "delta_pi_gm_from_window",
     "delta_pi_gm_gg_from_window",
-    "effective_comoving_distance",
-    "lens_number_density_3d_from_angular_density",
+    "effective_transverse_comoving_distance",
     "pi_limits_from_lens_edges",
-    "survey_volume_from_edges",
     "gm_lensing_window",
 ]
 
@@ -48,14 +54,14 @@ def _trapezoid_weights(
     z: FloatArray,
     nz: FloatArray,
 ) -> np.ndarray:
-    """Return trapezoidal integration weights including the redshift distribution.
+    """Return trapezoidal weights for a normalized redshift distribution.
 
     Args:
         z: Redshift grid.
         nz: Redshift distribution evaluated on the grid.
 
     Returns:
-        Integration weights for computing weighted integrals using a dot product.
+        Integration weights for computing weighted averages using a dot product.
     """
     dz = np.diff(z)
     weights = np.empty_like(z)
@@ -64,28 +70,33 @@ def _trapezoid_weights(
     weights[-1] = 0.5 * dz[-1]
     weights[1:-1] = 0.5 * (dz[:-1] + dz[1:])
 
-    return weights * nz
+    return weights * normalize_distribution(z, nz)
 
 
-def effective_comoving_distance(
+def effective_transverse_comoving_distance(
     cosmo: ccl.Cosmology,
     z: FloatArray,
     nz: FloatArray,
+    *,
+    h_ref: float | None = None,
 ) -> float:
-    """Return the effective comoving distance of a tomographic sample.
+    """Return the effective transverse comoving distance of a tomographic sample.
 
     Args:
         cosmo: CCL cosmology object.
         z: Redshift grid.
-        nz: Normalized redshift distribution evaluated on ``z``.
+        nz: Redshift distribution evaluated on ``z``.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
-        Mean comoving radial distance in ``Mpc / h``.
+        Mean transverse comoving distance in ``Mpc / h``.
     """
     z_arr, nz_arr = validate_redshift_distribution(z, nz)
-    chi = comoving_distance_h(cosmo, z_arr)
+    a = 1.0 / (1.0 + z_arr)
+    dm = ccl.comoving_angular_distance(cosmo, a) * resolve_h(cosmo, h_ref)
 
-    return float(trapezoid_integral(chi * nz_arr, z_arr))
+    return float(weighted_trapezoid_average(z_arr, dm, nz_arr))
 
 
 def delta_pi_gg_from_edges(
@@ -93,6 +104,7 @@ def delta_pi_gg_from_edges(
     *,
     z_min: float,
     z_max: float,
+    h_ref: float | None = None,
 ) -> float:
     """Return the line-of-sight width of a lens redshift bin.
 
@@ -100,14 +112,16 @@ def delta_pi_gg_from_edges(
         cosmo: CCL cosmology object.
         z_min: Lower lens-bin redshift edge.
         z_max: Upper lens-bin redshift edge.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Comoving line-of-sight width in ``Mpc / h``.
     """
     validate_redshift_edges(z_min, z_max)
 
-    chi_min = float(comoving_distance_h(cosmo, z_min))
-    chi_max = float(comoving_distance_h(cosmo, z_max))
+    chi_min = float(comoving_distance_h(cosmo, z_min, h_ref=h_ref))
+    chi_max = float(comoving_distance_h(cosmo, z_max, h_ref=h_ref))
 
     return chi_max - chi_min
 
@@ -163,6 +177,10 @@ def delta_pi_gm_gg_from_window(
 ) -> float:
     """Return the line-of-sight overlap factor for ``gm x gg``.
 
+    The window is integrated between the exact requested limits,
+    with linear interpolation at boundaries between grid points.
+    Both limits must lie within the supplied separation grid.
+
     Args:
         pi: Line-of-sight separation grid in ``Mpc / h``.
         window: Dimensionless lensing window evaluated on ``pi``.
@@ -178,84 +196,14 @@ def delta_pi_gm_gg_from_window(
     if pi_max <= pi_min:
         raise ValueError("pi_max must be greater than pi_min.")
 
-    pi_arr = np.asarray(pi, dtype=float)
-    window_arr = np.asarray(window, dtype=float)
-
-    validate_1d_pair(pi_arr, window_arr, x_name="pi", y_name="window")
-
-    mask = (pi_arr >= pi_min) & (pi_arr <= pi_max)
-
-    if np.count_nonzero(mask) < 2:
-        raise ValueError("The requested pi range must contain at least two points.")
-
-    return float(trapezoid_integral(window_arr[mask], pi_arr[mask]))
-
-
-def survey_volume_from_edges(
-    cosmo: ccl.Cosmology,
-    *,
-    z_min: float,
-    z_max: float,
-    area_deg2: float,
-) -> float:
-    """Return the comoving survey volume of a redshift shell.
-
-    Args:
-        cosmo: CCL cosmology object.
-        z_min: Lower redshift edge.
-        z_max: Upper redshift edge.
-        area_deg2: Survey area in square degrees.
-
-    Returns:
-        Comoving shell volume in ``(Mpc / h)^3``.
-    """
-    z_min = float(np.asarray(z_min, dtype=float).squeeze())
-    z_max = float(np.asarray(z_max, dtype=float).squeeze())
-
-    validate_positive_scalar(area_deg2, name="area_deg2")
-    validate_redshift_edges(z_min, z_max)
-
-    chi_min = comoving_distance_h(cosmo, z_min)
-    chi_max = comoving_distance_h(cosmo, z_max)
-
-    area_sr = area_deg2 * (np.pi / 180.0) ** 2
-
-    return area_sr * (chi_max**3 - chi_min**3) / 3.0
-
-
-def lens_number_density_3d_from_angular_density(
-    cosmo: ccl.Cosmology,
-    *,
-    n_lens_arcmin2: float,
-    z_min: float,
-    z_max: float,
-    area_deg2: float,
-) -> float:
-    """Return the three-dimensional lens number density for a redshift bin.
-
-    Args:
-        cosmo: CCL cosmology object.
-        n_lens_arcmin2: Angular number density of lenses in ``arcmin^-2``.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
-        area_deg2: Survey area in square degrees.
-
-    Returns:
-        Comoving lens number density in ``(h / Mpc)^3``.
-    """
-    validate_positive_scalar(n_lens_arcmin2, "n_lens_arcmin2")
-
-    volume = survey_volume_from_edges(
-        cosmo,
-        z_min=z_min,
-        z_max=z_max,
-        area_deg2=area_deg2,
+    pi_use, window_use = restrict_integration_interval(
+        pi,
+        window,
+        x_min=pi_min,
+        x_max=pi_max,
     )
 
-    area_arcmin2 = deg2_to_arcmin2(area_deg2)
-    n_lens_total = n_lens_arcmin2 * area_arcmin2
-
-    return n_lens_total / volume
+    return float(trapezoid_integral(window_use, pi_use))
 
 
 def pi_limits_from_lens_edges(
@@ -264,14 +212,20 @@ def pi_limits_from_lens_edges(
     z_min: float,
     z_max: float,
     z_center: float,
+    h_ref: float | None = None,
 ) -> tuple[float, float]:
     """Return line-of-sight limits relative to a central lens redshift.
+
+    The reference redshift may lie outside the nominal lens-bin edges.
+    Both returned limits may therefore have the same sign.
 
     Args:
         cosmo: CCL cosmology object.
         z_min: Lower lens-bin redshift edge.
         z_max: Upper lens-bin redshift edge.
         z_center: Effective or central lens redshift.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Lower and upper line-of-sight limits in ``Mpc / h``.
@@ -279,12 +233,12 @@ def pi_limits_from_lens_edges(
     validate_redshift_edges(z_min, z_max)
     validate_finite_scalar(z_center, "z_center")
 
-    if z_center < z_min or z_center > z_max:
-        raise ValueError("z_center must lie between z_min and z_max.")
+    if z_center < 0.0:
+        raise ValueError("z_center must be nonnegative.")
 
-    chi_min = float(comoving_distance_h(cosmo, z_min))
-    chi_max = float(comoving_distance_h(cosmo, z_max))
-    chi_center = float(comoving_distance_h(cosmo, z_center))
+    chi_min = float(comoving_distance_h(cosmo, z_min, h_ref=h_ref))
+    chi_max = float(comoving_distance_h(cosmo, z_max, h_ref=h_ref))
+    chi_center = float(comoving_distance_h(cosmo, z_center, h_ref=h_ref))
 
     return chi_min - chi_center, chi_max - chi_center
 
@@ -298,10 +252,11 @@ def gm_lensing_window(
     nz_source: FloatArray,
     pi: FloatArray | None = None,
     pi_min: float = 0.1,
-    pi_max: float = 3000.0,
+    pi_max: float | None = None,
     n_pi: int = 4000,
     z_interp_max: float | None = None,
-    n_z_interp: int = 10000,
+    n_z_interp: int = 20000,
+    h_ref: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return the galaxy-matter lensing line-of-sight window.
 
@@ -312,24 +267,32 @@ def gm_lensing_window(
     average that quantity over the lens redshift distribution, and multiply by
     the effective ``Sigma_crit`` normalization for the lens-source pair.
 
+    The source-averaged inverse critical surface density is precomputed
+    using CCL and interpolated at displaced comoving radial distances.
+    This supports spatial curvature without repeatedly evaluating the
+    full lens-source grid for every line-of-sight separation.
+
     Args:
         cosmo: CCL cosmology object.
         z_lens: Lens redshift grid.
-        nz_lens: Normalized lens redshift distribution.
+        nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        nz_source: Source redshift distribution.
         pi: Optional line-of-sight separation grid in ``Mpc / h``. If not
             supplied, a symmetric logarithmic grid from ``-pi_max`` to
             ``pi_max`` is built.
         pi_min: Minimum positive line-of-sight separation used when building
             the default grid.
         pi_max: Maximum positive line-of-sight separation used when building
-            the default grid.
+            the default grid. If None, the grid covers the physical support
+            of the lensing window.
         n_pi: Number of positive grid points used when building the default
             grid.
         z_interp_max: Optional maximum redshift used for the distance-redshift
-            interpolation.
+            interpolation. Must cover the supplied source redshift grid.
         n_z_interp: Number of redshift points used for the interpolation.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         Tuple containing the line-of-sight grid in ``Mpc / h`` and the
@@ -341,41 +304,74 @@ def gm_lensing_window(
         nz_source,
     )
 
-    validate_positive_scalar(pi_min, "pi_min")
-    validate_positive_scalar(pi_max, "pi_max")
-    validate_positive_scalar(float(n_pi), "n_pi")
-    validate_positive_scalar(float(n_z_interp), "n_z_interp")
-
-    if pi_max <= pi_min:
-        raise ValueError("pi_max must be greater than pi_min.")
+    if (
+        isinstance(n_z_interp, (bool, np.bool_))
+        or not isinstance(n_z_interp, (int, np.integer))
+        or n_z_interp < 2
+    ):
+        raise ValueError("n_z_interp must be an integer of at least 2.")
 
     if pi is None:
-        pi_positive = np.logspace(np.log10(pi_min), np.log10(pi_max), int(n_pi))
-        pi_arr = np.concatenate((-pi_positive[::-1], pi_positive))
+        validate_positive_scalar(pi_min, "pi_min")
+
+        if pi_max is not None:
+            validate_positive_scalar(pi_max, "pi_max")
+
+            if pi_max <= pi_min:
+                raise ValueError("pi_max must be greater than pi_min.")
+
+        if (
+            isinstance(n_pi, (bool, np.bool_))
+            or not isinstance(n_pi, (int, np.integer))
+            or n_pi < 2
+        ):
+            raise ValueError("n_pi must be an integer of at least 2.")
     else:
-        pi_arr = np.asarray(pi, dtype=float)
-        if pi_arr.ndim != 1:
-            raise ValueError("pi must be one-dimensional.")
-        if pi_arr.size < 2:
-            raise ValueError("pi must contain at least two points.")
+        pi_arr = validate_strictly_increasing(pi, "pi", min_size=2)
 
-    chi_lens = comoving_distance_h(cosmo, z_lens_arr)
-    chi_source = comoving_distance_h(cosmo, z_source_arr)
+    chi_lens = comoving_distance_h(cosmo, z_lens_arr, h_ref=h_ref)
+    chi_source = comoving_distance_h(cosmo, z_source_arr, h_ref=h_ref)
 
-    max_target_chi = float(np.max(chi_lens) + np.max(np.abs(pi_arr)))
+    if pi is None:
+        if pi_max is None:
+            pi_max = max(
+                float(chi_lens[-1]),
+                float(chi_source[-1] - chi_lens[0]),
+                2.0 * pi_min,
+            )
+
+        pi_positive = np.geomspace(pi_min, pi_max, n_pi)
+        pi_arr = np.concatenate((-pi_positive[::-1], pi_positive))
+
+    max_source_z = float(z_source_arr[-1])
+    max_source_chi = float(chi_source[-1])
+
     if z_interp_max is None:
         z_interp_max = max(
-            float(np.max(z_lens_arr)),
-            float(np.max(z_source_arr)),
+            float(z_lens_arr[-1]),
+            max_source_z,
             5.0,
         )
+    else:
+        validate_positive_scalar(z_interp_max, "z_interp_max")
 
-    z_interp = np.linspace(0.0, float(z_interp_max), int(n_z_interp))
-    chi_interp = comoving_distance_h(cosmo, z_interp)
+        if z_interp_max < max_source_z:
+            raise ValueError("z_interp_max must cover the supplied source redshift grid.")
 
-    while float(chi_interp[-1]) < max_target_chi:
-        z_interp = np.linspace(0.0, 2.0 * float(z_interp[-1]), int(n_z_interp))
-        chi_interp = comoving_distance_h(cosmo, z_interp)
+    z_interp = np.linspace(0.0, z_interp_max, n_z_interp)
+    z_interp = np.unique(
+        np.concatenate(
+            (
+                z_interp[z_interp < max_source_z],
+                z_source_arr,
+            )
+        )
+    )
+    chi_interp = validate_strictly_increasing(
+        comoving_distance_h(cosmo, z_interp, h_ref=h_ref),
+        "chi_interp",
+        min_size=2,
+    )
 
     sigma_crit_average = np.sqrt(
         effective_squared_sigma_crit(
@@ -384,54 +380,47 @@ def gm_lensing_window(
             nz_lens=nz_lens_arr,
             z_source=z_source_arr,
             nz_source=nz_source_arr,
+            h_ref=h_ref,
         )
     )
 
     source_weights = _trapezoid_weights(z_source_arr, nz_source_arr)
     lens_weights = _trapezoid_weights(z_lens_arr, nz_lens_arr)
 
+    source_average = np.zeros_like(z_interp)
+    batch_size = 256
+
+    for start in range(0, z_interp.size, batch_size):
+        stop = min(start + batch_size, z_interp.size)
+
+        sigma_inv = _sigma_crit_inverse_grid(
+            cosmo,
+            z_interp[start:stop],
+            z_source_arr,
+            h_ref=h_ref,
+        )
+
+        source_average[start:stop] = sigma_inv @ source_weights
+
+    interpolator = PchipInterpolator(
+        chi_interp,
+        source_average,
+        extrapolate=False,
+    )
+
     window = np.zeros_like(pi_arr, dtype=float)
-    sigma_crit_prefactor = sigma_crit_prefactor_msun_h_pc2()
 
-    for pi_index, pi_value in enumerate(pi_arr):
-        displaced_chi = chi_lens + pi_value
-        valid = displaced_chi > 0.0
+    for start in range(0, pi_arr.size, batch_size):
+        stop = min(start + batch_size, pi_arr.size)
 
-        if not np.any(valid):
-            continue
+        displaced_chi = chi_lens[None, :] + pi_arr[start:stop, None]
 
-        displaced_z = np.interp(
-            displaced_chi[valid],
-            chi_interp,
-            z_interp,
-        )
+        valid = (displaced_chi > 0.0) & (displaced_chi < max_source_chi)
 
-        chi_displaced = displaced_chi[valid]
+        displaced_average = np.zeros_like(displaced_chi)
+        displaced_average[valid] = interpolator(displaced_chi[valid])
 
-        chi_l = chi_displaced[:, None]
-        chi_s = chi_source[None, :]
-
-        efficiency = np.zeros(
-            (chi_displaced.size, z_source_arr.size),
-            dtype=float,
-        )
-
-        np.divide(
-            chi_s - chi_l,
-            chi_s,
-            out=efficiency,
-            where=chi_s > chi_l,
-        )
-
-        sigma_crit_inv = chi_l * efficiency * (1.0 + displaced_z[:, None]) / sigma_crit_prefactor
-
-        source_averaged_sigma_crit_inv = np.zeros_like(z_lens_arr)
-
-        source_averaged_sigma_crit_inv[valid] = sigma_crit_inv @ source_weights
-
-        lens_averaged_sigma_crit_inv = source_averaged_sigma_crit_inv @ lens_weights
-
-        window[pi_index] = lens_averaged_sigma_crit_inv * sigma_crit_average
+        window[start:stop] = (displaced_average @ lens_weights) * sigma_crit_average
 
     return pi_arr, window
 
@@ -448,44 +437,59 @@ def delta_pi_gm_factors(
     z_center: float,
     pi: FloatArray | None = None,
     gm_window: FloatArray | None = None,
+    h_ref: float | None = None,
 ) -> tuple[float, float]:
     """Return line-of-sight factors for Delta Sigma ``gm`` covariance blocks.
 
     Args:
         cosmo: CCL cosmology object.
         z_lens: Lens redshift grid.
-        nz_lens: Normalized lens redshift distribution.
+        nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
-        nz_source: Normalized source redshift distribution.
+        nz_source: Source redshift distribution.
         z_min: Lower lens-bin redshift edge.
         z_max: Upper lens-bin redshift edge.
         z_center: Effective or central lens redshift.
         pi: Optional line-of-sight separation grid in ``Mpc / h``.
         gm_window: Optional galaxy-matter lensing window evaluated on ``pi``.
+        h_ref: Reference Hubble parameter defining the units.
+            Defaults to the Hubble parameter of ``cosmo``.
 
     Returns:
         The ``gm x gm`` and ``gm x gg`` line-of-sight factors in ``Mpc / h``.
     """
+    if (pi is None) != (gm_window is None):
+        raise ValueError("pi and gm_window must either both be supplied or both be None.")
+
+    pi_min, pi_max = pi_limits_from_lens_edges(
+        cosmo,
+        h_ref=h_ref,
+        z_min=z_min,
+        z_max=z_max,
+        z_center=z_center,
+    )
+
     if pi is None and gm_window is None:
         pi_arr, gm_window_arr = gm_lensing_window(
             cosmo,
+            h_ref=h_ref,
             z_lens=z_lens,
             nz_lens=nz_lens,
             z_source=z_source,
             nz_source=nz_source,
         )
-    elif pi is None or gm_window is None:
-        raise ValueError("pi and gm_window must either both be supplied or both be None.")
+
+        if pi_min < pi_arr[0]:
+            pi_arr = np.concatenate(([pi_min], pi_arr))
+            gm_window_arr = np.concatenate(([0.0], gm_window_arr))
+
+        if pi_max > pi_arr[-1]:
+            pi_arr = np.concatenate((pi_arr, [pi_max]))
+            gm_window_arr = np.concatenate((gm_window_arr, [0.0]))
+
     else:
         pi_arr = np.asarray(pi, dtype=float)
         gm_window_arr = np.asarray(gm_window, dtype=float)
-
-    pi_min, pi_max = pi_limits_from_lens_edges(
-        cosmo,
-        z_min=z_min,
-        z_max=z_max,
-        z_center=z_center,
-    )
 
     delta_pi_gm = delta_pi_gm_from_window(
         pi_arr,

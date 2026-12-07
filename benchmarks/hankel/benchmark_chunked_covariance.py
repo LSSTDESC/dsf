@@ -14,16 +14,16 @@ from pathlib import Path
 
 import numpy as np
 
-from dsf.hankel.hankel_transform_matrix_zeros import HankelTransformMatrixZeros
+from dsf.hankel.matrix_zeros import HankelMatrixZeros
 
 CHUNK_SIZES = (None, 256, 1024, 4096, 8192)
 
 
-def make_transform(n_r: int, n_k: int) -> HankelTransformMatrixZeros:
+def make_transform(n_r: int, n_k: int) -> HankelMatrixZeros:
     """Create a deterministic synthetic Hankel transform."""
     rng = np.random.default_rng(42)
 
-    transform = HankelTransformMatrixZeros.__new__(HankelTransformMatrixZeros)
+    transform = HankelMatrixZeros.__new__(HankelMatrixZeros)
 
     transform.orders = (0,)
     transform.k = {0: np.linspace(0.1, 10.0, n_k)}

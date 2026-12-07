@@ -10,6 +10,7 @@ Subpackages
    dsf.covariance
    dsf.data_vector
    dsf.hankel
+   dsf.lensing
    dsf.modelling
    dsf.tomography
    dsf.utils
@@ -20,7 +21,8 @@ Submodules
 .. toctree::
    :maxdepth: 2
 
-   dsf.delta_sigma_forecast_builder
+   dsf.forecast
+   dsf.style
 
 Module contents
 ---------------

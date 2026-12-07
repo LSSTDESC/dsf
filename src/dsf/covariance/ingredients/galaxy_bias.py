@@ -28,7 +28,6 @@ def linear_galaxy_bias(
     z_bin_centers: ArrayLike,
     *,
     bias_prefactor: float = 1.0,
-    round_decimals: int | None = 4,
 ) -> FloatArray:
     """Return linear galaxy bias evaluated at lens-bin centers.
 
@@ -39,8 +38,6 @@ def linear_galaxy_bias(
         cosmo: CCL cosmology object.
         z_bin_centers: Lens-bin center redshifts.
         bias_prefactor: Bias normalization prefactor. Defaults to 1.0.
-        round_decimals: Optional number of decimals used to round the output.
-            Set to ``None`` to return unrounded values.
 
     Returns:
         Galaxy-bias values evaluated at the input redshifts.
@@ -52,12 +49,9 @@ def linear_galaxy_bias(
 
     growth_factor = np.asarray(ccl.growth_factor(cosmo, scale_factor), dtype=float)
 
-    if np.any(growth_factor <= 0.0):
-        raise ValueError("growth_factor must contain only positive values.")
+    if not np.all(np.isfinite(growth_factor)) or np.any(growth_factor <= 0.0):
+        raise ValueError("growth_factor must contain only positive finite values.")
 
     galaxy_bias = bias_prefactor / growth_factor
-
-    if round_decimals is not None:
-        galaxy_bias = np.round(galaxy_bias, int(round_decimals))
 
     return np.asarray(galaxy_bias, dtype=float)

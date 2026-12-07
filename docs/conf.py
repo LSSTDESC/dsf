@@ -50,21 +50,11 @@ plot_html_show_formats = False
 plot_pre_code = """
 import matplotlib
 matplotlib.use("Agg")
-"""
 
-# Global Matplotlib defaults for documentation figures.
-plot_rcparams = {
-    "figure.figsize": (7, 5),
-    "font.size": 15,
-    "axes.titlesize": 16,
-    "axes.labelsize": 15,
-    "xtick.labelsize": 13,
-    "ytick.labelsize": 13,
-    "legend.fontsize": 13,
-    "lines.linewidth": 2,
-    "patch.linewidth": 1.5,
-    "axes.linewidth": 1.2,
-}
+from dsf import style
+
+style.apply()
+"""
 
 html_theme_options = {
     "source_repository": "https://github.com/LSSTDESC/dsf/",

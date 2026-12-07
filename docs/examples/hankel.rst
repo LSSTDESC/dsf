@@ -15,7 +15,7 @@ class: ``fftlog``, ``matrix_zeros``, and ``matrix_direct``.
 The examples below demonstrate projected and spherical correlation
 functions, interpolation onto user-defined radial grids, and backend
 selection. Mathematical conventions and derivations are covered
-separately in the Hankel theory documentation.
+separately in :doc:`../theory/hankel`.
 
 
 Available backends
@@ -32,26 +32,24 @@ The ``backend`` argument selects the numerical implementation:
      - Practical considerations
    * - ``fftlog``
      - Projected and spherical correlation functions
-     - Fastest option for most one-dimensional applications.
+     - Efficient for one-dimensional transformations.
        Particularly useful for repeated evaluations.
    * - ``matrix_zeros``
      - Projected correlation functions and covariance matrices
      - Uses a Bessel-zero-based integration grid.
-       Requires suitable numerical sampling and can exhibit
-       small-scale ringing.
+       Requires suitable Bessel-zero and radial sampling.
    * - ``matrix_direct``
      - Projected correlation functions and covariance matrices
      - Uses a direct matrix operator.
-       Requires suitable wavenumber sampling and can exhibit
-       some large-scale ringing.
+       Requires suitable wavenumber and radial sampling.
 
 All three backends are accessed through the same public class:
 
 .. code-block:: python
 
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import HankelTransform
 
-   hankel = HankelTransform(backend="fftlog")
+   hankel = HankelTransform()
 
 FFTLog is the default backend, so ``HankelTransform()`` is equivalent to
 ``HankelTransform(backend="fftlog")``.
@@ -78,13 +76,12 @@ Bessel order.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import HankelTransform, palette, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    spectrum = np.exp(-k**2)
 
-   hankel = HankelTransform(backend="fftlog")
+   hankel = HankelTransform()
 
    r0, xi0 = hankel.projected_correlation(
        radial_input=k,
@@ -98,19 +95,21 @@ Bessel order.
        order=2,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r0,
        xi0,
-       color=DSF_COLORS[0],
+       color=palette[0],
        label="Order 0",
    )
 
    ax.plot(
        r2,
        xi2,
-       color=DSF_COLORS[1],
+       color=palette[1],
        label="Order 2",
    )
 
@@ -146,15 +145,14 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import HankelTransform, palette, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    spectrum = np.exp(-k**2)
 
    r_requested = np.geomspace(0.2, 10.0, 24)
 
-   hankel = HankelTransform(backend="fftlog")
+   hankel = HankelTransform()
 
    r_full, xi_full = hankel.projected_correlation(
        radial_input=k,
@@ -169,12 +167,14 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
        order=0,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r_full,
        xi_full,
-       color=DSF_COLORS[0],
+       color=palette[0],
        label="Internal transform grid",
    )
 
@@ -182,7 +182,7 @@ DSF provides ``projected_correlation_interpolated`` for this purpose.
        r,
        xi,
        "o",
-       color=DSF_COLORS[1],
+       color=palette[1],
        label="Requested radial grid",
    )
 
@@ -222,13 +222,12 @@ The following example uses a Gaussian spectrum in arbitrary units.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from dsf import DSF_COLORS
-   from dsf.hankel.hankel_transform import HankelTransform
+   from dsf import HankelTransform, palette, style
 
    k = np.geomspace(1.0e-3, 1.0e2, 512)
    pk = np.exp(-k**2)
 
-   hankel = HankelTransform(backend="fftlog")
+   hankel = HankelTransform()
 
    r, xi = hankel.spherical_correlation(
        k_pk=k,
@@ -236,12 +235,14 @@ The following example uses a Gaussian spectrum in arbitrary units.
        order=0,
    )
 
+   style.apply()
+
    fig, ax = plt.subplots()
 
    ax.plot(
        r,
        xi,
-       color=DSF_COLORS[0],
+       color=palette[0],
    )
 
    ax.set_xscale("log")
@@ -272,4 +273,4 @@ For supported backends, covariance-related methods include
 ``projected_covariance``, ``bin_radial_matrix``,
 ``correlation_matrix``, and ``diagonal_error``.
 
-See the covariance examples for their use in the DSF covariance pipeline.
+See :doc:`covariance` for their use in the DSF covariance pipeline.

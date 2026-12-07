@@ -239,3 +239,115 @@ without clipping or modifying the Fourier profile values.
   https://cluster-toolkit.readthedocs.io/en/latest/source/projected_density_profiles.html
 - Core Cosmology Library:
   https://ccl.readthedocs.io/
+
+## Additive halo-matter validation
+
+In addition to isolated NFW profiles, we compare configuration-space
+and Fourier-space predictions for an additive halo-matter model.
+
+The model combines an untruncated NFW density profile with a biased
+matter correlation function. Both implementations use the same
+underlying CCL matter power spectrum.
+
+### Physical configurations
+
+- Halo masses: 1e12, 1e13, and 1e14 Msun/h.
+- Redshifts: 0 and 0.5.
+- Matter spectra: linear and nonlinear (HALOFIT).
+- Mass definition: 200m.
+- Concentration: 5.
+- Constant halo bias: 2.
+- Radial range: 0.1–100 Mpc/h.
+- Pointwise radial samples: 200.
+- Logarithmic annular bins: 30.
+- Total physical configurations: 12.
+
+The cosmology uses Omega_m = 0.3, Omega_b = 0.05, h = 0.7,
+sigma8 = 0.8, and n_s = 0.96, with an Eisenstein–Hu transfer
+function.
+
+All distances and surface densities follow the comoving conventions
+used in the isolated NFW benchmark.
+
+### Numerical methods
+
+cluster_toolkit evaluates the three-dimensional matter correlation
+function using Ogata quadrature with N = 500 and step = 0.005.
+The halo-matter correlation is constructed using its additive
+prescription and projected into surface density and excess surface
+density.
+
+DSF evaluates the corresponding density-weighted Fourier spectrum
+using its default Fourier grid and untapered FFTLog projection.
+Annular predictions use eighth-order Gauss–Legendre quadrature.
+
+The small difference between the critical-density constants used
+by the packages is accounted for in the isolated NFW normalization
+and the two-halo density prefactor.
+
+### Results
+
+Results obtained with DSF 1.2.0 and CCL 3.3.6:
+
+| Diagnostic | Pointwise | Annular |
+| --- | ---: | ---: |
+| Number of predictions | 2400 | 360 |
+| Maximum absolute fractional discrepancy | 1.03755% | 0.50252% |
+| Median absolute fractional discrepancy | 0.02874% | 0.01734% |
+
+The largest discrepancy occurs for the lowest halo mass at
+redshift zero using the linear matter spectrum.
+
+All configurations have normalized RMS discrepancies below 0.128%.
+Annular averaging reduces the maximum discrepancy for every
+configuration.
+
+The combined observable agrees more closely for higher halo masses,
+where the accurately validated NFW contribution is more important.
+
+The total recorded runtimes were 1.2023 seconds for cluster_toolkit
+and 0.2387 seconds for DSF. These single-run timings are illustrative
+and do not constitute a controlled performance comparison.
+
+### Limitations
+
+This comparison validates a matched additive halo-matter model,
+rather than a full halo occupation distribution or an independently
+calibrated physical model.
+
+The isolated two-halo contribution in cluster_toolkit is extracted
+by subtracting the NFW prediction from the combined prediction.
+Numerical projection errors and the assumed inner NFW extrapolation
+can contaminate this subtraction, particularly at small radii.
+
+Preliminary matter-correlation diagnostics also showed that
+increasing the Ogata quadrature resolution does not uniformly
+improve agreement with independent numerical integration.
+The default settings are retained here without further optimization.
+
+The total excess surface density is therefore the primary
+validation observable.
+
+The remaining discrepancies are documented rather than attributed
+to a specific numerical implementation without further evidence.
+
+### Reproduction
+
+From the DSF repository root, using an environment with the
+previously specified cluster_toolkit revision installed:
+
+    python benchmarks/external_validation/cluster_toolkit/benchmark_halo_matter.py
+    python benchmarks/external_validation/cluster_toolkit/plot_halo_matter.py
+
+The benchmark saves numerical predictions, residuals, physical
+configurations, numerical settings, package versions, and runtimes
+in:
+
+    reference/halo_matter_comparison.npz
+
+The summary figure is saved in:
+
+    figures/halo_matter_comparison.pdf
+
+cluster_toolkit remains an external benchmark dependency and is
+not required by DSF at runtime.

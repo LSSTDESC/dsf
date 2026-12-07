@@ -1,4 +1,4 @@
-"""Provide the DSF color palette, colormaps, and plotting style."""
+"""DSF color palette, colormaps, and Matplotlib plotting style."""
 
 import matplotlib as mpl
 import numpy as np
@@ -19,6 +19,7 @@ __all__ = [
     "apply",
 ]
 
+#: Five-color DSF palette as hexadecimal color strings.
 palette = [
     "#e14536",
     "#fd7a03",
@@ -27,17 +28,20 @@ palette = [
     "#11b5c2",
 ]
 
+#: Continuous DSF colormap with 256 color levels.
 cmap = LinearSegmentedColormap.from_list(
     "dsf_colors",
     palette,
     N=256,
 )
 
+#: Discrete colormap containing the five palette colors.
 cmap_discrete = ListedColormap(
     palette,
     name="dsf_colors_discrete",
 )
 
+#: Boundary normalization for the discrete palette.
 norm = BoundaryNorm(
     np.arange(len(palette) + 1),
     cmap_discrete.N,
@@ -45,11 +49,11 @@ norm = BoundaryNorm(
 
 
 def pastelize(color: str, amount: float) -> str:
-    """Blend a color with white to produce a pastel shade.
+    """Blend a color with white.
 
     Args:
         color: Matplotlib-compatible color.
-        amount: Fraction of white to mix in, between 0 and 1.
+        amount: Fraction of white to mix in, between zero and one.
 
     Returns:
         Hexadecimal color string.
@@ -64,14 +68,12 @@ def apply(
     fontsize: float = 16,
     dpi: int = 300,
 ) -> None:
-    """Apply the DSF plotting style to Matplotlib.
-
-    Updates global Matplotlib settings for subsequent plots.
+    """Apply the DSF plotting style to global Matplotlib settings.
 
     Args:
-        figsize: Default figure width and height in inches.
+        figsize: Figure width and height in inches.
         fontsize: Base font size in points.
-        dpi: Resolution of displayed and saved figures.
+        dpi: Figure and saved image resolution in dots per inch.
     """
     mpl.rcParams.update(
         {

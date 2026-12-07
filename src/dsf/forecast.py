@@ -1,19 +1,8 @@
-r"""Forecast-ready Delta Sigma inputs.
+"""Forecast orchestration for galaxy-galaxy lensing.
 
-This module provides the high-level builder used to prepare Delta Sigma forecast
-inputs for Fisher or DALI analyses. It connects three pieces of the forecast:
-
-- tomographic lens and source samples,
-- the stacked Delta Sigma data vector,
-- the covariance matrix matched to the selected lens-source bin pairs.
-
-The builder is intentionally model-agnostic. It assumes that the data vector is
-computed with ``DataVector``, but it does not assume a fixed physical
-parameterization. User-selected forecast parameters are automatically routed to the
-cosmology and physical model.
-
-This makes the class suitable for simple amplitude-only forecasts, cosmology
-forecasts, HOD or SHMR parameter forecasts, and later Fisher/DALI comparisons.
+Connects tomography, physical models, theoretical data vectors,
+and covariance calculations. Fisher and DALI calculations are
+delegated to DerivKit.
 """
 
 from __future__ import annotations
@@ -47,18 +36,16 @@ __all__ = [
 
 
 class Forecast:
-    """Prepare Delta Sigma data vectors and covariance inputs for forecasts.
+    """Prepare and evaluate theoretical Delta Sigma forecasts.
 
-    This class is the user-facing forecast layer for Delta Sigma analyses. It
-    builds the tomographic samples, selects valid lens-source bin pairs,
-    constructs the matching covariance, and exposes a model function that can be
-    passed directly to forecast tools.
+    Supports configured DSF models and custom power spectrum functions.
+    Cosmological and physical model parameters are routed by name.
 
-    The current forecast data vector contains only the galaxy-matter
-    Delta Sigma signal, so this builder currently supports only the matching
-    ``gm`` covariance block. The covariance layer also contains helpers for
-    ``gg`` and joint covariance blocks, which are intended for future forecast
-    builders once the corresponding ``gg`` or joint data vectors are added.
+    Tomography, covariance, reference cosmology, and reference units
+    remain fixed during parameter variations.
+
+    The forecast currently uses the galaxy-matter Delta Sigma data
+    vector and its matching covariance.
     """
 
     def __init__(
@@ -79,39 +66,44 @@ class Forecast:
         data_vector_kwargs: Mapping[str, Any] | None = None,
         verbose: bool = True,
     ) -> None:
-        r"""Set the forecast configuration.
+        r"""Initialize the forecast configuration.
+
+        Supply exactly one of ``model`` or ``pk2d_func``.
 
         Args:
-            cosmo: Reference CCL cosmology. Selected cosmological
-                parameters are overridden by the forecast parameter vector.
+            cosmo: Reference CCL cosmology. Cosmological parameters
+                selected for the forecast override its corresponding values.
             model: Configured DSF physical model.
-            pk2d_func: Custom function that returns a dictionary of the ``Pk2D``
-                objects used by the Delta Sigma and covariance models. Should
-                have keys ``pk_deltasigma``, ``pk_gm``, and ``pk_gg``, which
-                correspond to the Delta Sigma, galaxy-matter, and galaxy-galaxy
-                power spectra, respectively.
-            theta0: Fiducial parameter vector used as the expansion point for
-                forecast calculations.
-            r: Representative projected comoving radii in Mpc/h where
-                Delta Sigma is evaluated, one per covariance radial bin.
-            rp_bin_edges: Projected comoving radius bin edges in Mpc/h used
-                when constructing the covariance. Must contain len(r) + 1 values,
-                with each radius lying within its corresponding bin.
+            pk2d_func: Custom function returning CCL ``Pk2D`` objects
+                with keys ``pk_deltasigma``, ``pk_gm``, and ``pk_gg``.
+                The first is the density-weighted galaxy-matter spectrum.
+                An optional ``pk_gi`` supplies the galaxy-intrinsic spectrum.
+                All spectra must use native CCL units.
+            theta0: Fiducial parameter vector defining the expansion point.
+            r: Representative projected comoving radii in
+                :math:`\mathrm{Mpc}/h_{\rm ref}`.
+                Each radius must lie within its corresponding radial bin.
+            rp_bin_edges: Projected comoving radial bin edges in
+                :math:`\mathrm{Mpc}/h_{\rm ref}`.
+                Must contain ``len(r) + 1`` values.
             area_deg2: Survey overlap area in square degrees.
-            sigma_e: Source ellipticity dispersion used for the shape noise
-                contribution to the covariance.
-            pk2d_kwargs: Fixed keyword arguments for a custom pk2d_func.
-                Not supported when a configured Model is supplied.
-            parameter_names: Unique names of the parameters varied in the forecast.
+            sigma_e: Per-component source ellipticity dispersion,
+                shared or specified per source bin.
+            pk2d_kwargs: Fixed keyword arguments for the custom power
+                spectrum function. Not supported with ``model``.
+            parameter_names: Unique parameter names in the order of
+                ``theta0``.
             tomography: Configured lens and source tomography.
-                Defaults to ``Tomography()`` if None.
-            covariance_kwargs: Optional keyword arguments passed to
-                ``Covariance``. The reference h is determined automatically
-                from the fiducial cosmology and cannot be overridden here.
-            data_vector_kwargs: Optional numerical configuration passed to
-                ``DataVector``, including projection taper settings.
-            verbose: Whether progress messages are printed while preparing the
-                forecast.
+                If None, use the default ``Tomography`` configuration.
+            covariance_kwargs: Additional covariance builder settings.
+                The reference Hubble parameter cannot be overridden.
+            data_vector_kwargs: Additional numerical settings for
+                ``DataVector``, including spectrum tapering.
+            verbose: Whether to print forecast preparation progress.
+
+        Raises:
+            ValueError: If the modelling inputs, parameter names,
+                radial bins, or configuration options are incompatible.
         """
         self.cosmo = cosmo
         if (model is None) == (pk2d_func is None):
@@ -176,30 +168,38 @@ class Forecast:
         self._forecast: dict[str, Any] | None = None
 
     def _log(self, message: str) -> None:
-        """Print a progress message when verbose output is enabled."""
+        """Print a progress message when verbose output is enabled.
+
+        Args:
+            message: Progress message.
+        """
         if self.verbose:
             print(message)
 
     def prepare(self, covariance: FloatArray | None = None) -> dict[str, Any]:
-        """Build and cache all forecast products.
+        r"""Build and cache the fiducial forecast products.
+
+        Constructs tomography, evaluates the fiducial spectra, and
+        prepares the matching data vector and covariance. The reference
+        cosmology and :math:`h_{\rm ref}` are determined from ``theta0``.
+
+        Calling this method explicitly refreshes the cached products.
 
         Args:
-            covariance: Optional precomputed covariance matrix. If provided, the
-                builder reuses this matrix instead of recomputing the covariance
-                block. Tomography, context, and the fiducial data vector are still
-                rebuilt so the model function remains matched to the selected
-                lens-source bin pairs.
+            covariance: Precomputed covariance matrix. Must match the
+                selected tomographic pair and radial ordering.
+                If None, compute the block-diagonal gm covariance.
 
         Returns:
             Dictionary containing the model callable, fiducial parameters,
-            covariance matrix, fiducial data vector, selected bin pairs,
-            tomography products, covariance builder, Delta Sigma calculator, and
-            shared forecast context.
+            parameter names, covariance, fiducial data vector, tomography,
+            covariance builder, calculator, and shared forecast context.
 
-        Notes:
-            Calling this method explicitly recomputes the forecast products and
-            refreshes the cached result. Use ``forecast()`` when you want the
-            cached products if they already exist.
+        Raises:
+            ValueError: If the supplied covariance or forecast products
+                are invalid.
+            RuntimeError: If the covariance and data vector pair ordering
+                differ.
         """
         self._log("[1/5] Building lens and source tomography...")
 
@@ -364,7 +364,19 @@ class Forecast:
         return forecast
 
     def forecast(self, covariance: FloatArray | None = None) -> dict[str, Any]:
-        """Return cached forecast products, preparing them if needed."""
+        """Return cached forecast products, preparing them if needed.
+
+        Args:
+            covariance: Precomputed covariance matrix to use during
+                initial forecast preparation.
+
+        Returns:
+            Cached forecast products.
+
+        Raises:
+            RuntimeError: If a covariance is supplied after forecast
+                products have already been cached.
+        """
         if self._forecast is not None:
             if covariance is not None:
                 raise RuntimeError(
@@ -382,22 +394,20 @@ class Forecast:
         *,
         context: Mapping[str, Any] | None = None,
     ) -> FloatArray:
-        """Return the stacked Delta Sigma data vector for one parameter vector.
+        r"""Evaluate the theoretical data vector at a parameter vector.
+
+        Cosmological and physical model parameters are varied while
+        tomography, covariance, reference cosmology, and reference
+        units remain fixed.
 
         Args:
-            theta: Parameter vector at which the Delta Sigma model is evaluated.
-            context: Optional forecast context. If omitted, the cached forecast
-                context is used.
+            theta: Parameter vector in the configured parameter order.
+            context: Forecast context. If None, use the cached context.
 
         Returns:
-            One-dimensional stacked data vector in h Msun/pc^2 containing the
-            Delta Sigma blocks for all selected lens-source bin pairs.
-
-        Notes:
-            Parameters are routed according to their names.
-            Tomography, covariance, and reference units remain fixed.
-            The reference h is determined from the fiducial cosmology,
-            independently of the cosmology evaluated at theta.
+            Stacked Delta Sigma data vector in
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`, ordered by
+            tomographic pair with radii varying within each pair.
         """
         theta_arr = np.asarray(theta, dtype=float)
 
@@ -434,47 +444,52 @@ class Forecast:
         )
 
     def context(self) -> dict[str, Any]:
-        """Return the shared forecast context.
+        """Return a shallow copy of the cached forecast context.
 
         Returns:
-            Dictionary containing the tomography products, covariance builder,
-            calculator, radius grids, and fiducial cosmology.
-
-        Notes:
-            The returned dictionary is a shallow copy of the cached context so
-            that model calls can safely use it without directly exposing the
-            cached context object.
+            Dictionary containing tomography, reference cosmology,
+            reference Hubble parameter, radial grids, covariance builder,
+            calculator, and observable metadata.
         """
         return dict(self.forecast()["context"])
 
     def forecast_inputs(
         self,
     ) -> tuple[Callable[[ArrayLike], FloatArray], FloatArray, FloatArray]:
-        """Return the model function, fiducial parameters, and covariance.
+        """Return the inputs required by derivative-based forecast tools.
+
+        Uses cached forecast products when available.
 
         Returns:
-            Tuple containing the model callable, fiducial parameter vector, and
-            covariance matrix.
-
-        Notes:
-            This is the minimal interface needed by many Fisher-style forecast
-            tools. It uses cached forecast products when available, so repeated
-            calls do not rebuild tomography or covariance.
+            Model callable, fiducial parameter vector, and covariance matrix.
         """
         forecast = self.forecast()
         return forecast["model"], forecast["theta0"], forecast["cov"]
 
     def forecastkit(self) -> ForecastKit:
-        """Return a DerivKit ForecastKit initialized with the forecast inputs."""
+        """Initialize a DerivKit ForecastKit with the forecast inputs.
+
+        Returns:
+            ForecastKit configured with the model callable, fiducial
+            parameter vector, and fixed covariance matrix.
+        """
         model, theta0, cov = self.forecast_inputs()
         return ForecastKit(function=model, theta0=theta0, cov=cov)
 
     def fisher(self) -> FloatArray:
-        """Compute the Fisher matrix using DerivKit defaults."""
+        """Compute the Fisher matrix using DerivKit defaults.
+
+        Returns:
+            Fisher information matrix in the configured parameter order.
+        """
         return self.forecastkit().fisher()
 
     def dali(self) -> dict[str, FloatArray]:
-        """Compute the DALI tensors using DerivKit defaults."""
+        """Compute the DALI tensors using DerivKit defaults.
+
+        Returns:
+            Dictionary of DALI tensors in the configured parameter order.
+        """
         return self.forecastkit().dali()
 
     def _model_inputs(
@@ -483,11 +498,15 @@ class Forecast:
     ) -> dict[str, Any]:
         """Route forecast parameters to the cosmology and physical model.
 
+        Cosmological parameters are passed to the CCL cosmology builder.
+        Remaining parameters override the physical model keyword arguments.
+
         Args:
-            theta: Parameter vector for the current model evaluation.
+            theta: Parameter vector in the configured parameter order.
 
         Returns:
-            Cosmology and power spectrum keyword arguments.
+            Dictionary containing the CCL cosmology and power spectrum
+            keyword arguments.
         """
         theta = np.asarray(theta, dtype=float)
         validate_parameter_names(

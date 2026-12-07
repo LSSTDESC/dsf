@@ -1,13 +1,7 @@
-"""Numerical utilities for projected radial statistics.
+"""Numerical utilities for Hankel transforms and radial averaging.
 
-This module provides low-level utilities used when converting Fourier-space
-power spectra into radial-space projected statistics. The utilities cover
-Bessel-function roots, smooth spectrum tapering, radial bin centers,
-radial integration weights, covariance-to-correlation conversion, and
-bin-averaging of radial matrices or tensors.
-
-The functions generally assume their inputs have already been validated by
-the public calling layer.
+Provides Bessel roots, analytical annular kernels, spectrum tapering,
+radial integration weights, and covariance matrix utilities.
 """
 
 from __future__ import annotations
@@ -43,10 +37,10 @@ __all__ = [
 
 
 def bessel_zeros(order: float | int, n_zeros: int) -> FloatArray:
-    """Return positive roots of the Bessel function for a given order.
+    r"""Return positive roots of a cylindrical Bessel function.
 
     Args:
-        order: Bessel-function order.
+        order: Nonnegative Bessel order.
         n_zeros: Number of positive roots to return.
 
     Returns:
@@ -99,7 +93,11 @@ def bin_averaged_bessel(
     r_bins: FloatArray,
     order: float | int = 2,
 ) -> FloatArray:
-    """Return annulus-averaged Bessel kernels.
+    r"""Return analytical annular averages of Bessel kernels.
+
+    The average uses the radial measure :math:`r\,\mathrm{d}r`.
+    Series expansions are used for small arguments to avoid
+    numerical cancellation.
 
     Args:
         k: Non-negative wavenumbers.
@@ -107,7 +105,7 @@ def bin_averaged_bessel(
         order: Bessel order, either 0 or 2.
 
     Returns:
-        Bin-averaged kernels of shape (n_bins, n_k).
+        Annular kernels of shape (n_bins, n_k).
     """
     if order not in (0, 2):
         raise ValueError("Bin-averaged Bessel kernels support orders 0 and 2.")
@@ -174,8 +172,8 @@ def compute_correlation_matrix(covariance: FloatArray) -> FloatArray:
         covariance: Covariance matrix.
 
     Returns:
-        Dimensionless correlation matrix with entries normalized by the
-        corresponding covariance standard deviations.
+        Dimensionless correlation matrix. Entries with undefined
+        normalization are set to zero.
     """
     diag = np.diagonal(covariance)
     if np.any(diag < 0.0):
@@ -220,12 +218,20 @@ RadialWeightMethod = Literal["gradient", "voronoi", "polynomial"]
 
 
 def _validate_radial_weight_method(method: str) -> None:
+    """Validate the radial integration weight method."""
     if method not in ("gradient", "voronoi", "polynomial"):
         raise ValueError("radial_weight_method must be 'gradient', 'voronoi', or 'polynomial'.")
 
 
 def _polynomial_gradient(values: FloatArray) -> FloatArray:
-    """Differentiate the sample-index grid using local cubic regression."""
+    """Estimate grid spacing using DerivKit local polynomial regression.
+
+    Args:
+        values: Grid coordinates indexed by sample position.
+
+    Returns:
+        Derivative of the coordinates with respect to sample index.
+    """
 
     sample_indices = np.arange(values.size, dtype=float)
     stencil_size = min(9, values.size)
@@ -254,17 +260,17 @@ def radial_weights(
     *,
     radial_weight_method: RadialWeightMethod = "voronoi",
 ) -> FloatArray:
-    """Return radial averaging weights.
+    r"""Return radial averaging weights.
 
     The weights represent the radial measure used when averaging projected
     radial quantities over annular bins.
 
     Args:
         r: Radial grid.
-        r_bins: Optional radial bin edges.
+        r_bins: Radial bin edges, required for Voronoi weights.
         radial_weight_method: ``gradient`` uses NumPy spacing on the union
             grid; ``polynomial`` uses DerivKit local cubic regression on
-            up to nine union-grid samples; ``voronoi`` integrates clipped
+            up to nine samples on the combined grid; ``voronoi`` integrates clipped
             midpoint cells exactly with respect to the annular measure.
 
     Returns:
@@ -340,7 +346,7 @@ def compute_bin_radial_matrix(
     """Average a radial matrix or tensor into radial bins.
 
     Each axis of ``matrix`` is interpreted as a radial coordinate sampled on
-    the same grid ``r``. The returned quantity is the annular-bin average of
+    the same grid ``r``. The returned quantity is the annular average of
     the input matrix or tensor.
 
     Gradient and polynomial methods assign each sample to a single left-inclusive,
@@ -399,10 +405,9 @@ def apply_taper_spectrum(
 ) -> FloatArray:
     """Return a smoothly tapered power spectrum.
 
-    The taper suppresses power outside the trusted wavenumber range so that
-    projected radial statistics are less sensitive to sharp spectrum cutoffs.
-    Unspecified limits are inferred from the wavenumber grid, with tapering
-    confined to at most a factor of two at each boundary.
+    Applies cosine windows at the low and high wavenumber boundaries.
+    Automatically inferred taper intervals span at most a factor of two
+    in wavenumber at each boundary.
 
     Args:
         k: Wavenumber grid.
@@ -416,7 +421,7 @@ def apply_taper_spectrum(
         Power spectrum with smooth low-k and high-k suppression applied.
 
     Raises:
-        ValueError: If the upper limit is smaller than the lower limit.
+        ValueError: If taper limits are invalid or the two intervals overlap.
     """
     k = as_1d_float_array(k, "k")
     pk_out = np.copy(as_1d_float_array(pk, "pk"))

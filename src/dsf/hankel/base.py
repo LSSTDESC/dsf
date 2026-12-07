@@ -1,18 +1,11 @@
-"""Shared base interface for Hankel transform backends.
+"""Shared interface for Hankel transform backends.
 
-This module defines the common interface used by the FFTLog, direct matrix,
-and zero-crossing matrix Hankel transform implementations. The base class
-provides shared helpers for validating and tapering input spectra, while
-backend-specific subclasses implement the projected, spherical, covariance,
-and higher-order radial transforms.
+Defines the common interface for FFTLog, direct matrix, and Bessel
+zero based transforms. Backends implement the supported projected
+and spherical transforms, covariance projections, and radial averaging
+operations.
 
-Projected transforms are intended for flat-sky spectra on angular wavenumber
-grids, while spherical transforms are intended for three-dimensional power
-spectra on reciprocal radial wavenumber grids. Subclasses are expected to
-document their exact normalization conventions and output-grid units.
-
-Unsupported operations should raise ``NotImplementedError`` with a clear
-message.
+Unsupported operations raise NotImplementedError.
 """
 
 from __future__ import annotations
@@ -29,20 +22,20 @@ from dsf.utils.validators import (
 
 
 class HankelBase:
-    """Base class for Hankel transforms."""
+    """Shared interface for Hankel transform backends."""
 
     def taper_spectrum(
         self,
         k: ArrayLike,
         pk: ArrayLike,
-        **kwargs,
+        **kwargs: Any,
     ) -> FloatArray:
         """Return a smoothly tapered power spectrum.
 
         Args:
             k: Wavenumber grid.
             pk: Power spectrum values evaluated on ``k``.
-            **kwargs: Optional taper settings.
+            **kwargs: Keyword arguments passed to the spectrum taper.
 
         Returns:
             Power spectrum with smooth low-k and high-k suppression.
@@ -61,7 +54,7 @@ class HankelBase:
         order: float | int = 0,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> FloatArray:
         """Return a power spectrum evaluated on a Hankel grid.
 
@@ -74,7 +67,7 @@ class HankelBase:
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
-            Power spectrum evaluated on the internal radial grid.
+            Spectrum evaluated on the backend Fourier grid.
         """
         if power_spectrum is None:
             raise ValueError("power_spectrum must be supplied.")
@@ -97,9 +90,19 @@ class HankelBase:
         *,
         order: float | int = 0,
         radial_input: ArrayLike | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> FloatArray:
-        """Evaluate a tabulated or callable spectrum on the backend grid."""
+        """Evaluate a spectrum on the backend Fourier grid.
+
+        Args:
+            spectrum: Tabulated values or callable spectrum.
+            order: Bessel order.
+            radial_input: Input Fourier grid.
+            **kwargs: Backend options and callable spectrum arguments.
+
+        Returns:
+            Spectrum evaluated on the backend Fourier grid.
+        """
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support _evaluate_spectrum()."
         )
@@ -109,12 +112,21 @@ class HankelBase:
         radial_input: ArrayLike | None = None,
         spectrum: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a projected radial statistic from one spectrum:
+        """Compute a projected radial statistic.
 
-        :math:`\\gamma_t(\\theta) = \\int \\frac{\\ell d\\ell}{2\\pi}`
-        :math:`C(\\ell )J_\\mu(\\ell \\theta)`.
+        Args:
+            radial_input: Input Fourier grid.
+            spectrum: Tabulated values or callable spectrum.
+            order: Cylindrical Bessel order.
+            **kwargs: Backend options and callable spectrum arguments.
+
+        Returns:
+            Radial grid and projected statistic.
+
+        Raises:
+            NotImplementedError: If the backend does not support projection.
         """
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support projected_correlation()."
@@ -125,11 +137,21 @@ class HankelBase:
         k_pk: ArrayLike | None = None,
         pk: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a spherical radial statistic from one spectrum:
+        """Compute a spherical radial statistic.
 
-        :math:`\\xi(r) = \\int \\frac{k^2 dk}{2\\pi^2} P(k) j_\\mu(kr)`.
+        Args:
+            k_pk: Input wavenumber grid.
+            pk: Tabulated values or callable spectrum.
+            order: Spherical Bessel order.
+            **kwargs: Backend options and callable spectrum arguments.
+
+        Returns:
+            Radial grid and spherical correlation.
+
+        Raises:
+            NotImplementedError: If the backend does not support this transform.
         """
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support spherical_correlation()."
@@ -141,9 +163,23 @@ class HankelBase:
         pk1: SpectrumInput | None = None,
         pk2: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Project two spectra into a radial covariance matrix."""
+        """Project two spectra into a radial covariance kernel.
+
+        Args:
+            k_pk: Input Fourier grid.
+            pk1: First tabulated or callable spectrum.
+            pk2: Second tabulated or callable spectrum.
+            order: Cylindrical Bessel order.
+            **kwargs: Backend options and callable spectrum arguments.
+
+        Returns:
+            Radial grid and projected covariance matrix.
+
+        Raises:
+            NotImplementedError: If covariance projection is unsupported.
+        """
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support projected_covariance()."
         )
@@ -154,7 +190,19 @@ class HankelBase:
         matrix: FloatArray,
         r_bins: ArrayLike,
     ) -> tuple[FloatArray, FloatArray]:
-        """Average a radial matrix or tensor into radial bins."""
+        """Average a radial matrix or tensor into annular bins.
+
+        Args:
+            r: Radial grid associated with each matrix axis.
+            matrix: Radial matrix or tensor.
+            r_bins: Radial bin edges.
+
+        Returns:
+            Geometric bin centers and averaged matrix or tensor.
+
+        Raises:
+            NotImplementedError: If radial averaging is unsupported.
+        """
         raise NotImplementedError(
             f"{self.__class__.__name__} does not support bin_radial_matrix()."
         )

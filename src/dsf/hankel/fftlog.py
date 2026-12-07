@@ -1,11 +1,7 @@
-"""FFTLog-basedHankel transforms for 1D radial statistics.
+"""FFTLog transforms for one-dimensional radial statistics.
 
-This module provides the ``HankelFFTLog`` class, which converts
-Fourier-space spectra into radial-space quantities using the FFTLog
-algorithm. It implements 1D projected and spherical Hankel transforms
-as a ``HankelTransform`` backend. It also includes two public functions that
-perform the FFTLog-based Hankel transforms directly, without requiring a
-``HankelTransform`` class instance.
+Uses the SciPy FFTLog implementation for projected correlations
+and spherical correlations of order zero.
 """
 
 from __future__ import annotations
@@ -26,10 +22,10 @@ from dsf.utils.validators import (
 
 
 class HankelFFTLog(HankelBase):
-    """Hankel transform using the FFTLog algorithm.
+    """Projected and spherical correlations using SciPy FFTLog.
 
-    This class provides methods for performing 1D Hankel transforms
-    using the scipy FFTLog algorithm.
+    Requires positive, logarithmically spaced Fourier grids.
+    Spherical transforms support order zero only.
     """
 
     def _evaluate_spectrum(
@@ -39,13 +35,13 @@ class HankelFFTLog(HankelBase):
         radial_input: ArrayLike | None = None,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> FloatArray:
         """Evaluate a spectrum on a supplied wavenumber grid.
 
         Args:
             spectrum: Tabulated spectrum values or callable spectrum.
-            order: Bessel order whose grid should be used.
+            order: Bessel order retained for backend interface compatibility.
             radial_input: Radial grid for tabulated spectra (k or ell).
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
@@ -83,17 +79,17 @@ class HankelFFTLog(HankelBase):
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
         use_offset: bool = False,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a projected radial statistic from one spectrum.
 
         Args:
-            radial_input: Radial input grid for tabulated spectra.
+            radial_input: Positive, logarithmically spaced Fourier grid.
             spectrum: Spectrum values or callable spectrum.
-            order: Bessel order to use (default is 2 for tangential shear).
+            order: Cylindrical Bessel order; use two for tangential shear.
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
-            use_offset: Apply automatic offset to FFTLog to reduce ringing.
+            use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -131,17 +127,17 @@ class HankelFFTLog(HankelBase):
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
         use_offset: bool = False,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a spherical radial statistic from one spectrum.
 
         Args:
-            k_pk: Wavenumber grid for tabulated spectra (units of inverse distance).
+            k_pk: Positive, logarithmically spaced wavenumber grid.
             pk: Spectrum values or callable spectrum.
-            order: Bessel order to use (default is 0 for Delta Sigma).
+            order: Spherical Bessel order. Only zero is supported.
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
-            use_offset: Apply automatic offset to FFTLog to reduce ringing.
+            use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -171,15 +167,14 @@ def hankel_projected(
     order: float | int = 2,
     use_offset: bool = False,
 ) -> tuple[FloatArray, FloatArray]:
-    """Convert an angular power spectrum to a projected correlation using FFTLog.
+    """Compute a projected correlation using FFTLog.
 
-    :math:`\\gamma_t(\\theta) = \\int \\frac{\\ell d\\ell}{2\\pi} C(\\ell )J_\\mu(\\ell \\theta)`.
 
     Args:
-        radial_input: Radial input array (must be uniform in logspace).
+        radial_input: Positive Fourier grid with uniform logarithmic spacing.
         spectrum: Spectrum to transform.
-        order: Bessel order to use (default is 2 for tangential shear).
-        use_offset: Apply automatic offset to FFTLog to reduce ringing.
+        order: Cylindrical Bessel order; use two for tangential shear.
+        use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
 
         Returns:
             Radial grid, in inverse units of ``radial_input``, and the projected
@@ -217,17 +212,16 @@ def hankel_spherical(
     order: float | int = 0,
     use_offset: bool = False,
 ) -> tuple[FloatArray, FloatArray]:
-    """Convert power spectrum to 3D correlation function using FFTLog:
+    """Compute a three-dimensional correlation using FFTLog.
 
-    :math:`\\xi(r) = \\int \\frac{k^2 dk}{2\\pi^2} P(k) j_\\ell(kr)`.
 
-    Currently, only order 0 is implemented.
+    Only spherical Bessel order zero is supported.
 
     Args:
-        k: Wavenumber array (must be uniform in logspace).
+        k: Positive wavenumber grid with uniform logarithmic spacing.
         pk: Power spectrum to transform.
-        order: Bessel order to use (default is 0 for Delta Sigma).
-        use_offset: Apply automatic offset to FFTLog to reduce ringing.
+        order: Spherical Bessel order. Only zero is supported.
+        use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
 
     Returns:
         Radial grid and 3D correlation function.

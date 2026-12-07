@@ -1,10 +1,7 @@
-"""Hankel transforms for projected radial statistics.
+"""Matrix Hankel transforms based on Bessel function zeros.
 
-This module provides the ``HankelMatrixZeros`` class, which converts
-Fourier-space spectra into projected radial-space quantities using precomputed
-Hankel operator grids along the Bessel zeros. It is useful for computing
-projected correlation functions, covariance matrices, and higher-order
-radial tensors that appear in weak lensing and Delta Sigma calculations.
+Constructs order-dependent Fourier and radial grids for projected
+correlations and covariance matrices.
 """
 
 from __future__ import annotations
@@ -41,12 +38,11 @@ from dsf.utils.validators import (
 
 
 class HankelMatrixZeros(HankelBase):
-    """Project Fourier-space spectra into radial-space statistics.
+    r"""Project Fourier-space spectra into radial statistics.
 
-    The class builds Bessel-function grids for the requested orders and uses
-    them to evaluate projected radial quantities. A single input spectrum gives
-    a projected correlation-like statistic, while two spectra give a projected
-    covariance matrix.
+    Uses Fourier and radial grids constructed from Bessel function zeros.
+    Supports projected correlations and covariance projections, including
+    analytical annular averaging for Bessel orders zero and two.
 
     The input r and k ranges must have reciprocal units such that
     :math:`r \\times k` is dimensionless.
@@ -64,8 +60,8 @@ class HankelMatrixZeros(HankelBase):
             keep the full grid.
         prune_log_space: Whether pruning should keep approximately logarithmic
             radial spacing.
-        verbose: Whether to print grid-construction diagnostics.
-        max_iterations: Maximum number of grid-construction attempts per order.
+        verbose: Whether to print grid construction diagnostics.
+        max_iterations: Maximum number of grid construction attempts per order.
         radial_weight_method: Radial bin weights: ``voronoi`` (default),
             ``gradient``, or ``polynomial``.
     """
@@ -160,7 +156,7 @@ class HankelMatrixZeros(HankelBase):
             print(message)
 
     def _build_grid(self, order: float | int) -> None:
-        """Build the radial and wavenumber grid for one Bessel order.
+        """Build order-dependent grids and Bessel quadrature weights.
 
         Args:
             order: Bessel order used by the projected statistic.
@@ -250,7 +246,7 @@ class HankelMatrixZeros(HankelBase):
         return r[mask]
 
     def _prune_radial_grid(self, r: FloatArray) -> FloatArray:
-        """Return a reduced radial grid when pruning is requested.
+        """Reduce the radial grid while retaining both endpoints.
 
         Args:
             r: Radial grid before pruning.
@@ -309,16 +305,16 @@ class HankelMatrixZeros(HankelBase):
         grid_spacing: str = "linear",
     ) -> FloatArray:
         """Evaluate a tabulated spectrum on the internal Hankel grid.
-        If tapering is requested, the spectrum is tapered before
-        interpolation occurs.
+        The input spectrum must cover the full internal Fourier grid.
+        Tapering, when requested, is applied before interpolation.
 
         Args:
             radial_input: Input radial grid (k or ell).
             spectrum: Spectrum values evaluated on ``radial_input``.
             order: Bessel order whose grid should be used.
-            taper: Whether to suppress low-k and high-k edge power.
+            taper: Whether to taper tabulated spectra before interpolation.
             taper_kwargs: Optional settings for the spectrum taper.
-            grid_spacing: Interpolate in "linear" or "log" space.
+            grid_spacing: Use linear or log-log interpolation.
 
         Returns:
             Spectrum evaluated on the internal Hankel wavenumber grid.
@@ -380,7 +376,7 @@ class HankelMatrixZeros(HankelBase):
         radial_input: ArrayLike | None = None,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> FloatArray:
         """Evaluate a spectrum on the internal Hankel grid.
 
@@ -388,7 +384,7 @@ class HankelMatrixZeros(HankelBase):
             spectrum: Tabulated spectrum values or callable spectrum.
             order: Bessel order whose grid should be used.
             radial_input: Radial grid for tabulated spectra (k or ell).
-            taper: Whether to suppress low-k and high-k edge power.
+            taper: Whether to taper tabulated spectra before interpolation.
             taper_kwargs: Optional settings for the spectrum taper.
             **kwargs: Extra arguments passed to callable spectra.
 
@@ -442,7 +438,7 @@ class HankelMatrixZeros(HankelBase):
         order: float | int,
         chunk_size: int | None = None,
     ) -> tuple[FloatArray, FloatArray]:
-        """Project one or more spectra into radial-space statistics.
+        """Project one or two spectra using Bessel zero quadrature.
 
         Args:
             spectra: Spectra evaluated on the internal wavenumber grid.
@@ -455,7 +451,8 @@ class HankelMatrixZeros(HankelBase):
             one spectrum, or (n_r, n_r) for two spectra.
 
         Raises:
-            ValueError: If the number of spectra is not 1 or 2.
+            ValueError: If the spectra have incompatible shapes, their number
+                is not one or two, or the chunk size is invalid.
         """
         self._check_order(order)
 
@@ -506,15 +503,15 @@ class HankelMatrixZeros(HankelBase):
         order: float | int = 2,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a projected radial statistic from one spectrum.
 
         Args:
             radial_input: Radial input grid for tabulated spectra.
             spectrum: Spectrum values or callable spectrum.
-            order: Bessel order to use (default is 2 for tangential shear).
-            taper: Whether to suppress low-k and high-k edge power.
+            order: Cylindrical Bessel order; use two for tangential shear.
+            taper: Whether to taper tabulated spectra before interpolation.
             taper_kwargs: Optional settings for the spectrum taper.
             **kwargs: Extra arguments passed to callable spectra.
 
@@ -548,7 +545,7 @@ class HankelMatrixZeros(HankelBase):
         order: float | int,
         r_bins: FloatArray,
     ) -> FloatArray:
-        """Return the cached annular kernel for the requested radial bins."""
+        """Return or construct the analytical annular Bessel kernel."""
         cached = self._annular_kernels.get(order)
 
         if cached is not None:
@@ -609,24 +606,24 @@ class HankelMatrixZeros(HankelBase):
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
         r_bins: ArrayLike | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a projected covariance matrix from two spectra.
+        """Project two spectra into a radial covariance kernel.
 
         Args:
             k_pk: Wavenumber grid for tabulated spectra (units of inverse distance).
             pk1: First spectrum values or callable spectrum.
             pk2: Second spectrum values or callable spectrum.
-            order: Bessel order to use (default is 0).
-            taper: Whether to suppress low-k and high-k edge power.
+            order: Cylindrical Bessel order.
+            taper: Whether to taper tabulated spectra before interpolation.
             taper_kwargs: Optional settings for the spectrum taper.
             r_bins: Optional radial bin edges for direct analytical
                 annular averaging with Bessel order 0 or 2.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
-            Radial grid and projected covariance matrix. The units of
-            the radial grid are the inverse of the units of ``k``.
+            Radial grid or geometric bin centers, and projected covariance
+            matrix. Radial coordinates have reciprocal Fourier units.
         """
         if pk1 is None or pk2 is None:
             raise ValueError("pk1 and pk2 must both be supplied.")

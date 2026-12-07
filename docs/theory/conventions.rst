@@ -199,6 +199,19 @@ Angular number densities are expressed per square arcminute.
 Comoving number densities are expressed in
 :math:`h^3\,\mathrm{Mpc}^{-3}`.
 
+When supplied comoving number densities use a different little-h
+convention, DSF converts their numerical values according to
+
+.. math::
+
+   n_{\rm ref}
+   =
+   n_{\rm input}
+   \left(\frac{h_{\rm input}}{h_{\rm ref}}\right)^3,
+
+where :math:`h_{\rm input}` defines the supplied density units
+and :math:`h_{\rm ref}` defines the reference units.
+
 Galaxy counts and number densities are related through the survey
 area or the corresponding comoving volume.
 Effective source number densities used for shape noise need not

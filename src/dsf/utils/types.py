@@ -1,4 +1,4 @@
-"""Shared type aliases for Delta Sigma forecasts."""
+"""Shared type aliases for numerical arrays and forecast inputs."""
 
 from __future__ import annotations
 
@@ -36,6 +36,6 @@ TomographicParameter: TypeAlias = (
     RedshiftDependent | list[float] | FloatArray | Mapping[int, RedshiftDependent]
 )
 
-ScalarOrPerBin = float | ArrayLike | Sequence[float] | Mapping[int, float]
+ScalarOrPerBin: TypeAlias = float | ArrayLike | Sequence[float] | Mapping[int, float]
 
 SpectrumInput: TypeAlias = ArrayLike | Callable[..., FloatArray]

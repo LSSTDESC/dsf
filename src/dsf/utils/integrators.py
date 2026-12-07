@@ -1,4 +1,4 @@
-"""Numerical integration scripts for Delta Sigma calculations."""
+"""Numerical integration and distribution normalization."""
 
 from __future__ import annotations
 
@@ -26,18 +26,18 @@ def trapezoid_integral(
     *,
     axis: int = -1,
 ) -> FloatLike:
-    """Integrate values using the trapezoid rule.
+    """Integrate tabulated values using the trapezoid rule.
 
     Args:
         y: Values to integrate.
-        x: Coordinates along the integration axis.
-        axis: Axis over which to integrate. If ``y`` is one-dimensional,
-            the result is a scalar. If ``y`` has extra dimensions, the
-            integration removes the selected axis and returns an array.
+        x: Finite, strictly increasing integration coordinates.
+        axis: Integration axis of ``y``.
 
     Returns:
-        Integral of ``y`` with respect to ``x``. Returns a scalar for a
-        one-dimensional integral and an array for batched integrals.
+        Integral with the selected axis removed.
+
+    Raises:
+        ValueError: If the coordinates or integration axis are invalid.
     """
     y_arr = np.asarray(y, dtype=float)
     x_arr = np.asarray(x, dtype=float)
@@ -56,18 +56,19 @@ def normalize_distribution(
     x: FloatArray,
     y: FloatArray,
 ) -> FloatArray:
-    """Normalize a one-dimensional distribution.
+    """Normalize a distribution to unit trapezoid integral.
 
     Args:
-        x: Coordinate array.
-        y: Distribution values evaluated on ``x``.
-
-    Returns:
-        Distribution values normalized so that their trapezoid integral over
-        ``x`` is one.
+        x: Finite, strictly increasing coordinates.
+        y: Finite distribution values evaluated on ``x``.
 
     Raises:
-        ValueError: If the distribution integral is not positive and finite.
+        ValueError: If the arrays are invalid or the integral is
+            not finite and positive.
+
+    Notes:
+        Individual distribution values are not required to be
+        nonnegative.
     """
     x_arr = np.asarray(x, dtype=float)
     y_arr = np.asarray(y, dtype=float)
@@ -90,20 +91,22 @@ def weighted_trapezoid_average(
     axis: int = 0,
     normalize_weights: bool = True,
 ) -> FloatLike:
-    """Compute a weighted trapezoid average along one axis.
+    """Compute a weighted integral or average using the trapezoid rule.
 
     Args:
-        x: Coordinate array for the integration axis.
-        values: Values to average.
-        weights: One-dimensional weights defined on ``x``.
-        axis: Axis of ``values`` corresponding to ``x``.
-        normalize_weights: Whether to normalize ``weights`` before averaging.
-            If ``True``, the returned value is a true weighted average. If
-            ``False``, the returned value is the weighted integral.
+        x: Finite, strictly increasing integration coordinates.
+        values: Values to integrate.
+        weights: One-dimensional weights evaluated on ``x``.
+        axis: Integration axis of ``values``.
+        normalize_weights: Normalize the weights to unit integral
+            before integration.
 
     Returns:
-        Weighted average over ``axis``. Returns a scalar if all dimensions are
-        integrated away, otherwise returns an array.
+        Weighted integral with the selected axis removed.
+
+    Raises:
+        ValueError: If the arrays or integration axis are invalid,
+            or weight normalization fails.
     """
     x_arr = np.asarray(x, dtype=float)
     values_arr = np.asarray(values, dtype=float)
@@ -132,20 +135,21 @@ def restrict_integration_interval(
 ) -> tuple[FloatArray, FloatArray]:
     """Restrict tabulated values to an exact integration interval.
 
-    Boundary values are obtained by linear interpolation. Original grid
-    points inside the interval are retained without modification.
+    Boundary values are linearly interpolated. Interior grid
+    points are retained unchanged.
 
     Args:
-        x: Strictly increasing coordinate array.
-        y: Values evaluated on the coordinate array.
-        x_min: Lower integration boundary. Defaults to the first coordinate.
-        x_max: Upper integration boundary. Defaults to the last coordinate.
+        x: Finite, strictly increasing coordinates.
+        y: Values evaluated on ``x``.
+        x_min: Lower boundary. If None, use the first coordinate.
+        x_max: Upper boundary. If None, use the last coordinate.
 
     Returns:
-        Restricted coordinate and value arrays including both boundaries.
+        Coordinate and value arrays including both boundaries.
 
     Raises:
-        ValueError: If the interval is invalid or extends outside the grid.
+        ValueError: If the arrays or interval are invalid, or
+            the interval extends outside the grid.
     """
     x_arr = validate_strictly_increasing(x, "x", min_size=2)
     y_arr = np.asarray(y, dtype=float)

@@ -88,3 +88,17 @@ html_theme_options = {
         },
     ],
 }
+
+
+# Display Matplotlib example source code in collapsible dropdowns.
+from matplotlib.sphinxext.plot_directive import TEMPLATE as _plot_template
+
+plot_template = _plot_template.replace(
+    "{{ source_code }}",
+    """{% if source_code.strip() %}
+.. dropdown:: Source code
+
+{{ source_code | indent(3, true) }}
+
+{% endif %}""",
+)

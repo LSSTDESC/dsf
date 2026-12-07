@@ -141,6 +141,53 @@ units when passed between DSF and CCL.
 Density-weighted power spectra used for surface-density projections
 have different dimensions from density-contrast power spectra.
 
+Conditional luminosity functions
+--------------------------------
+
+For conditional luminosity function models, halo masses are
+expressed in :math:`M_\odot/h`, while luminosities and absolute
+magnitudes follow the conventions of the adopted CLF calibration.
+
+The calibration of :cite:t:`Cacciato_2013` uses luminosities in
+:math:`h^{-2}L_\odot` and absolute magnitudes expressed as
+
+.. math::
+
+   \mathcal{M}=M_{\rm abs}-5\log_{10}h.
+
+For the corresponding solar absolute magnitude
+:math:`\mathcal{M}_\odot`, the numerical luminosity is
+
+.. math::
+
+   \frac{L}{h^{-2}L_\odot}
+   =
+   10^{0.4(\mathcal{M}_\odot-\mathcal{M})}.
+
+The reference magnitude depends on the photometric band and
+the adopted luminosity convention.
+
+Native CCL halo masses are converted before evaluating the
+conditional luminosity functions,
+
+.. math::
+
+   M_{\rm CLF}=h M_{\rm CCL}.
+
+Here the equation relates the numerical mass values in the
+respective unit systems.
+
+The logarithmic CLF mass parameter ``log_m1`` therefore remains
+defined in :math:`M_\odot/h`.
+The reference little-h is held fixed during forecasts.
+
+The magnitude limits and reference magnitude must be consistent
+with the luminosity-function calibration.
+DSF does not automatically apply photometric band conversions,
+K-corrections, or luminosity evolution to the supplied CLF
+magnitude limits.
+
+
 Population densities
 --------------------
 

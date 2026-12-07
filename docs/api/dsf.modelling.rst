@@ -8,6 +8,7 @@ Submodules
    :maxdepth: 2
 
    dsf.modelling.baryons
+   dsf.modelling.clf_hod
    dsf.modelling.cosmology
    dsf.modelling.halo
    dsf.modelling.intrinsic_alignments

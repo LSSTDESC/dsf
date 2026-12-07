@@ -82,6 +82,79 @@ The returned excess surface density is expressed in
 
 The reference little-h defaults to the little-h of the supplied cosmology.
 
+Luminosity-selected galaxy populations
+--------------------------------------
+
+A conditional luminosity function can be used to predict
+the excess surface density for galaxies selected by absolute
+magnitude.
+
+The CLF-derived halo occupation is configured through ``Model``
+and passed directly to ``DataVector``.
+
+The projection interface is identical to that of the standard
+halo occupation model.
+
+.. plot::
+   :include-source:
+   :context: close-figs
+
+   from dsf.modelling import HaloProfileCacciato
+
+   clf_model = Model(
+       k_array=np.geomspace(1e-4, 1e2, 256),
+       a_array=np.linspace(0.3, 1.0, 32),
+       halo={"mass_def": "200m"},
+       galaxy_profile_class=HaloProfileCacciato,
+       galaxy_2pt_class=ccl.halos.Profile2ptHOD,
+       galaxy_parameters={
+           "m_bright": -24.0,
+           "m_faint": -19.0,
+           "m_reference": 4.76,
+       },
+   )
+
+   clf_calculator = DataVector(model=clf_model)
+
+   fig, ax = plt.subplots()
+
+   for m_faint, color in zip([-19.0, -20.0, -21.0], palette):
+       prediction = clf_calculator.delta_sigma(
+           r=r,
+           a=1.0 / (1.0 + z_lens),
+           cosmo=cosmo,
+           m_faint=m_faint,
+       )
+
+       ax.loglog(
+           r, prediction,
+           color=color,
+           label=rf"$-24 < m < {m_faint:g}$",
+       )
+
+   ax.set(
+       xlabel=r"$R\;[\mathrm{Mpc}/h]$",
+       ylabel=r"$\Delta\Sigma\;[hM_\odot/\mathrm{pc}^2]$",
+       title=rf"Lens redshift $z_l={z_lens}$",
+   )
+   ax.legend()
+
+   fig.tight_layout()
+   plt.show()
+
+The magnitude selection changes the central and satellite
+occupations and therefore the galaxy-matter power spectrum.
+
+The same physical model can be used for lens-redshift averaging,
+tomographic predictions, covariance calculations, and forecasts.
+
+For tomographic applications, the lens redshift distribution,
+number density, and magnitude selection must describe a
+consistent galaxy population.
+
+See :doc:`modelling` for the CLF parameterization.
+
+
 Lens-redshift averaging
 -----------------------
 
@@ -421,6 +494,84 @@ inverse-critical-surface-density weighting.
 
 The magnification contribution does not generally vanish in
 this limit.
+
+Bin-dependent systematic parameters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Intrinsic alignment amplitudes can be specified independently
+for each source population, while magnification slopes can be
+specified independently for each lens population.
+
+The following example compares shared and bin-dependent
+intrinsic alignment amplitudes.
+
+.. plot::
+   :include-source:
+   :context: close-figs
+
+   source_indices = list(inputs["source_result"].bin_indices)
+
+   configurations = {
+       "No IA": 0.0,
+       "Shared IA": 1.0,
+       "Bin-dependent IA": {
+           index: 0.5 + position
+           for position, index in enumerate(source_indices)
+       },
+   }
+
+   fig, axes = plt.subplots(
+       len(pairs), 1,
+       sharex=True,
+       squeeze=False,
+       figsize=(9, 4 * len(pairs)),
+   )
+
+   baseline = systematic_calculator.stacked_delta_sigma(
+       r=r,
+       tomography=inputs,
+       cosmo=cosmo,
+       A_IA=0.0,
+       alpha_lens=1.0,
+   ).reshape(len(pairs), r.size)
+
+   for (label, amplitude), color in zip(
+       configurations.items(), palette
+   ):
+       prediction = systematic_calculator.stacked_delta_sigma(
+           r=r,
+           tomography=inputs,
+           cosmo=cosmo,
+           A_IA=amplitude,
+           alpha_lens=1.0,
+       ).reshape(len(pairs), r.size)
+
+       for index, (i, j) in enumerate(pairs):
+           ax = axes[index, 0]
+
+           ax.semilogx(
+               r,
+               100 * (prediction[index] / baseline[index] - 1),
+               color=color,
+               label=label,
+           )
+
+           ax.set_title(f"Lens {i + 1}, source {j + 1}")
+
+   for ax in axes[:, 0]:
+       ax.axhline(0, color="gray", linestyle=":")
+       ax.set_ylabel("Relative change [%]")
+       ax.legend()
+
+   axes[-1, 0].set_xlabel(r"$R\;[\mathrm{Mpc}/h]$")
+
+   fig.tight_layout()
+   plt.show()
+
+The dictionaries use the actual tomographic bin indices.
+The same interface supports bin-dependent magnification slopes
+through ``alpha_lens``.
+
 
 Reference cosmology
 -------------------

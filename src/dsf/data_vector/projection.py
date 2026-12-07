@@ -18,6 +18,9 @@ The transform is evaluated using DSF's FFTLog implementation.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 import numpy as np
 import pyccl as ccl
 from numpy.typing import NDArray
@@ -53,6 +56,8 @@ class Projection:
         *,
         pk2d: ccl.Pk2D,
         k: NDArray[np.float64] | None = None,
+        taper: bool = True,
+        taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
         r"""Initialize the projected correlation calculator.
 
@@ -61,12 +66,18 @@ class Projection:
             k: Comoving wavenumbers in :math:`h/\mathrm{Mpc}`.
                 Defaults to 10000 logarithmically spaced points between
                 :math:`10^{-6}` and :math:`10^6`.
+            taper: Whether to taper the spectrum before projection.
+                Defaults to True.
+            taper_kwargs: Optional spectrum taper settings.
+                Wavenumber limits are expressed in h/Mpc.
         """
         if k is not None:
             k_arr = validate_positive_strictly_increasing_1d_array(k, "k", min_size=2)
         else:
             k_arr = np.geomspace(1.0e-6, 1.0e6, 10000)
 
+        self.taper = taper
+        self.taper_kwargs = dict(taper_kwargs or {})
         self.pk2d = pk2d
         self.k = k_arr
         self.hankel = HankelTransform(backend="fftlog")
@@ -105,7 +116,8 @@ class Projection:
             spectrum=pk,
             order=2,
             grid_spacing="linear",
-            taper=True,
+            taper=self.taper,
+            taper_kwargs=self.taper_kwargs,
         )
 
         return delta_sigma * h_ref / 1.0e12
@@ -164,7 +176,8 @@ class Projection:
             spectrum=pk * h_ref**3,
             order=2,
             grid_spacing="linear",
-            taper=True,
+            taper=self.taper,
+            taper_kwargs=self.taper_kwargs,
         )
 
         if not np.all(np.isfinite(correlation)):

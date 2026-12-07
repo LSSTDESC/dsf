@@ -76,6 +76,7 @@ class Forecast:
         parameter_names: Sequence[str],
         tomography: Tomography | None = None,
         covariance_kwargs: Mapping[str, Any] | None = None,
+        data_vector_kwargs: Mapping[str, Any] | None = None,
         verbose: bool = True,
     ) -> None:
         r"""Set the forecast configuration.
@@ -107,6 +108,8 @@ class Forecast:
             covariance_kwargs: Optional keyword arguments passed to
                 ``Covariance``. The reference h is determined automatically
                 from the fiducial cosmology and cannot be overridden here.
+            data_vector_kwargs: Optional numerical configuration passed to
+                ``DataVector``, including projection taper settings.
             verbose: Whether progress messages are printed while preparing the
                 forecast.
         """
@@ -161,6 +164,11 @@ class Forecast:
         self.tomography = tomography if tomography is not None else Tomography()
 
         self.covariance_kwargs = dict(covariance_kwargs or {})
+        self.data_vector_kwargs = dict(data_vector_kwargs or {})
+
+        reserved = {"model", "pk2d", "pk_gi", "pk2d_func"}
+        if reserved & self.data_vector_kwargs.keys():
+            raise ValueError("Configure physical models and spectra through Forecast.")
 
         if "h_ref" in self.covariance_kwargs:
             raise ValueError("Forecast determines h_ref automatically from the fiducial cosmology.")
@@ -299,7 +307,10 @@ class Forecast:
         )
 
         if self.physical_model is not None:
-            calculator = DataVector(model=self.physical_model)
+            calculator = DataVector(
+                model=self.physical_model,
+                **self.data_vector_kwargs,
+            )
             evaluation_kwargs = {
                 "spectra": pk2d_spectra,
                 **model_inputs["pk2d_kwargs"],
@@ -308,6 +319,7 @@ class Forecast:
             calculator = DataVector(
                 pk2d=pk2d_spectra["pk_deltasigma"],
                 pk_gi=pk2d_spectra.get("pk_gi"),
+                **self.data_vector_kwargs,
             )
             evaluation_kwargs = {}
 
@@ -398,13 +410,17 @@ class Forecast:
         pk2d_kwargs = model_inputs["pk2d_kwargs"]
 
         if self.physical_model is not None:
-            calculator = DataVector(model=self.physical_model)
+            calculator = DataVector(
+                model=self.physical_model,
+                **self.data_vector_kwargs,
+            )
             evaluation_kwargs = pk2d_kwargs
         else:
             spectra = self.pk2d_func(cosmo=cosmo, **pk2d_kwargs)
             calculator = DataVector(
                 pk2d=spectra["pk_deltasigma"],
                 pk_gi=spectra.get("pk_gi"),
+                **self.data_vector_kwargs,
             )
             evaluation_kwargs = {}
 

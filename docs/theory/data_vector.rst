@@ -57,6 +57,13 @@ spectrum represented by a native CCL ``Pk2D`` object.
 The resulting profile is expressed in
 :math:`h M_\odot/\mathrm{pc}^2`.
 
+The gravitational projection is independent of the galaxy
+occupation prescription used to construct the underlying
+galaxy-matter power spectrum.
+Both the standard halo occupation distribution and the conditional
+luminosity function model described in :doc:`modelling` use
+the same excess surface density projection.
+
 Critical surface density
 ------------------------
 

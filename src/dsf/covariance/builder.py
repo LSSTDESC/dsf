@@ -240,12 +240,8 @@ class Covariance:
             {} if isinstance(hankel, HankelTransform) else ({} if hankel is None else dict(hankel))
         )
 
-        self.analytical_binning = bool(
-            hankel_config.pop("analytical_binning", True)
-        )
-        self.analytical_noise = bool(
-            hankel_config.pop("analytical_noise", True)
-        )
+        self.analytical_binning = bool(hankel_config.pop("analytical_binning", True))
+        self.analytical_noise = bool(hankel_config.pop("analytical_noise", True))
 
         self.taper = bool(hankel_config.pop("taper", False))
         self.taper_kwargs = hankel_config.pop("taper_kwargs", None)

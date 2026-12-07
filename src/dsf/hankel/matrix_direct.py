@@ -87,9 +87,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         self.k: dict[float | int, FloatArray] = {}
         self.r: dict[float | int, FloatArray] = {}
         self.j: dict[float | int, FloatArray] = {}
-        self._annular_kernels: dict[
-            float | int, tuple[FloatArray, FloatArray]
-        ] = {}
+        self._annular_kernels: dict[float | int, tuple[FloatArray, FloatArray]] = {}
         self.j_t: dict[float | int, FloatArray] = {}
         self.weights: dict[float | int, FloatArray] = {}
 

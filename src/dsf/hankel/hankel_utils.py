@@ -113,9 +113,7 @@ def bin_averaged_bessel(
         raise ValueError("Bin-averaged Bessel kernels support orders 0 and 2.")
 
     k = as_1d_float_array(k, "k")
-    r_bins = validate_positive_strictly_increasing_1d_array(
-        r_bins, "r_bins"
-    )
+    r_bins = validate_positive_strictly_increasing_1d_array(r_bins, "r_bins")
 
     if np.any(~np.isfinite(k)) or np.any(k < 0.0):
         raise ValueError("k must contain finite, non-negative values.")
@@ -138,9 +136,7 @@ def bin_averaged_bessel(
     delta = (y - x) * (y + x)
 
     if order == 0:
-        result[regular] = (
-            2.0 * (y * jv(1, y) - x * jv(1, x)) / delta
-        )
+        result[regular] = 2.0 * (y * jv(1, y) - x * jv(1, x)) / delta
     else:
         fa = -2.0 * jv(0, x) - x * jv(1, x)
         fb = -2.0 * jv(0, y) - y * jv(1, y)
@@ -155,13 +151,7 @@ def bin_averaged_bessel(
     s4 = u**4 + u**3 * v + u**2 * v**2 + u * v**3 + v**4
 
     if order == 0:
-        result[small] = (
-            1.0
-            - s1 / 8.0
-            + s2 / 192.0
-            - s3 / 9216.0
-            + s4 / 737280.0
-        )
+        result[small] = 1.0 - s1 / 8.0 + s2 / 192.0 - s3 / 9216.0 + s4 / 737280.0
     else:
         s5 = u * s4 + v**5
         s6 = u * s5 + v**6
@@ -431,10 +421,7 @@ def apply_taper_spectrum(
     k = as_1d_float_array(k, "k")
     pk_out = np.copy(as_1d_float_array(pk, "pk"))
 
-    if any(
-        limit is None
-        for limit in (large_k_lower, large_k_upper, low_k_lower, low_k_upper)
-    ):
+    if any(limit is None for limit in (large_k_lower, large_k_upper, low_k_lower, low_k_upper)):
         validate_positive_strictly_increasing_1d_array(k, "k")
 
         k_min, k_max = float(k[0]), float(k[-1])

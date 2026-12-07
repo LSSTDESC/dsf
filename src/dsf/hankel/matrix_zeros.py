@@ -110,9 +110,7 @@ class HankelMatrixZeros(HankelBase):
         self.k: dict[float | int, FloatArray] = {}
         self.r: dict[float | int, FloatArray] = {}
         self.j: dict[float | int, FloatArray] = {}
-        self._annular_kernels: dict[
-            float | int, tuple[FloatArray, FloatArray]
-        ] = {}
+        self._annular_kernels: dict[float | int, tuple[FloatArray, FloatArray]] = {}
         self.j_next_at_zeros: dict[float | int, FloatArray] = {}
         self.inverse_j_next_squared: dict[float | int, FloatArray] = {}
         self.zeros: dict[float | int, FloatArray] = {}
@@ -543,10 +541,7 @@ class HankelMatrixZeros(HankelBase):
         order: float | int,
     ) -> FloatArray:
         """Return Fourier quadrature weights for covariance projection."""
-        return (
-            self.normalization[order]
-            * self.inverse_j_next_squared[order]
-        )
+        return self.normalization[order] * self.inverse_j_next_squared[order]
 
     def _get_annular_kernel(
         self,
@@ -595,15 +590,11 @@ class HankelMatrixZeros(HankelBase):
         r_bins = as_1d_float_array(r_bins, "r_bins")
         centers = radial_bin_centers(r_bins)
 
-        validate_interpolation_within_bounds(
-            r_bins, self.r[order], "r_bins"
-        )
+        validate_interpolation_within_bounds(r_bins, self.r[order], "r_bins")
 
         kernels = self._get_annular_kernel(order, r_bins)
 
-        weighted = (
-            pk1 * pk2 * self._covariance_fourier_weights(order)
-        )
+        weighted = pk1 * pk2 * self._covariance_fourier_weights(order)
 
         covariance = (kernels * weighted) @ kernels.T
 
@@ -658,9 +649,7 @@ class HankelMatrixZeros(HankelBase):
         )
 
         if r_bins is not None:
-            return self._project_spectra_to_bins(
-                pk1_eval, pk2_eval, order, r_bins
-            )
+            return self._project_spectra_to_bins(pk1_eval, pk2_eval, order, r_bins)
 
         return self._project_spectra_to_radial([pk1_eval, pk2_eval], order)
 

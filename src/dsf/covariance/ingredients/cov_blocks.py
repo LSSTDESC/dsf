@@ -41,7 +41,6 @@ __all__ = [
 ]
 
 
-
 def _covariance_on_requested_radius_grid(
     hankel: HankelTransform,
     r: Any,
@@ -98,8 +97,7 @@ def _annular_noise_covariance(
         or np.any(np.diff(edges) <= 0.0)
     ):
         raise ValueError(
-            "rp_bin_edges must contain at least two finite, positive, "
-            "strictly increasing edges."
+            "rp_bin_edges must contain at least two finite, positive, strictly increasing edges."
         )
 
     if not np.isfinite(amplitude) or amplitude < 0.0:
@@ -247,7 +245,6 @@ def delta_sigma_gm_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-
     p_g = pk_gg
     p_kappa = pk_mm * (rho_crit * omega_m) ** 2 * delta_pi_gm_squared_window
     p_gk = pk_gm * rho_crit * omega_m
@@ -265,12 +262,8 @@ def delta_sigma_gm_covariance(
         if not np.all(np.isfinite(total_galaxy_power)) or np.any(total_galaxy_power <= 0.0):
             raise ValueError("Total galaxy power must be finite and positive.")
 
-    analytical_binning = _use_analytical_binning(
-        hankel, rp_bin_edges, order, analytical_binning
-    )
-    use_analytical_noise = (
-        analytical_noise and analytical_binning and not taper
-    )
+    analytical_binning = _use_analytical_binning(hankel, rp_bin_edges, order, analytical_binning)
+    use_analytical_noise = analytical_noise and analytical_binning and not taper
 
     if use_analytical_noise:
         pair_noise = (
@@ -314,10 +307,7 @@ def delta_sigma_gm_covariance(
         if pair_shape_noise_amplitude is not None:
             p_ggkk = (
                 p_kappa
-                + (
-                    p_g * shape_delta_sigma_noise
-                    + shot_noise * pair_shape_noise_amplitude
-                )
+                + (p_g * shape_delta_sigma_noise + shot_noise * pair_shape_noise_amplitude)
                 / total_galaxy_power
             )
 
@@ -356,9 +346,7 @@ def delta_sigma_gm_covariance(
     if analytical_binning:
         return r_ggkk, cov
 
-    return _covariance_on_requested_radius_grid(
-        hankel, r_ggkk, cov, rp_bin_edges
-    )
+    return _covariance_on_requested_radius_grid(hankel, r_ggkk, cov, rp_bin_edges)
 
 
 def delta_sigma_gg_covariance(
@@ -423,15 +411,10 @@ def delta_sigma_gg_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-
     p_g = pk_gg
 
-    analytical_binning = _use_analytical_binning(
-        hankel, rp_bin_edges, order, analytical_binning
-    )
-    use_analytical_noise = (
-        analytical_noise and analytical_binning and not taper
-    )
+    analytical_binning = _use_analytical_binning(hankel, rp_bin_edges, order, analytical_binning)
+    use_analytical_noise = analytical_noise and analytical_binning and not taper
 
     if use_analytical_noise:
         r, cov = _project_covariance(
@@ -468,9 +451,7 @@ def delta_sigma_gg_covariance(
     if analytical_binning:
         return r, cov
 
-    return _covariance_on_requested_radius_grid(
-        hankel, r, cov, rp_bin_edges
-    )
+    return _covariance_on_requested_radius_grid(hankel, r, cov, rp_bin_edges)
 
 
 def delta_sigma_gm_gg_cross_covariance(
@@ -539,13 +520,10 @@ def delta_sigma_gm_gg_cross_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-
     p_g = pk_gg
     p_gk = pk_gm * rho_crit * omega_m
 
-    analytical_binning = _use_analytical_binning(
-        hankel, rp_bin_edges, order, analytical_binning
-    )
+    analytical_binning = _use_analytical_binning(hankel, rp_bin_edges, order, analytical_binning)
 
     r, cov = _project_covariance(
         hankel,
@@ -564,9 +542,7 @@ def delta_sigma_gm_gg_cross_covariance(
     if analytical_binning:
         return r, cov
 
-    return _covariance_on_requested_radius_grid(
-        hankel, r, cov, rp_bin_edges
-    )
+    return _covariance_on_requested_radius_grid(hankel, r, cov, rp_bin_edges)
 
 
 def joint_delta_sigma_covariance(

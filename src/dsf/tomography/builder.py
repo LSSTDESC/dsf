@@ -1,4 +1,4 @@
-"""Binny tomography inputs for Delta Sigma forecasts."""
+"""Lens and source tomography for galaxy-galaxy lensing forecasts."""
 
 from __future__ import annotations
 
@@ -30,7 +30,16 @@ __all__ = ["Tomography"]
 
 
 class Tomography:
-    """Prepare lens and source tomography using Binny."""
+    """Construct lens and source tomography using Binny.
+
+    Each population can be specified using a survey preset, a parent
+    redshift distribution with a tomography configuration, or
+    predefined tomographic bins.
+
+    Binny handles redshift distributions, binning, population
+    fractions, and bin pair selection. DSF supplements the
+    population statistics with theoretical survey volumes using CCL.
+    """
 
     def __init__(
         self,
@@ -40,14 +49,20 @@ class Tomography:
         overlap_threshold: float = 0.10,
         source_behind_lens: bool = True,
     ) -> None:
-        """Configure lens and source tomography.
+        """Configure lens and source populations.
 
         Args:
-            lens: Lens configuration using a Binny survey preset, parent n(z),
-                or predefined tomographic bins.
-            source: Source configuration using the same input conventions.
-            overlap_threshold: Maximum allowed lens-source distribution overlap.
-            source_behind_lens: Require source bin centers above lens bin centers.
+            lens: Binny survey preset or custom tomography configuration.
+                If None, use the DESI LRG sample.
+            source: Binny survey preset or custom tomography configuration.
+                If None, use the LSST Y1 source sample.
+            overlap_threshold: Maximum allowed distribution overlap
+                between lens and source bins, between zero and one.
+            source_behind_lens: Require the mean source redshift to
+                exceed the mean lens redshift.
+
+        Raises:
+            ValueError: If the overlap threshold is outside [0, 1].
         """
         self.lens = dict(lens) if lens is not None else {"survey": "desi", "sample": "lrg"}
         self.source = (
@@ -69,7 +84,18 @@ class Tomography:
 
     @staticmethod
     def _read_config(config: Mapping[str, Any] | str | Path) -> dict[str, Any]:
-        """Read tomography metadata from a Python dictionary or YAML file."""
+        """Read a custom tomography configuration.
+
+        Args:
+            config: Configuration mapping or path to a YAML file.
+
+        Returns:
+            Tomography configuration dictionary.
+
+        Raises:
+            ValueError: If the YAML content is not a mapping or the
+                tomography wrapper does not contain exactly one entry.
+        """
         if isinstance(config, Mapping):
             data = dict(config)
         else:
@@ -95,7 +121,29 @@ class Tomography:
 
     @classmethod
     def _build_sample(cls, config: Mapping[str, Any]) -> BinnyTomography:
-        """Build a survey, parent distribution, or predefined bins with Binny."""
+        """Construct a tomographic population using Binny.
+
+        Supported configurations are:
+
+        - ``survey``: Binny survey preset with optional overrides.
+        - ``z``, ``nz``, and ``config``: Parent redshift distribution
+          and tomography configuration.
+        - ``z``, ``bins``, and ``config``: Predefined tomographic
+          distributions with population metadata.
+
+        Predefined bins require number density information and
+        population fractions matching the original bin indices.
+
+        Args:
+            config: Population configuration.
+
+        Returns:
+            Binny tomography result with population and bin metadata.
+
+        Raises:
+            ValueError: If the configuration or required population
+                metadata are missing or invalid.
+        """
         config = dict(config)
 
         if "survey" in config:
@@ -209,17 +257,27 @@ class Tomography:
         area_deg2: float,
         h_ref: float | None = None,
     ) -> dict[str, Any]:
-        """Complete population statistics using nominal bin volumes.
+        r"""Complete population statistics using theoretical bin volumes.
+
+        Volumes are calculated from the nominal redshift bin edges
+        and survey area, rather than the support of each distribution.
 
         Args:
             result: Binny tomography result.
             population: Population statistics returned by Binny.
-            cosmo: CCL cosmology.
+            cosmo: Cosmology defining the comoving volumes.
             area_deg2: Survey area in square degrees.
-            h_ref: Reference little-h defining comoving units.
+            h_ref: Reference Hubble parameter defining comoving units.
+                If None, use the cosmology's h.
 
         Returns:
-            Population statistics including theoretical survey volumes.
+            Population statistics including volumes in
+            :math:`(\mathrm{Mpc}/h_{\rm ref})^3` and corresponding
+            galaxy counts and number densities.
+
+        Raises:
+            ValueError: If nominal bin edges or population inputs
+                are missing or invalid.
         """
         indices = sorted(result.bins)
         edges = result.metadata["bins"].get("bin_edges")
@@ -267,17 +325,38 @@ class Tomography:
         area_deg2: float | None = None,
         h_ref: float | None = None,
     ) -> TomographyInputs:
-        """Return tomography products for Delta Sigma forecasts.
+        """Prepare lens and source tomography for modelling and forecasts.
+
+        Constructs both populations with Binny, calculates distribution
+        statistics, selects bin pairs, and resolves population metadata.
+
+        Theoretical survey volumes and corresponding number densities
+        are calculated when both cosmology and survey area are supplied.
 
         Args:
-            cosmo: Cosmology used to calculate theoretical survey volumes.
+            cosmo: Cosmology defining theoretical survey volumes.
             area_deg2: Survey area in square degrees.
-            h_ref: Reference little-h for comoving units. Defaults to the
-                cosmology's h.
+            h_ref: Reference Hubble parameter defining comoving units.
+                If None, use the cosmology's h.
 
         Returns:
-            Tomographic distributions, metadata, population statistics,
-            and selected lens-source bin pairs.
+            Dictionary containing:
+
+            - ``lens_result``, ``source_result``: Binny tomography results.
+            - ``lens_shape_stats``, ``source_shape_stats``: Redshift
+              distribution statistics.
+            - ``lens_bin_centers``, ``source_bin_centers``: Mean
+              redshifts of the tomographic distributions.
+            - ``lens_population_stats``, ``source_population_stats``:
+              Population statistics for each sample.
+            - ``lens_metadata``, ``source_metadata``: Binny metadata.
+            - ``bin_pairs``: Selected (lens, source) bin index pairs.
+
+        Raises:
+            ValueError: If cosmology and survey area are not supplied
+                together, h_ref is supplied without a cosmology, or
+                population inputs are invalid.
+            RuntimeError: If no bin pairs satisfy the selection criteria.
         """
         if (cosmo is None) != (area_deg2 is None):
             raise ValueError("cosmo and area_deg2 must be provided together.")
@@ -374,7 +453,18 @@ class Tomography:
         lens_result: BinnyTomography,
         source_result: BinnyTomography,
     ) -> BinPairs:
-        """Select lens-source bin pairs using Binny."""
+        """Select lens-source bin pairs using Binny.
+
+        Applies the maximum overlap threshold and, when requested,
+        requires the mean source redshift to exceed the mean lens redshift.
+
+        Args:
+            lens_result: Lens tomography.
+            source_result: Source tomography.
+
+        Returns:
+            Selected (lens, source) pairs using the original bin indices.
+        """
         filters = [
             {
                 "name": "overlap_fraction",

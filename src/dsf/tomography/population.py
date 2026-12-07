@@ -1,4 +1,4 @@
-"""Complete tomographic population statistics."""
+"""Theoretical galaxy counts and tomographic number densities."""
 
 from __future__ import annotations
 
@@ -18,25 +18,46 @@ def complete_population_stats(
     h_ref: float = 1.0,
     h_input: float | None = None,
 ) -> dict[str, Any]:
-    """Complete population statistics using theoretical survey volumes.
+    r"""Complete population statistics using theoretical survey volumes.
 
-    Supplied comoving densities are converted from their input little-h
-    convention to the reference little-h convention of the theoretical
-    volumes. Original tabulated population quantities are retained.
-    Repeated completion uses the original population statistics rather
-    than previously derived densities and counts.
+    Galaxy counts are resolved from supplied comoving densities,
+    total counts, or angular densities, in that order.
+
+    Comoving densities are converted to the reference Hubble
+    convention using the factor
+    :math:`(h_{\rm input}/h_{\rm ref})^3`.
+
+    Original population statistics are retained so that repeated
+    completion does not compound density conversions.
 
     Args:
-        population: Population statistics returned by Binny.
-        volume_per_bin: Theoretical volumes in (Mpc/h)^3.
+        population: Population statistics returned by Binny or
+            previously completed by this function.
+        volume_per_bin: Theoretical volumes indexed by bin in
+            :math:`(\mathrm{Mpc}/h_{\rm ref})^3`.
         area_deg2: Survey area in square degrees.
-        h_ref: Reference little-h defining the theoretical volume units.
-        h_input: Little-h defining supplied comoving density units.
-            Defaults to h_ref when not specified.
+        h_ref: Reference Hubble parameter defining comoving units.
+        h_input: Hubble parameter defining supplied comoving density
+            units. Population metadata takes precedence. If neither
+            is supplied, use ``h_ref``.
 
     Returns:
-        Population statistics with theoretical volumes, galaxy counts,
-        angular densities, and comoving densities.
+        Population statistics including theoretical volumes,
+        galaxy counts, angular densities in
+        :math:`\mathrm{arcmin}^{-2}`, and comoving densities in
+        :math:`h_{\rm ref}^3/\mathrm{Mpc}^3`.
+
+        Original population statistics and available reference
+        quantities are retained.
+
+    Raises:
+        ValueError: If the survey area, volumes, Hubble parameters,
+            or resolved galaxy counts are invalid.
+
+    Notes:
+        Bins without supplied density or count information retain
+        their theoretical volume but have no derived population
+        quantities.
     """
     validate_positive_scalar(area_deg2, "area_deg2")
     area_arcmin2 = area_deg2 * 3600.0

@@ -4,6 +4,8 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
 ### Added
 - Analytical annular Bessel kernels for orders zero and two.
 - Exact integration of constant pure-noise covariance contributions.

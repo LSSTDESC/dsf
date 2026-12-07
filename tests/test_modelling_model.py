@@ -1067,3 +1067,38 @@ def test_model_rejects_invalid_tomographic_overrides(parameters):
 
     with pytest.raises(ValueError):
         model.resolve_parameters(tomography, **parameters)
+
+
+@pytest.mark.parametrize("concentration", ["Duffy08", "Diemer15"])
+@pytest.mark.parametrize("f_c", [0.5, 2.0])
+def test_baryonic_nla_consistency(grids, physical_cosmo, concentration, f_c):
+    """Tests that concentration rescaling preserves the NLA spectrum."""
+    model = Model(
+        **grids,
+        halo={"concentration": concentration},
+        galaxy_parameters={"log10Mmin_0": 12.5},
+        baryons={"f_c": 1.0},
+        intrinsic_alignments={"A_IA": 1.0},
+    )
+
+    baseline = model.power_spectra(physical_cosmo)
+    modified = model.power_spectra(physical_cosmo, f_c=f_c)
+
+    k = physical_cosmo["h"] * grids["k_array"]
+    a = grids["a_array"]
+
+    for name in ("pk_gm", "pk_gg", "pk_deltasigma"):
+        expected = baseline[name](k, a, cosmo=physical_cosmo)
+        actual = modified[name](k, a, cosmo=physical_cosmo)
+
+        assert np.all(np.isfinite(actual))
+        assert not np.allclose(actual, expected, rtol=1e-8, atol=0.0)
+
+    np.testing.assert_allclose(
+        modified["pk_gi"](k, a, cosmo=physical_cosmo),
+        baseline["pk_gi"](k, a, cosmo=physical_cosmo),
+        rtol=1e-8,
+        atol=0.0,
+    )
+
+    assert model.baryons == {"f_c": 1.0}

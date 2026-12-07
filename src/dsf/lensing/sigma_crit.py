@@ -1,8 +1,4 @@
-"""Critical-surface-density ingredients for theoretical galaxy-galaxy lensing.
-
-This module computes inverse comoving critical surface densities and effective
-source-noise conversion factors for lens-source tomographic bin pairs.
-"""
+"""Comoving critical surface densities and shape noise conversion factors."""
 
 from __future__ import annotations
 
@@ -33,21 +29,26 @@ def sigma_crit_inverse_comoving(
     *,
     h_ref: float | None = None,
 ) -> FloatArray:
-    """Return the inverse comoving critical surface density for one lens redshift.
+    r"""Compute inverse comoving critical surface density for one lens.
 
-    Sources behind the lens receive non-zero lensing efficiency. Sources at or
-    in front of the lens are assigned zero contribution.
+    Sources at or in front of the lens have zero lensing efficiency.
+    A lens at zero redshift also has zero efficiency.
 
     Args:
-        cosmo: CCL cosmology object.
-        z_lens: Lens redshift.
-        z_source: Source redshift grid.
+        cosmo: Cosmology.
+        z_lens: Nonnegative lens redshift.
+        z_source: Nonnegative source redshift grid.
         h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+            If None, use the cosmology's h.
 
     Returns:
-        Inverse comoving critical surface density in
-        ``pc^2 / (h Msun)`` evaluated on ``z_source``.
+        Inverse comoving critical surface density evaluated on
+        ``z_source``, in
+        :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)`.
+
+    Raises:
+        ValueError: If the redshifts or reference Hubble
+            parameter are invalid.
     """
     validate_finite_scalar(z_lens, "z_lens")
 
@@ -76,21 +77,26 @@ def sigma_crit_inverse_source_average(
     nz_source: FloatArray,
     h_ref: float | None = None,
 ) -> float:
-    """Return the source-averaged inverse comoving critical surface density.
+    r"""Average inverse comoving critical surface density over sources.
 
-    This averages the lensing efficiency for a fixed lens redshift over the
-    source redshift distribution.
+    The source distribution is normalized before integration,
+    including sources with zero lensing efficiency.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: Cosmology.
         z_lens: Lens redshift.
-        z_source: Source redshift grid.
+        z_source: Strictly increasing source redshift grid.
+        nz_source: Nonnegative source redshift distribution.
         h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
-        nz_source: Source redshift distribution.
+            If None, use the cosmology's h.
 
     Returns:
-        Source-averaged inverse comoving critical surface density.
+        Mean inverse critical surface density in
+        :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)`.
+
+    Raises:
+        ValueError: If the redshifts, distribution, normalization,
+            or reference Hubble parameter are invalid.
     """
     z_source_arr, nz_source_arr = validate_redshift_distribution(
         z_source,
@@ -111,21 +117,26 @@ def sigma_crit_squared_inverse_source_average(
     nz_source: FloatArray,
     h_ref: float | None = None,
 ) -> float:
-    """Return the source-averaged squared inverse comoving critical surface density.
+    r"""Average squared inverse comoving critical surface density over sources.
 
-    This averages the lensing efficiency squared for a fixed lens redshift over the
-    source redshift distribution.
+    The source distribution is normalized before integration.
+    This is the second moment, not the square of the first moment.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: Cosmology.
         z_lens: Lens redshift.
-        z_source: Source redshift grid.
+        z_source: Strictly increasing source redshift grid.
+        nz_source: Nonnegative source redshift distribution.
         h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
-        nz_source: Source redshift distribution.
+            If None, use the cosmology's h.
 
     Returns:
-        Source-averaged squared inverse comoving critical surface density.
+        Mean squared inverse critical surface density in
+        :math:`\mathrm{pc}^4/(h_{\rm ref}^2M_\odot^2)`.
+
+    Raises:
+        ValueError: If the redshifts, distribution, normalization,
+            or reference Hubble parameter are invalid.
     """
     z_source_arr, nz_source_arr = validate_redshift_distribution(
         z_source,
@@ -145,18 +156,30 @@ def _sigma_crit_inverse_grid(
     *,
     h_ref: float | None = None,
 ) -> FloatArray:
-    """Compute inverse critical surface densities on a lens-source grid.
+    r"""Compute inverse comoving critical surface densities on a pair grid.
+
+    Uses CCL angular diameter distances and physical constants:
+
+    .. math::
+
+        \Sigma_{\rm crit,com}^{-1}
+        = \frac{4\pi G}{c^2}
+          \frac{D_lD_{ls}}{a_l^2D_s}.
+
+    Foreground sources, coincident lens and source redshifts,
+    and lenses at zero redshift receive zero efficiency.
 
     Args:
-        cosmo: CCL cosmology object.
-        z_lens: Lens redshift grid.
-        z_source: Source redshift grid.
+        cosmo: Cosmology.
+        z_lens: Lens redshifts.
+        z_source: Source redshifts.
         h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+            If None, use the cosmology's h.
 
     Returns:
-        Inverse critical surface densities with shape
-        ``(n_lens, n_source)``.
+        Inverse comoving critical surface densities with shape
+        ``(n_lens, n_source)`` in
+        :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)`.
     """
     h = resolve_h(cosmo, h_ref)
     a_lens = 1.0 / (1.0 + z_lens)
@@ -210,36 +233,35 @@ def effective_squared_sigma_crit(
     nz_source: FloatArray,
     h_ref: float | None = None,
 ) -> float:
-    r"""Return the effective squared comoving critical surface density.
+    r"""Compute the effective squared comoving critical surface density.
 
-    The effective factor is defined as
+    Converts source shape noise into excess surface density
+    covariance units through
 
     .. math::
 
-       \Sigma_{\rm eff}^2
-       =
-       \left\langle\Sigma_{\rm crit}^{-2}\right\rangle_{l,s}^{-1}.
+        \Sigma_{\rm eff}^2 =
+        \left\langle\Sigma_{\rm crit}^{-2}\right\rangle_{l,s}^{-1}.
 
-    This factor converts source shape noise into excess surface density
-    covariance units.
+    Lens and source distributions are normalized independently.
 
     Args:
-        cosmo: CCL cosmology.
+        cosmo: Cosmology.
         z_lens: Lens redshift grid.
         nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
         nz_source: Source redshift distribution.
-        h_ref: Reference little-h defining the units. Defaults to the
-            value of the supplied cosmology.
+        h_ref: Reference Hubble parameter defining the units.
+            If None, use the cosmology's h.
 
     Returns:
         Effective squared critical surface density in
-        :math:`(hM_\odot/\mathrm{pc}^2)^2`.
+        :math:`(h_{\rm ref}M_\odot/\mathrm{pc}^2)^2`.
 
     Raises:
-        ValueError: If the redshift distributions are invalid or the
-            averaged squared inverse critical surface density is not
-            finite and positive.
+        ValueError: If the redshift distributions, normalizations,
+            or reference Hubble parameter are invalid, or the
+            averaged squared inverse density is not finite and positive.
     """
     z_lens_arr, nz_lens_arr = validate_redshift_distribution(
         z_lens,

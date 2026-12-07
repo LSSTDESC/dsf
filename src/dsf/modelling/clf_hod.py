@@ -1,4 +1,8 @@
-"""Cacciato conditional luminosity function halo occupation profile."""
+"""Halo occupation modelling with conditional luminosity functions.
+
+Connect the Cacciato conditional luminosity functions implemented in
+LFKit to the halo occupation profile infrastructure provided by CCL.
+"""
 
 from __future__ import annotations
 
@@ -10,21 +14,53 @@ from lfkit.lf.models.cacciato import (
     cacciato_satellite_clf,
 )
 
+from dsf.utils.types import FloatArray, FloatLike
+
 __all__ = ["HaloProfileCacciato"]
 
 
 class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
-    """Halo occupation profile derived from the Cacciato CLF.
+    r"""Halo occupation profile derived from the Cacciato CLF.
 
-    Central and satellite occupations are obtained by integrating
-    their conditional luminosity functions over an absolute
-    magnitude interval.
+    Integrate the central and satellite conditional luminosity functions
+    of :cite:t:`Cacciato_2013` over an absolute magnitude interval using
+    the `LFKit implementation
+    <https://github.com/cosmology-kit/lfkit/blob/main/src/lfkit/lf/models/cacciato.py>`_.
 
-    Satellite occupations are unconditional, with independent
-    central selection and Poisson satellite counts.
+    Args:
+        mass_def: Halo mass definition.
+        concentration: Concentration mass relation.
+        m_bright: Bright absolute magnitude limit.
+        m_faint: Faint absolute magnitude limit.
+        h_ref: Positive reference Hubble parameter defining the
+            halo mass convention.
+        log_m1: Log10 characteristic halo mass in
+            :math:`h_{\mathrm{ref}}^{-1} M_\odot`.
+        log_l0: Log10 central luminosity normalization.
+        gamma1: Low-mass slope of the central luminosity relation.
+        gamma2: High-mass slope of the central luminosity relation.
+        sigma_c: Scatter in central log10 luminosity in dex.
+        alpha_s: Satellite faint-end slope.
+        b0: Constant satellite log-normalization coefficient.
+        b1: Linear satellite log-normalization coefficient.
+        b2: Quadratic satellite log-normalization coefficient.
+        luminosity_fraction: Satellite-to-central characteristic
+            luminosity ratio.
+        m_reference: Magnitude corresponding to unit reference luminosity.
+        bg_0: Satellite-to-NFW scale radius ratio.
+        bmax_0: Satellite truncation-to-halo overdensity radius ratio.
+        n_m: Number of magnitude integration points.
 
-    Halo masses supplied by CCL are converted from Msun to
-    h_ref^-1 Msun before evaluating the CLF.
+    Raises:
+        ValueError: If the reference Hubble parameter or magnitude
+            limits are invalid.
+
+    Notes:
+        Central selection and satellite counts are independent, with
+        Bernoulli central and Poisson satellite occupations.
+        CCL halo masses are multiplied by ``h_ref`` before CLF evaluation.
+        The occupations have no explicit scale factor dependence.
+        Spatial profiles and occupation moments are inherited from CCL.
     """
 
     __repr_attrs__ = __eq_attrs__ = (
@@ -60,8 +96,8 @@ class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
     def __init__(
         self,
         *,
-        mass_def,
-        concentration,
+        mass_def: ccl.halos.MassDef | str,
+        concentration: ccl.halos.Concentration,
         m_bright: float,
         m_faint: float,
         h_ref: float,
@@ -79,7 +115,8 @@ class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
         bg_0: float = 1.0,
         bmax_0: float = 1.0,
         n_m: int = 512,
-    ):
+    ) -> None:
+        """Initialize the CLF parameters and inherited CCL halo occupation profile."""
         if not np.isfinite(h_ref) or h_ref <= 0:
             raise ValueError("h_ref must be finite and positive.")
 
@@ -114,8 +151,13 @@ class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
             bmax_0=bmax_0,
         )
 
-    def _Nc(self, M, a):
-        """Return the mean selected central occupation."""
+    def _Nc(self, M: FloatLike, a: float) -> FloatArray:
+        """Compute the mean central occupation within the magnitude interval.
+
+        Args:
+            M: Halo masses in solar masses.
+            a: Scale factor, unused by the CLF.
+        """
         return conditional_number_density(
             np.asarray(M) * self.h_ref,
             conditional_lf=cacciato_central_clf,
@@ -132,8 +174,13 @@ class HaloProfileCacciato(ccl.halos.HaloProfileHOD):
             },
         )
 
-    def _Ns(self, M, a):
-        """Return the mean selected satellite occupation."""
+    def _Ns(self, M: FloatLike, a: float) -> FloatArray:
+        """Compute the unconditional mean satellite occupation.
+
+        Args:
+            M: Halo masses in solar masses.
+            a: Scale factor, unused by the CLF.
+        """
         return conditional_number_density(
             np.asarray(M) * self.h_ref,
             conditional_lf=cacciato_satellite_clf,

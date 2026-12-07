@@ -8,7 +8,6 @@ from typing import Any
 
 import numpy as np
 import pyccl as ccl
-from numpy.typing import NDArray
 
 from dsf.modelling.halo import (
     build_halo_components,
@@ -18,7 +17,7 @@ from dsf.modelling.halo import (
 from dsf.modelling.intrinsic_alignments import pk2d_nla
 from dsf.utils.converters import resolve_h
 from dsf.utils.interpolators import evaluate_redshift_dependent
-from dsf.utils.types import TomographicParameter
+from dsf.utils.types import FloatArray, TomographicParameter
 from dsf.utils.validators import (
     validate_finite_scalar,
     validate_pk2d_grids,
@@ -47,13 +46,22 @@ _MAG_PARAMETERS = {"alpha_lens"}
 
 
 class Model:
-    """Configure the physical model for galaxy-galaxy lensing."""
+    """Configure the physical model for galaxy-galaxy lensing.
+
+    Construct halo model spectra using CCL, with optional baryonic
+    concentration rescaling, intrinsic alignments, and lens
+    magnification.
+
+    Models can be configured through halo prescriptions and galaxy
+    profile parameters, or through explicitly supplied CCL halo
+    components. These construction modes are mutually exclusive.
+    """
 
     def __init__(
         self,
         *,
-        k_array: NDArray[np.float64],
-        a_array: NDArray[np.float64],
+        k_array: FloatArray,
+        a_array: FloatArray,
         halo: Mapping[str, Any] | None = None,
         galaxy_parameters: Mapping[str, Any] | None = None,
         galaxy_profile_class: type[ccl.halos.HaloProfile] | None = None,
@@ -69,40 +77,55 @@ class Model:
         intrinsic_alignments: Mapping[str, Any] | None = None,
         magnification: Mapping[str, Any] | None = None,
     ) -> None:
-        """Initialize the physical model.
+        r"""Initialize the physical model.
 
         Args:
-            k_array: Wavenumber grid in h/Mpc.
-            a_array: Scale-factor grid.
-            halo: Native CCL halo prescription configuration.
-            galaxy_parameters: HOD profile parameters. Logarithmic mass parameters
-                are expressed in log10(Msun/h). Omitted parameters retain
-                their native CCL defaults.
+            k_array: Comoving wavenumbers in
+                :math:`h_{\mathrm{ref}}\,\mathrm{Mpc}^{-1}`.
+            a_array: Scale factor grid.
+            halo: CCL halo prescriptions specified by ``mass_def``,
+                ``mass_function``, ``halo_bias``, and ``concentration``.
+            galaxy_parameters: Galaxy profile parameters.
+                Omitted parameters retain their constructor defaults.
             galaxy_profile_class: Galaxy profile constructor.
-                Defaults to the native CCL HOD profile.
-                Constructors accepting h_ref receive the resolved reference
-                Hubble parameter during power-spectrum construction.
+                If None, use the native CCL HOD profile.
+                Constructors accepting ``h_ref`` receive its resolved value.
             galaxy_2pt_class: Galaxy two-point profile constructor.
-                Defaults to Profile2ptHOD for the native HOD profile.
+                If None, use CCL's HOD two-point profile.
+                Required for custom galaxy profiles.
             galaxy_2pt_parameters: Fixed two-point profile parameters.
-            forecast_parameters: Explicit continuous galaxy profile parameters.
-                Required to enable parameter forecasting for custom profiles.
-            log_mass_parameters: Galaxy parameters expressed in log10(Msun/h).
-                Defaults to the standard HOD mass intercepts for native HOD.
-                Custom profile parameters otherwise retain native units.
-            hmc: Native CCL halo-model calculator.
-            matter_profile: Native CCL matter profile.
-            galaxy_profile: Native CCL galaxy profile.
-            galaxy_2pt: Native CCL galaxy two-point profile.
-            baryons: Baryonic concentration rescaling parameters.
-                If None, baryonic modifications are disabled.
-            intrinsic_alignments: Nonlinear alignment parameters.
-                If None, intrinsic alignments are disabled.
-            magnification: Lens magnification parameters. The dimensionless
-                number-count slope alpha_lens may be shared, specified per
-                lens bin, or tabulated as a function of redshift.
-                Defaults to unity when enabled without an explicit slope.
-                If None, lens magnification is disabled.
+            forecast_parameters: Continuous galaxy profile parameters
+                available for forecasting. Custom profiles require an
+                explicit selection.
+            log_mass_parameters: Parameters expressed as base-10
+                logarithms of masses in
+                :math:`h_{\mathrm{ref}}^{-1}M_\odot`.
+                For the native HOD, these are the standard mass intercepts
+                unless explicitly overridden.
+            hmc: Preconstructed CCL halo model calculator.
+            matter_profile: Preconstructed matter profile.
+            galaxy_profile: Preconstructed galaxy profile.
+            galaxy_2pt: Preconstructed galaxy two-point profile.
+            baryons: Baryonic concentration rescaling through ``f_c``.
+            intrinsic_alignments: NLA configuration with ``A_IA``,
+                ``C1rhocrit``, and ``b_g``. If ``b_g`` is omitted,
+                calculate the galaxy bias from the halo model.
+            magnification: Lens magnification configuration with
+                ``alpha_lens``. An omitted slope is set to unity.
+
+        Raises:
+            ValueError: If the grids or configuration are invalid,
+                native halo components are incomplete or combined with
+                model configuration, a custom profile lacks a two-point
+                constructor, or parameter names are unknown or ambiguous.
+
+        Notes:
+            Systematics are disabled when their configuration is None.
+            Alignment amplitudes and magnification slopes may be shared,
+            redshift-dependent, or specified per tomographic bin.
+
+            Explicitly supplied CCL components do not support model
+            parameter overrides or additional systematics configuration.
         """
         k_arr, a_arr = validate_pk2d_grids(k_array, a_array)
 
@@ -246,7 +269,16 @@ class Model:
         allowed: set[str],
         name: str,
     ) -> None:
-        """Validate the names of model parameters."""
+        """Validate the names of model parameters.
+
+        Args:
+            parameters: Configured parameter values.
+            allowed: Supported parameter names.
+            name: Model component name used in error messages.
+
+        Raises:
+            ValueError: If any parameter name is unsupported.
+        """
         unknown = set(parameters) - allowed
 
         if unknown:
@@ -254,7 +286,10 @@ class Model:
 
     @property
     def forecastable_parameters(self) -> frozenset[str]:
-        """Return continuous parameters of the enabled model components."""
+        """Continuous parameters available for forecasting.
+
+        Empty when preconstructed CCL halo components are supplied.
+        """
         if self._native_halo:
             return frozenset()
 
@@ -278,12 +313,12 @@ class Model:
         """Validate the names of varied physical model parameters.
 
         Args:
-            names: Physical parameter names, including named tomographic
-                parameter overrides.
+            names: Parameter names, including ``A_IA_<index>`` and
+                ``alpha_lens_<index>`` for tomographic overrides.
 
         Raises:
-            ValueError: If parameters are unknown, disabled, non-forecastable,
-                or combine shared and per-bin overrides.
+            ValueError: If parameters are unknown, disabled,
+                non-forecastable, or combine shared and per-bin overrides.
         """
         unknown = set(names) - self.forecastable_parameters
 
@@ -324,18 +359,21 @@ class Model:
     ) -> dict[str, ccl.Pk2D]:
         """Construct power spectra for tomographic lensing observables.
 
-        Intrinsic alignment spectra use unit alignment amplitude so that
+        Intrinsic alignment spectra use unit alignment amplitude so
         population-dependent amplitudes can be applied during projection.
 
         Args:
-            cosmo: Cosmology defining the physical power spectra.
+            cosmo: Cosmology.
             tomography: Lens and source tomography products.
             h_ref: Reference Hubble parameter defining the input units.
-                Defaults to the supplied cosmology's h.
-            **parameters: Physical parameter overrides.
+                If None, use the cosmology's h.
+            **parameters: Physical parameter overrides, including
+                named tomographic overrides.
 
         Returns:
-            Power spectra as CCL Pk2D objects in native CCL units.
+            Spectra following the conventions of
+            :meth:`power_spectra`, with unit alignment amplitude
+            when intrinsic alignments are enabled.
 
         Raises:
             ValueError: If physical parameter overrides are invalid.
@@ -356,22 +394,24 @@ class Model:
     ) -> dict[str, Any]:
         """Resolve physical parameter overrides for tomographic populations.
 
-        Shared parameters retain their configured redshift dependence.
-        Named per-bin overrides replace the corresponding population
-        parameter with a constant value.
-
         Args:
             tomography: Lens and source tomography products.
-            **parameters: Physical parameter overrides, including named
-                source-bin IA amplitudes and lens-bin magnification slopes.
+            **parameters: Physical parameter overrides, including
+                ``A_IA_<index>`` for source bins and
+                ``alpha_lens_<index>`` for lens bins.
 
         Returns:
-            Physical parameter overrides with named tomographic parameters
-            represented as mappings of bin indices to parameter values.
+            Resolved overrides with named tomographic parameters
+            represented as mappings of original bin indices to values.
 
         Raises:
             ValueError: If parameters are unknown, disabled, ambiguous,
                 or refer to invalid tomographic bins.
+
+        Notes:
+            Per-bin overrides replace the corresponding population
+            parameter with a constant while retaining the configured
+            values for other bins.
         """
         resolved = dict(parameters)
 
@@ -471,20 +511,37 @@ class Model:
         unit_ia: bool = False,
         **parameters: Any,
     ) -> dict[str, ccl.Pk2D]:
-        """Construct the configured power spectra.
+        r"""Construct the configured three-dimensional power spectra.
 
         Args:
-            cosmo: CCL cosmology.
-            h_ref: Reference Hubble parameter defining the units.
-                Defaults to the cosmology's h.
-            unit_ia: Whether to construct the galaxy-intrinsic spectrum
-                with unit intrinsic alignment amplitude. Defaults to False.
-            **parameters: Parameter overrides for enabled model components.
-                Magnification parameters are accepted but do not modify
-                the three-dimensional power spectra.
+            cosmo: Cosmology.
+            h_ref: Reference Hubble parameter defining the input
+                wavenumber and mass conventions.
+                If None, use the cosmology's h.
+            unit_ia: Use unit intrinsic alignment amplitude.
+            **parameters: Parameter overrides for enabled components.
+                Magnification overrides do not modify these spectra.
 
         Returns:
-            Power spectra in native CCL units.
+            Spectra in native CCL units, indexed by:
+
+            - ``pk_gm``: Galaxy-matter spectrum in cubic Mpc.
+            - ``pk_gg``: Galaxy-galaxy spectrum in cubic Mpc.
+            - ``pk_deltasigma``: Galaxy-matter spectrum weighted by
+              the present-day comoving mean matter density, in solar masses.
+            - ``pk_gi``: Galaxy-intrinsic spectrum in cubic Mpc,
+              included when the effective alignment amplitude is nonzero.
+
+        Raises:
+            ValueError: If parameter overrides are invalid, native halo
+                components receive overrides, or per-bin alignment
+                amplitudes are supplied without unit-amplitude modelling.
+
+        Notes:
+            Wavenumbers are multiplied by ``h_ref`` and explicitly
+            supplied logarithmic mass parameters designated for conversion
+            are shifted by :math:`-\log_{10}(h_{\mathrm{ref}})`
+            before constructing the CCL components.
         """
         if self._native_halo and parameters:
             raise ValueError("Native halo parameter overrides are not supported yet.")

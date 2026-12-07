@@ -1,4 +1,4 @@
-"""Useful unit and cosmology conversions."""
+"""Unit conversions and cosmological parameter utilities."""
 
 from __future__ import annotations
 
@@ -29,11 +29,7 @@ __all__ = [
 
 
 def arcmin2_per_steradian() -> float:
-    """Return the number of square arcminutes in one steradian.
-
-    Returns:
-        Number of square arcminutes in one steradian.
-    """
+    """Return the number of square arcminutes in one steradian."""
     return float((180.0 * 60.0 / np.pi) ** 2)
 
 
@@ -42,66 +38,53 @@ def deg2_to_arcmin2(area_deg2: float) -> float:
 
     Args:
         area_deg2: Area in square degrees.
-
-    Returns:
-        Area in square arcminutes.
     """
     return float(area_deg2 * 60.0**2)
 
 
-def scale_factor_to_redshift(a: FloatLike) -> FloatLike:
+def scale_factor_to_redshift(a: FloatLike) -> FloatArray:
     """Convert scale factor to redshift.
 
     Args:
-        a: Scale factor or array of scale factors.
+        a: Cosmological scale factor.
 
     Returns:
-        Redshift or array of redshifts.
+        Redshift values preserving the input shape.
     """
     return np.asarray(1.0 / np.asarray(a, dtype=float) - 1.0, dtype=float)
 
 
-def redshift_to_scale_factor(z: FloatLike) -> FloatLike:
+def redshift_to_scale_factor(z: FloatLike) -> FloatArray:
     """Convert redshift to scale factor.
 
     Args:
-        z: Redshift or array of redshifts.
+        z: Cosmological redshift.
 
     Returns:
-        Scale factor or array of scale factors.
+        Scale factors preserving the input shape.
     """
     return np.asarray(1.0 / (1.0 + np.asarray(z, dtype=float)), dtype=float)
 
 
 def speed_of_light_mpc_per_s() -> float:
-    """Return the speed of light in Mpc/s.
-
-    Returns:
-        Speed of light in Mpc/s.
-    """
+    """Return the CCL speed of light constant in Mpc/s."""
     return float((ccl.physical_constants["CLIGHT"] * u.m / u.s).to(u.Mpc / u.s).value)
 
 
 def hubble_constant_per_s_per_mpc(h: float) -> u.Quantity:
-    """Return the Hubble constant as an Astropy quantity.
+    """Return the Hubble constant in km/s/Mpc.
 
     Args:
-        h: Reduced Hubble parameter.
-
-    Returns:
-        Hubble constant in km/s/Mpc.
+        h: Dimensionless Hubble parameter.
     """
     return h * 100.0 * u.km / u.s / u.Mpc
 
 
 def hubble_over_c_cubed(h: float) -> float:
-    """Return :math:`(H_0 / c)^3` in inverse cubic Mpc.
+    """Compute :math:`(H_0/c)^3` in inverse cubic Mpc.
 
     Args:
-        h: Reduced Hubble parameter.
-
-    Returns:
-        Value of :math:`(H_0 / c)^3` in :math:`Mpc^{-3}`.
+        h: Dimensionless Hubble parameter.
     """
     h0 = hubble_constant_per_s_per_mpc(h)
     c_mpc_per_s = speed_of_light_mpc_per_s() * u.Mpc / u.s
@@ -112,17 +95,22 @@ def hubble_over_c_cubed(h: float) -> float:
 def comoving_delta_sigma_to_proper(
     func: Callable[..., FloatArray],
 ) -> Callable[..., FloatArray]:
-    """Convert a comoving Delta Sigma function to a proper Delta Sigma function.
+    r"""Convert a comoving Delta Sigma function to proper coordinates.
 
-    The wrapped function should accept comoving projected radius ``r`` and scale
-    factor ``a``. The returned wrapper accepts proper projected radius ``r`` and
-    returns proper :math:`\\Delta\\Sigma`.
+    The transformation is
+
+    .. math::
+
+        \Delta\Sigma_{\rm proper}(R,a)
+        = a^{-2}\Delta\Sigma_{\rm comoving}(R/a,a).
 
     Args:
-        func: Function computing comoving :math:`\\Delta\\Sigma`.
+        func: Comoving Delta Sigma function accepting projected
+            radius and scale factor.
 
     Returns:
-        Function computing proper :math:`\\Delta\\Sigma`.
+        Wrapped function accepting proper projected radius and
+        scale factor. Additional arguments are forwarded unchanged.
     """
 
     def wrapper(
@@ -131,7 +119,14 @@ def comoving_delta_sigma_to_proper(
         *args: object,
         **kwargs: object,
     ) -> FloatArray:
-        """Wrap comoving Delta Sigma function."""
+        """Evaluate proper Delta Sigma at the requested radius.
+
+        Args:
+            r: Proper projected radius.
+            a: Scale factor.
+            *args: Additional positional arguments.
+            **kwargs: Additional keyword arguments.
+        """
         r = np.asarray(r, dtype=float)
 
         comoving_result = func(r / a, a, *args, **kwargs)
@@ -142,15 +137,18 @@ def comoving_delta_sigma_to_proper(
 
 
 def critical_density_h(cosmo: ccl.Cosmology, *, h: float | None = None) -> float:
-    """Return the present-day critical density in h-scaled units.
+    r"""Compute the present-day critical density in reference Hubble units.
 
     Args:
-        cosmo: CCL cosmology object.
-        h: Optional dimensionless Hubble parameter. If omitted, it is read from
-            ``cosmo``.
+        cosmo: Cosmology.
+        h: Reference Hubble parameter. If None, use the cosmology's h.
 
     Returns:
-        Critical density in ``(Msun/h) / (Mpc/h)^3``.
+        Critical density in
+        :math:`(M_\odot/h)/(\mathrm{Mpc}/h)^3`.
+
+    Raises:
+        ValueError: If the reference Hubble parameter is invalid.
     """
     h_value = resolve_h(cosmo, h)
 
@@ -162,15 +160,18 @@ def projected_critical_density_h(
     *,
     h: float | None = None,
 ) -> float:
-    """Return critical density in projected Delta Sigma units.
+    r"""Express the critical density in Delta Sigma projection units.
 
     Args:
-        cosmo: CCL cosmology object.
-        h: Optional dimensionless Hubble parameter. If omitted, it is read from
-            ``cosmo``.
+        cosmo: Cosmology.
+        h: Reference Hubble parameter. If None, use the cosmology's h.
 
     Returns:
-        Critical density in ``(h Msun/pc^2) / (Mpc/h)``.
+        Critical density in
+        :math:`(h M_\odot/\mathrm{pc}^2)/(\mathrm{Mpc}/h)`.
+
+    Raises:
+        ValueError: If the reference Hubble parameter is invalid.
     """
     rho_crit = critical_density_h(cosmo, h=h)
 
@@ -179,20 +180,24 @@ def projected_critical_density_h(
 
 def comoving_distance_h(
     cosmo: ccl.Cosmology,
-    z: float | FloatArray,
+    z: FloatLike,
     *,
     h_ref: float | None = None,
-) -> float | FloatArray:
-    """Return the comoving radial distance in Mpc/h.
+) -> FloatLike:
+    r"""Compute the comoving radial distance using CCL.
 
     Args:
-        cosmo: Cosmology used to evaluate the distance.
-        z: Redshift value or array of redshift values.
-        h_ref: Reference Hubble parameter defining the distance units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        cosmo: Cosmology.
+        z: Redshift values.
+        h_ref: Reference Hubble parameter. If None, use the
+            cosmology's h.
 
     Returns:
-        Comoving radial distance in Mpc/h.
+        Distance in :math:`\mathrm{Mpc}/h_{\mathrm{ref}}`,
+        preserving the input shape.
+
+    Raises:
+        ValueError: If the reference Hubble parameter is invalid.
     """
     z_arr = np.asarray(z, dtype=float)
     h = resolve_h(cosmo, h_ref)
@@ -208,14 +213,14 @@ def comoving_distance_h(
 
 
 def resolve_h(cosmo: ccl.Cosmology, h: float | None) -> float:
-    """Return the supplied Hubble parameter or read it from the CCL cosmology.
+    """Resolve the reference Hubble parameter.
 
     Args:
-        cosmo: CCL cosmology object.
-        h: Dimensionless Hubble parameter.
+        cosmo: Cosmology.
+        h: Reference Hubble parameter. If None, use the cosmology's h.
 
-    Returns:
-        Hubble parameter or read it from the CCL cosmology.
+    Raises:
+        ValueError: If the resolved value is not finite and positive.
     """
     if h is None:
         h = float(cosmo["h"])
@@ -228,7 +233,20 @@ def resolve_omega_m(
     cosmo: ccl.Cosmology,
     omega_m: float | None,
 ) -> float:
-    """Return supplied Omega_m or read it from the CCL cosmology."""
+    """Resolve the present-day matter density parameter.
+
+    Args:
+        cosmo: Cosmology.
+        omega_m: Explicit matter density parameter. If None, use
+            the cosmology's Omega_m.
+
+    Raises:
+        ValueError: If the resolved value is not finite and positive.
+
+    Notes:
+        If Omega_m is unavailable, use the sum of Omega_c and
+        Omega_b. This fallback excludes massive neutrinos.
+    """
     if omega_m is not None:
         omega_m_float = float(omega_m)
         validate_positive_scalar(omega_m_float, "omega_m")

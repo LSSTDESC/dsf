@@ -1,14 +1,8 @@
 """Direct matrix Hankel transforms for projected radial statistics.
 
-This module provides the ``HankelMatrixDirect`` class, which converts
-Fourier-space spectra into projected radial-space quantities using precomputed
-Hankel operator grids along a predefined radial grid. It is useful for computing
-projected correlation functions, covariance matrices, and higher-order
-radial tensors that appear in weak-lensing and Delta Sigma calculations.
-
-This class inherits from ``HankelMatrixZeros`` in order to reuse the
-public matrix API. However, the grid construction and projection methods are
-overridden.
+Uses logarithmically spaced Fourier and radial grids with trapezoidal
+quadrature in log wavenumber. Inherits the matrix projection interface
+from HankelMatrixZeros.
 """
 
 from __future__ import annotations
@@ -33,13 +27,11 @@ from dsf.utils.validators import (
 
 
 class HankelMatrixDirect(HankelMatrixZeros):
-    """Project Fourier-space spectra into radial-space statistics.
+    r"""Project Fourier-space spectra into radial statistics.
 
-    The class builds Bessel-function grids for the requested orders and uses
-    them to evaluate projected radial quantities. A single input spectrum gives
-    a projected correlation-like statistic, two spectra give a projected
-    covariance matrix, and three spectra give a projected third-order radial
-    tensor.
+    Uses logarithmic Fourier and radial grids with trapezoidal quadrature.
+    Supports projected correlations from one spectrum and covariance
+    projections from two spectra.
 
     The input r and k ranges must have reciprocal units such that
     :math:`r \\times k` is dimensionless.
@@ -67,6 +59,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         orders: Iterable[float | int] = (0, 2),
         radial_weight_method: RadialWeightMethod = "voronoi",
     ) -> None:
+        """Initialize the direct matrix transform and precompute its grids."""
         self.r_min = float(r_min)
         self.r_max = float(r_max)
         self.k_min = float(k_min)
@@ -87,9 +80,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         self.k: dict[float | int, FloatArray] = {}
         self.r: dict[float | int, FloatArray] = {}
         self.j: dict[float | int, FloatArray] = {}
-        self._annular_kernels: dict[
-            float | int, tuple[FloatArray, FloatArray]
-        ] = {}
+        self._annular_kernels: dict[float | int, tuple[FloatArray, FloatArray]] = {}
         self.j_t: dict[float | int, FloatArray] = {}
         self.weights: dict[float | int, FloatArray] = {}
 
@@ -116,7 +107,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         self._validate_orders()
 
     def _build_grid(self, order: float | int) -> None:
-        """Build the radial and wavenumber grid for one Bessel order.
+        """Build logarithmic grids and Fourier quadrature weights.
 
         Args:
             order: Bessel order used by the projected statistic.
@@ -154,7 +145,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
         spectra: list[FloatArray],
         order: float | int,
     ) -> tuple[FloatArray, FloatArray]:
-        """Project one or more spectra into radial-space statistics.
+        """Project one or two spectra using direct matrix quadrature.
 
         Args:
             spectra: Spectra evaluated on the internal wavenumber grid.
@@ -165,7 +156,8 @@ class HankelMatrixDirect(HankelMatrixZeros):
             one spectrum, or (n_r, n_r) for two spectra.
 
         Raises:
-            ValueError: If the number of spectra is not 1 or 2.
+            ValueError: If the spectra have incompatible shapes or their
+                number is not one or two.
         """
         self._check_order(order)
 

@@ -1,19 +1,13 @@
-r"""Excess surface density profiles for galaxy-galaxy lensing.
+r"""Theoretical excess surface density data vectors.
 
-This module evaluates the projected excess surface density,
+Provides single-redshift profiles, lens population averages, and
+pair-weighted tomographic observables from CCL power spectra.
 
-.. math::
+The tomographic observable accounts for source redshift uncertainties
+and can include intrinsic alignments and lens magnification.
 
-    \Delta\Sigma(R, z) = \bar{\Sigma}(<R, z) - \Sigma(R, z),
-
-from CCL ``Pk2D`` objects using a second-order Hankel transform.
-The main use case is the galaxy-galaxy lensing observable around a lens
-sample, optionally averaged over a lens-bin redshift distribution.
-
-The returned profiles use projected comoving radii in Mpc/h and are reported in
-:math:`h M_\odot / \mathrm{pc}^2`. Any conversion between comoving and proper
-surface-density conventions should be applied consistently at the likelihood
-or data-vector level.
+All calculations use comoving quantities and a consistent reference
+dimensionless Hubble parameter, :math:`h_{\rm ref}`.
 """
 
 from __future__ import annotations
@@ -52,21 +46,23 @@ __all__ = ["DataVector", "stellar_point_mass_delta_sigma"]
 
 
 class DataVector:
-    r"""Calculate excess surface density profiles from a 3D matter profile.
+    r"""Calculate theoretical excess surface density data vectors.
 
-    The calculator evaluates
+    The gravitational excess surface density is defined as
 
     .. math::
 
-        \Delta\Sigma(R, z) = \bar{\Sigma}(<R, z) - \Sigma(R, z),
+        \Delta\Sigma(R,z) =
+        \bar{\Sigma}(<R,z) - \Sigma(R,z).
 
-    where :math:`\Sigma(R, z)` is the projected surface density and
-    :math:`\bar{\Sigma}(<R, z)` is its mean within projected radius
-    :math:`R`.
+    The gravitational signal is obtained from a density-weighted
+    galaxy-matter power spectrum supplied through a configured
+    DSF model, a precomputed CCL ``Pk2D``, or a custom function.
 
-    The underlying 3D density profile is supplied through a DSF model,
-    a precomputed density-weighted CCL ``Pk2D`` object, or a custom
-    power-spectrum function.
+    Single-redshift profiles and lens population averages include
+    only the gravitational contribution. Stacked tomographic data
+    vectors additionally account for source redshift uncertainties,
+    intrinsic alignments, and lens magnification when configured.
     """
 
     def __init__(
@@ -79,19 +75,24 @@ class DataVector:
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
-        """Initialize the calculator with a density profile.
+        r"""Initialize the data vector calculator.
+
+        Supply exactly one of ``model``, ``pk2d``, or ``pk2d_func``.
 
         Args:
             pk2d_func: Custom function returning a density-weighted
-                CCL power spectrum.
+                CCL power spectrum in native CCL units.
             model: Configured DSF physical model.
             pk2d: Precomputed density-weighted CCL power spectrum.
-            pk_gi: Optional precomputed galaxy-intrinsic cross-spectrum
-                in native CCL units. Requires ``pk2d``.
+            pk_gi: Precomputed galaxy-intrinsic cross-spectrum in
+                native CCL units, including its physical alignment
+                amplitude. Requires ``pk2d``.
             taper: Whether to taper spectra before radial projection.
-                Defaults to False.
-            taper_kwargs: Optional spectrum taper settings.
-                Wavenumber limits are expressed in h/Mpc.
+            taper_kwargs: Spectrum taper settings, with wavenumber
+                limits in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+
+        Raises:
+            ValueError: If the modelling inputs are incompatible.
         """
         if sum(value is not None for value in (pk2d_func, model, pk2d)) != 1:
             raise ValueError("Supply exactly one of model, pk2d, or pk2d_func.")
@@ -117,11 +118,15 @@ class DataVector:
 
         Args:
             cosmo: CCL cosmology.
-            h_ref: Reference Hubble parameter defining the model units.
+            h_ref: Reference dimensionless Hubble parameter.
             **parameters: Physical model parameter overrides.
 
         Returns:
-            Density-weighted CCL power spectrum.
+            Density-weighted CCL power spectrum in native CCL units.
+
+        Raises:
+            ValueError: If parameters are supplied with a precomputed
+                spectrum.
         """
         if self.model is not None:
             return self.model.power_spectra(
@@ -145,19 +150,21 @@ class DataVector:
         cosmo: ccl.Cosmology,
         h_ref: float,
     ) -> NDArray[np.float64]:
-        r"""Evaluate the excess surface density from a CCL power spectrum.
+        r"""Evaluate and validate a gravitational excess surface density profile.
 
         Args:
-            profile: Standalone excess surface density projection.
-            r: Projected comoving radii in Mpc/h.
-            a: Scale factor at which the lensing profile is evaluated.
-            cosmo: CCL cosmology object.
-            h_ref: Reference Hubble parameter defining the radius and
-                surface-density units.
+            profile: Configured radial projection.
+            r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
+            a: Scale factor.
+            cosmo: CCL cosmology.
+            h_ref: Reference dimensionless Hubble parameter.
 
         Returns:
-            Excess surface density :math:`\Delta\Sigma(R)` in
-            :math:`h M_\odot / \mathrm{pc}^2`.
+            Excess surface density in
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`.
+
+        Raises:
+            FloatingPointError: If the projected profile is nonfinite.
         """
         validate_scale_factor(a)
 
@@ -194,28 +201,26 @@ class DataVector:
         h_ref: float | None = None,
         **parameters: Any,
     ) -> NDArray[np.float64]:
-        r"""Calculate :math:`\Delta\Sigma(R)` at a single lens redshift.
-
-        This is the excess projected surface density associated with the chosen
-        3D density profile,
-
-        .. math::
-
-            \Delta\Sigma(R) = \bar{\Sigma}(<R) - \Sigma(R).
+        r"""Calculate gravitational excess surface density at one lens redshift.
 
         Args:
-            r: Projected comoving radii in Mpc/h.
-            a: Scale factor of the lens redshift.
-            cosmo: CCL cosmology object.
-            h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the cosmology's h.
-            pk2d_kwargs: Additional parameters for the 3D profile model.
-            k: Comoving wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`
-                defining the projection grid.
+            r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
+            a: Lens scale factor.
+            cosmo: CCL cosmology.
+            pk2d_kwargs: Additional physical model parameter overrides.
+            k: Projection wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+            h_ref: Reference dimensionless Hubble parameter. If None,
+                use the cosmology's dimensionless Hubble parameter.
             **parameters: Physical model parameter overrides.
 
         Returns:
-            Excess surface density in :math:`h M_\odot / \mathrm{pc}^2`.
+            Excess surface density in
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`.
+
+        Raises:
+            ValueError: If model parameter overrides are duplicated
+                or incompatible with the configured spectrum.
+            FloatingPointError: If the projected profile is nonfinite.
         """
         r_arr = validate_positive_1d_array(r, "r")
         h_ref = resolve_h(cosmo, h_ref)
@@ -250,40 +255,46 @@ class DataVector:
         h_ref: float | None = None,
         **parameters: Any,
     ) -> NDArray[np.float64]:
-        r"""Calculate lens-bin-averaged :math:`\Delta\Sigma(R)`.
+        r"""Average gravitational excess surface density over a lens population.
 
-        For a lens sample with redshift distribution :math:`n_l(z)`, this
-        returns the redshift-weighted excess surface density,
+        For a lens redshift distribution :math:`n_l(z)`, the average is
 
         .. math::
 
-            \langle \Delta\Sigma(R) \rangle =
-            \frac{\int dz\, n_l(z)\,\Delta\Sigma(R, z)}
-                 {\int dz\, n_l(z)}.
+            \langle\Delta\Sigma(R)\rangle =
+            \frac{
+                \int \mathrm{d}z\,n_l(z)\Delta\Sigma(R,z)
+            }{
+                \int \mathrm{d}z\,n_l(z)
+            }.
 
-        This is useful when the observable is assigned to a tomographic lens bin
-        rather than to a single effective lens redshift.
+        This average does not include source-dependent lensing weights,
+        intrinsic alignments, or lens magnification. Use
+        ``stacked_delta_sigma`` for the pair-weighted tomographic observable.
 
         Args:
-            r: Projected comoving radii in Mpc/h.
-            lens_dndz: Tuple ``(z, n_z)`` describing the lens-bin redshift
-                distribution.
-            cosmo: CCL cosmology object.
-            h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the cosmology's h.
-            pk2d_kwargs: Additional parameters for the 3D profile model.
-            profile: Optional precomputed Delta Sigma projection.
-            z_min: Optional exact lower integration boundary within the
-                supplied redshift grid.
-            z_max: Optional exact upper integration boundary within the
-                supplied redshift grid.
-            k: Comoving wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`
-                defining the projection grid.
+            r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
+            lens_dndz: Lens redshift grid and number distribution.
+            cosmo: CCL cosmology.
+            pk2d_kwargs: Additional physical model parameter overrides.
+            profile: Precomputed gravitational projection.
+            z_min: Lower integration boundary within the redshift grid.
+            z_max: Upper integration boundary within the redshift grid.
+            k: Projection wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+                Used when constructing a new projection.
+            h_ref: Reference dimensionless Hubble parameter. If None,
+                use the cosmology's dimensionless Hubble parameter.
             **parameters: Physical model parameter overrides.
 
         Returns:
-            Lens-bin-averaged excess surface density in
-            :math:`h M_\odot / \mathrm{pc}^2`.
+            Population-averaged excess surface density in
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`.
+
+        Raises:
+            ValueError: If the inputs or model parameter overrides
+                are invalid.
+            FloatingPointError: If the projected or averaged profile
+                is nonfinite.
         """
         r_arr = validate_positive_1d_array(r, "r")
         h_ref = resolve_h(cosmo, h_ref)
@@ -372,10 +383,10 @@ class DataVector:
         spectra: Mapping[str, ccl.Pk2D] | None = None,
         **parameters: Any,
     ) -> NDArray[np.float64]:
-        r"""Calculate the stacked tomographic excess surface density.
+        r"""Calculate the pair-weighted tomographic excess surface density.
 
         The theoretical observable includes gravitational lensing and,
-        when enabled, intrinsic alignments and lens magnification:
+        when configured, intrinsic alignments and lens magnification:
 
         .. math::
 
@@ -392,11 +403,15 @@ class DataVector:
                 M_{2,j}(z_l)
             }.
 
-        Here :math:`M_{G,j}` is the mixed inverse critical surface density
-        moment, :math:`M_{2,j}` is the second estimated inverse critical
-        surface density moment, and :math:`M_{I,j}` is the intrinsic
-        alignment kernel. The term :math:`\mathcal{M}_{ij}` describes
-        the source-weighted magnification contribution, including both
+        Here :math:`G_{\rm ref}` accounts for the angular area of a fixed
+        reference comoving annulus, :math:`M_{G,j}` is the mixed true and
+        estimated inverse critical surface density moment, and
+        :math:`M_{2,j}` is the second estimated inverse critical surface
+        density moment.
+
+        The intrinsic alignment kernel :math:`M_{I,j}` accounts for
+        physically associated sources. The term :math:`\mathcal{M}_{ij}`
+        describes source-weighted lens magnification, including
         gravitational shear and intrinsic alignments.
 
         The dimensionless galaxy-intrinsic alignment profile is
@@ -410,48 +425,47 @@ class DataVector:
         where :math:`w_{gI}` is the projected galaxy-intrinsic correlation
         in :math:`\mathrm{Mpc}/h_{\rm ref}`.
 
-        The galaxy-intrinsic contribution vanishes for exact source
-        redshifts under the Limber approximation and the adopted
-        inverse-critical-surface-density weighting.
+        The direct galaxy-intrinsic contribution vanishes for exact
+        source redshifts under the Limber approximation and the adopted
+        inverse critical surface density weighting.
 
         Args:
-            r: Reference projected comoving radii in Mpc/h.
-            tomography: Lens and source tomography and selected bin pairs.
-            cosmo: Cosmology defining the physical gravitational signal.
-            pk2d_kwargs: Additional parameters for the density profile.
-            k: Comoving wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`
-                defining the projection grid.
-            h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the reference
-                cosmology's h.
-            reference_cosmo: Cosmology defining the estimated lensing
-                geometry and projected radial separations. Defaults
-                to ``cosmo``.
-            quadrature_order: Order of the photometric-redshift quadrature.
-            assume_perfect_redshifts: Whether to use true source redshifts
-                for lensing weights while preserving the selected source
-                population. Defaults to False.
-            magnification_kwargs: Numerical settings for the magnification
-                projection, including the angular multipole grid, CCL kernel
-                sampling, and Limber integration method. Defaults to the
-                settings of ``magnification_shear``.
-            spectra: Precomputed power spectra for the configured physical
-                model at the supplied cosmology and reference units.
-                The galaxy-intrinsic spectrum must have unit intrinsic
-                alignment amplitude. Defaults to constructing the spectra
-                from the configured model.
+            r: Reference projected comoving radii in
+                :math:`\mathrm{Mpc}/h_{\rm ref}`.
+            tomography: Prepared lens and source tomography, including
+                selected bin pairs and source redshift information.
+            cosmo: CCL cosmology defining the physical signal.
+            pk2d_kwargs: Additional physical model parameter overrides.
+            k: Projection wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+            h_ref: Reference dimensionless Hubble parameter. If None,
+                use the reference cosmology's dimensionless Hubble
+                parameter.
+            reference_cosmo: Cosmology defining estimated lensing weights
+                and reference projected separations. If None, use ``cosmo``.
+            quadrature_order: Gauss-Legendre quadrature order for
+                photometric redshift integration.
+            assume_perfect_redshifts: Use true source redshifts for
+                lensing weights without changing the selected source
+                population.
+            magnification_kwargs: Numerical options passed to
+                ``magnification_shear``.
+            spectra: Precomputed spectra for the configured model,
+                cosmology, and reference units. Must contain
+                ``pk_deltasigma``. Any supplied ``pk_gi`` must have
+                unit intrinsic alignment amplitude.
             **parameters: Physical model parameter overrides.
 
         Returns:
-            Stacked excess surface density in
-            :math:`h M_\odot/\mathrm{pc}^2`, ordered according to the
-            selected lens-source bin pairs.
+            One-dimensional data vector in
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`, concatenated
+            in the supplied bin pair order, with radii varying within
+            each pair.
 
         Raises:
-            ValueError: If the radii, tomography, lensing geometry,
-                model parameters, or pair weights are invalid.
-            FloatingPointError: If the gravitational profiles or
-                tomographic observable contain non-finite values.
+            ValueError: If the tomography, lensing geometry, model
+                parameters, or pair weights are invalid.
+            FloatingPointError: If the projected profiles or
+                tomographic observable are nonfinite.
         """
         r_arr = validate_positive_1d_array(r, "r")
 
@@ -771,27 +785,20 @@ def stellar_point_mass_delta_sigma(
     r: NDArray[np.float64],
     log10_mstellar: float,
 ) -> NDArray[np.float64]:
-    r"""Calculate the stellar point-mass contribution to :math:`\Delta\Sigma`.
-
-    The stellar mass of the lens galaxy contributes a small-scale point-mass
-    term,
+    r"""Calculate the stellar point mass contribution to excess surface density.
 
     .. math::
 
         \Delta\Sigma_\star(R) = \frac{M_\star}{\pi R^2}.
 
-    This contribution is most relevant at small projected separations where the
-    lens galaxy's stellar mass is non-negligible compared with the extended
-    dark-matter contribution.
-
     Args:
-        r: Projected comoving radii in Mpc/h.
-        log10_mstellar: Base-10 logarithm of the stellar mass
-            in :math:`M_\odot/h`.
+        r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
+        log10_mstellar: Base-10 logarithm of stellar mass in
+            :math:`M_\odot/h_{\rm ref}`.
 
     Returns:
-        Stellar point-mass contribution in
-        :math:`h M_\odot / \mathrm{pc}^2`.
+        Stellar contribution in
+        :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`.
     """
     r_arr = validate_positive_1d_array(r, "r")
     validate_finite_scalar(log10_mstellar, "log10_mstellar")

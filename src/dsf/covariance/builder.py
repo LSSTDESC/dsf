@@ -1,17 +1,7 @@
-"""Delta Sigma covariance builder.
+"""Gaussian covariance builder for projected Delta Sigma observables.
 
-This module assembles covariance matrices for projected Delta Sigma forecast
-data vectors. Binny provides the tomographic redshift distributions, bin
-metadata, densities, and selected lens-source pairs. This builder combines
-those tomography products with covariance ingredients such as matter power
-spectra, survey volume, shape noise, shot noise, galaxy bias, and critical
-surface density factors.
-
-The main class is designed for forecasts where the observable may be the
-galaxy-matter Delta Sigma signal alone, the projected clustering-like signal
-alone, or a joint data vector containing both. The block-diagonal scripts give
-simple first-pass covariances in which different tomographic lens-source pairs
-are treated as independent.
+Combines Binny tomography outputs with CCL power spectra, survey geometry,
+line-of-sight windows, and noise contributions.
 """
 
 from __future__ import annotations
@@ -64,25 +54,13 @@ __all__ = [
 
 
 class Covariance:
-    """Build projected Delta Sigma covariance matrices from tomography outputs.
+    """Build Gaussian covariance matrices from tomography outputs.
 
-    The builder collects the survey, cosmology, tomography, nuisance, and
-    projection inputs needed to evaluate covariance blocks for tomographic
-    lens-source bin pairs.
+    Supports galaxy-matter (gm), projected galaxy-galaxy (gg), and joint
+    covariances including their cross-covariance within each tomographic pair.
 
-    It supports three useful covariance views:
-
-    - ``gm x gm`` for the galaxy-matter Delta Sigma signal.
-    - ``gg x gg`` for a projected clustering-like contribution.
-    - a joint ``gm + gg`` covariance including the cross block.
-
-    The class assumes that the input tomography objects already contain the
-    redshift grids, binned distributions, bin edges, bin summaries, and sample
-    metadata needed for the forecast.
-
-    Tomographic bin indices refer to the original lens and source bins.
-    Selecting bin pairs does not renumber the underlying tomography.
-    Covariance calculations are restricted to the selected bin pairs.
+    Bin indices retain their original tomography labels. Block-diagonal
+    assembly neglects covariance between distinct tomographic pairs.
     """
 
     def __init__(
@@ -107,43 +85,36 @@ class Covariance:
         """Initialize the covariance builder.
 
         Args:
-            cosmo: CCL cosmology controlling distances, matter power spectra,
-                growth-dependent quantities, and density normalizations.
-                The matter power spectrum prescription is specified through
-                the cosmology's ``matter_power_spectrum`` setting.
-            tomography: Tomography inputs returned by
-                :meth:`dsf.tomography.builder.Tomography.prepare_bins`,
-                including lens and source results, population statistics,
-                and selected bin pairs.
-            rp_bin_edges: Projected-radius bin edges in ``Mpc / h``.
+            cosmo: CCL cosmology.
+            tomography: Output of
+                :meth:`dsf.tomography.builder.Tomography.prepare_bins`.
+            rp_bin_edges: Projected radial bin edges in ``Mpc / h_ref``.
             area_deg2: Survey area in square degrees.
-            sigma_e: Source ellipticity dispersion.
-            h_ref: Reference little-h defining comoving units.
-                Defaults to the Hubble parameter of ``cosmo``.
-            pk_gg: Optional galaxy-galaxy power spectrum. If omitted, constructed
-                from nonlinear matter power and galaxy bias.
-            pk_gm: Optional galaxy-matter power spectrum. Must be provided
-                together with ``pk_gg``.
-            galaxy_bias: Galaxy bias for the lens sample. Can only be passed
-                if ``pk_gg`` and ``pk_gm`` are None.
-            k: Wavenumber grid in ``h / Mpc``.
-            projection: Optional line-of-sight projection settings containing
-                ``pi`` (grid in ``Mpc / h``) and ``gm_window`` (galaxy-matter
-                line-of-sight window).
-            hankel: Optional Hankel configuration mapping or precomputed
-                HankelTransform instance. The mapping supports
-                ``analytical_binning`` and ``analytical_noise``, both
-                enabled by default. Analytical noise integrates constant
-                pure-noise contributions over the full Fourier domain
-                for supported, untapered annular projections.
-            pair_weighted_noise: Whether to use the pair-weighted shape-noise
-                normalization. Defaults to False, preserving the original
-                effective-distance and critical-surface-density approximation.
-            quadrature_order: Photometric-redshift quadrature order.
-                Defaults to 32.
-            assume_perfect_redshifts: Whether to use true source redshifts
-                for pair-weighted noise while preserving the selected source
-                population. Defaults to False.
+            sigma_e: Per-component source ellipticity dispersion, shared or
+                specified per source bin.
+            h_ref: Reference dimensionless Hubble parameter defining the units.
+                If omitted, use the cosmology's dimensionless Hubble parameter.
+            pk_gg: Galaxy-galaxy power spectrum in native CCL units.
+            pk_gm: Galaxy-matter power spectrum in native CCL units.
+                Must be supplied together with ``pk_gg``.
+            galaxy_bias: Galaxy bias, shared or specified per lens bin.
+                Cannot be combined with custom power spectra.
+                If omitted, use the inverse linear growth factor at the
+                lens bin centers.
+            k: Wavenumber grid in ``h_ref / Mpc``.
+            projection: Projection settings containing ``pi`` in
+                ``Mpc / h_ref`` and the dimensionless ``gm_window``.
+                Both must be supplied together.
+            hankel: Hankel configuration or an existing transform instance.
+                Configuration options include ``orders``, ``taper``,
+                ``taper_kwargs``, ``analytical_binning``, and
+                ``analytical_noise``.
+            pair_weighted_noise: Use pair weighting for the independent-pair
+                shape noise contribution instead of the effective distance
+                and critical surface density approximation.
+            quadrature_order: Photometric redshift quadrature order.
+            assume_perfect_redshifts: Use true source redshifts for pair
+                weighting without changing the selected source population.
         """
         if (pk_gg is None) != (pk_gm is None):
             raise ValueError("pk_gg and pk_gm must be provided together.")
@@ -240,12 +211,8 @@ class Covariance:
             {} if isinstance(hankel, HankelTransform) else ({} if hankel is None else dict(hankel))
         )
 
-        self.analytical_binning = bool(
-            hankel_config.pop("analytical_binning", True)
-        )
-        self.analytical_noise = bool(
-            hankel_config.pop("analytical_noise", True)
-        )
+        self.analytical_binning = bool(hankel_config.pop("analytical_binning", True))
+        self.analytical_noise = bool(hankel_config.pop("analytical_noise", True))
 
         self.taper = bool(hankel_config.pop("taper", False))
         self.taper_kwargs = hankel_config.pop("taper_kwargs", None)
@@ -279,16 +246,15 @@ class Covariance:
         lens_bin_index: int,
         source_bin_index: int,
     ) -> dict[str, Any]:
-        """Return all Delta Sigma covariance blocks for one bin pair.
+        """Compute all covariance blocks for one tomographic pair.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
-            source_bin_index: Index of the source tomographic bin.
+            lens_bin_index: Lens bin index.
+            source_bin_index: Source bin index.
 
         Returns:
-            Dictionary containing the projected radii, individual covariance
-            blocks, joint covariance matrix, and physical ingredients for the
-            requested lens-source pair.
+            Projected radii, gm and gg auto-covariances, their cross-covariance,
+            the joint covariance, and covariance ingredients.
         """
         ingredients = self.pair_ingredients(lens_bin_index, source_bin_index)
 
@@ -334,15 +300,15 @@ class Covariance:
         source_bin_index: int,
         ingredients: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Return the ``gm x gm`` Delta Sigma covariance for one bin pair.
+        """Compute the galaxy-matter auto-covariance for one tomographic pair.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
-            source_bin_index: Index of the source tomographic bin.
-            ingredients: Optional precomputed covariance ingredients.
+            lens_bin_index: Lens bin index.
+            source_bin_index: Source bin index.
+            ingredients: Precomputed covariance ingredients, if available.
 
         Returns:
-            Dictionary containing the ``gm x gm`` covariance block and metadata.
+            Projected radii, ``cov_gm_gm``, bin indices, and covariance ingredients.
         """
         validate_bin_pair(lens_bin_index, source_bin_index, self.bin_pairs)
 
@@ -388,15 +354,15 @@ class Covariance:
         source_bin_index: int,
         ingredients: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Return the ``gg x gg`` projected clustering covariance for one bin pair.
+        """Compute the projected galaxy-galaxy auto-covariance for one tomographic pair.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
-            source_bin_index: Index of the source tomographic bin.
-            ingredients: Optional precomputed covariance ingredients.
+            lens_bin_index: Lens bin index.
+            source_bin_index: Source bin index.
+            ingredients: Precomputed covariance ingredients, if available.
 
         Returns:
-            Dictionary containing the ``gg x gg`` covariance block and metadata.
+            Projected radii, ``cov_gg_gg``, bin indices, and covariance ingredients.
         """
         validate_bin_pair(lens_bin_index, source_bin_index, self.bin_pairs)
 
@@ -434,15 +400,15 @@ class Covariance:
         source_bin_index: int,
         ingredients: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Return the ``gm x gg`` cross-covariance for one bin pair.
+        """Compute the gm-gg cross-covariance for one tomographic pair.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
-            source_bin_index: Index of the source tomographic bin.
-            ingredients: Optional precomputed covariance ingredients.
+            lens_bin_index: Lens bin index.
+            source_bin_index: Source bin index.
+            ingredients: Precomputed covariance ingredients, if available.
 
         Returns:
-            Dictionary containing the cross-covariance block and metadata.
+            Projected radii, ``cov_gm_gg``, bin indices, and covariance ingredients.
         """
         validate_bin_pair(lens_bin_index, source_bin_index, self.bin_pairs)
 
@@ -479,15 +445,13 @@ class Covariance:
         self,
         bin_pairs: BinPairs | None = None,
     ) -> dict[tuple[int, int], dict[str, Any]]:
-        """Return all covariance outputs for multiple lens-source bin pairs.
+        """Compute all covariance blocks for selected tomographic pairs.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the pairs stored on the builder are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Dictionary keyed by ``(lens_bin, source_bin)``. Each value is the
-            full covariance output returned by :meth:`covariance_for_pair`.
+            Full covariance outputs keyed by tomographic pair.
         """
         pairs = self.selected_pairs(bin_pairs)
 
@@ -497,14 +461,13 @@ class Covariance:
         self,
         bin_pairs: BinPairs | None = None,
     ) -> dict[tuple[int, int], dict[str, Any]]:
-        """Return ``gm x gm`` covariance outputs for multiple bin pairs.
+        """Compute the galaxy-matter auto-covariance for selected tomographic pairs.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the pairs stored on the builder are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Dictionary keyed by ``(lens_bin, source_bin)``.
+            Covariance outputs keyed by tomographic pair.
         """
         pairs = self.selected_pairs(bin_pairs)
 
@@ -514,14 +477,13 @@ class Covariance:
         self,
         bin_pairs: BinPairs | None = None,
     ) -> dict[tuple[int, int], dict[str, Any]]:
-        """Return ``gg x gg`` covariance outputs for multiple bin pairs.
+        """Compute the projected galaxy-galaxy auto-covariance for selected tomographic pairs.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the pairs stored on the builder are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Dictionary keyed by ``(lens_bin, source_bin)``.
+            Covariance outputs keyed by tomographic pair.
         """
         pairs = self.selected_pairs(bin_pairs)
 
@@ -531,14 +493,13 @@ class Covariance:
         self,
         bin_pairs: BinPairs | None = None,
     ) -> dict[tuple[int, int], dict[str, Any]]:
-        """Return ``gm x gg`` cross-covariance outputs for multiple bin pairs.
+        """Compute the gm-gg cross-covariance for selected tomographic pairs.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the pairs stored on the builder are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Dictionary keyed by ``(lens_bin, source_bin)``.
+            Covariance outputs keyed by tomographic pair.
         """
         pairs = self.selected_pairs(bin_pairs)
 
@@ -548,15 +509,17 @@ class Covariance:
         self,
         outputs: dict[tuple[int, int], dict[str, Any]],
         output_key: str,
-    ) -> tuple[list[tuple[int, int]], np.ndarray]:
-        """Return a block-diagonal covariance from already-computed outputs.
+    ) -> tuple[BinPairs, FloatArray]:
+        """Assemble covariance blocks in the order of the input pairs.
+
+        Covariance between distinct pairs is set to zero.
 
         Args:
-            outputs: Covariance outputs keyed by bin pair.
-            output_key: Name of the covariance block stored in each pair output.
+            outputs: Covariance outputs keyed by tomographic pair.
+            output_key: Key identifying the covariance block to assemble.
 
         Returns:
-            Pair list and block-diagonal covariance matrix.
+            Ordered bin pairs and the block-diagonal covariance matrix.
         """
         pairs = list(outputs)
         blocks = [np.asarray(outputs[pair][output_key], dtype=float) for pair in pairs]
@@ -575,15 +538,14 @@ class Covariance:
     def joint_block_diagonal(
         self,
         bin_pairs: BinPairs | None = None,
-    ) -> tuple[list[tuple[int, int]], np.ndarray]:
-        """Return a block-diagonal joint covariance matrix.
+    ) -> tuple[BinPairs, FloatArray]:
+        """Assemble the block-diagonal joint gm and gg covariance.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the builder's stored bin pairs are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Pair list and block-diagonal covariance matrix.
+            Ordered bin pairs and block-diagonal covariance matrix.
         """
         outputs = self.covariance_for_pairs(bin_pairs)
 
@@ -592,15 +554,14 @@ class Covariance:
     def gm_block_diagonal(
         self,
         bin_pairs: BinPairs | None = None,
-    ) -> tuple[list[tuple[int, int]], np.ndarray]:
-        """Return a block-diagonal covariance for the Delta Sigma signal.
+    ) -> tuple[BinPairs, FloatArray]:
+        """Assemble the block-diagonal galaxy-matter covariance.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the builder's stored bin pairs are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Pair list and block-diagonal ``gm x gm`` covariance matrix.
+            Ordered bin pairs and block-diagonal covariance matrix.
         """
         outputs = self.gm_covariance_for_pairs(bin_pairs)
 
@@ -609,15 +570,14 @@ class Covariance:
     def gg_block_diagonal(
         self,
         bin_pairs: BinPairs | None = None,
-    ) -> tuple[list[tuple[int, int]], np.ndarray]:
-        """Return a block-diagonal covariance for the projected gg signal.
+    ) -> tuple[BinPairs, FloatArray]:
+        """Assemble the block-diagonal projected galaxy-galaxy covariance.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the builder's stored bin pairs are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Pair list and block-diagonal ``gg x gg`` covariance matrix.
+            Ordered bin pairs and block-diagonal covariance matrix.
         """
         outputs = self.gg_covariance_for_pairs(bin_pairs)
 
@@ -626,28 +586,29 @@ class Covariance:
     def cross_block_diagonal(
         self,
         bin_pairs: BinPairs | None = None,
-    ) -> tuple[list[tuple[int, int]], np.ndarray]:
-        """Return a block-diagonal covariance for the gm-gg cross block.
+    ) -> tuple[BinPairs, FloatArray]:
+        """Assemble the block-diagonal gm-gg cross-covariance.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the builder's stored bin pairs are used.
+            bin_pairs: Requested pairs. If omitted, use all configured pairs.
 
         Returns:
-            Pair list and block-diagonal ``gm x gg`` covariance matrix.
+            Ordered bin pairs and block-diagonal covariance matrix.
         """
         outputs = self.cross_covariance_for_pairs(bin_pairs)
 
         return self.block_diagonal_from_outputs(outputs, "cov_gm_gg")
 
     def lens_ingredients(self, lens_bin_index: int) -> dict[str, Any]:
-        """Return cached covariance ingredients that only depend on the lens bin.
+        """Compute and cache covariance ingredients for a lens bin.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
+            lens_bin_index: Lens bin index.
 
         Returns:
-            Dictionary containing lens-only covariance ingredients.
+            Lens-averaged power spectra, number densities, shot noise,
+            survey volume, effective distance, redshift information,
+            and the gg line-of-sight width.
         """
         lens_bin_index = int(lens_bin_index)
 
@@ -769,13 +730,14 @@ class Covariance:
         return ingredients
 
     def source_ingredients(self, source_bin_index: int) -> dict[str, Any]:
-        """Return cached covariance ingredients that only depend on the source bin.
+        """Compute and cache covariance ingredients for a source bin.
 
         Args:
-            source_bin_index: Index of the source tomographic bin.
+            source_bin_index: Source bin index.
 
         Returns:
-            Dictionary containing source-only covariance ingredients.
+            Source redshift distribution, ellipticity dispersion, and
+            effective angular number density in ``arcmin^-2``.
         """
         source_bin_index = int(source_bin_index)
 
@@ -860,16 +822,19 @@ class Covariance:
         lens_bin_index: int,
         source_bin_index: int,
     ) -> dict[str, Any]:
-        """Return the covariance ingredients for one lens-source bin pair.
+        """Compute covariance ingredients for one tomographic pair.
+
+        Combines cached lens and source ingredients with line-of-sight
+        window factors and critical surface density normalization.
+        Pair weighting optionally replaces the independent-pair noise amplitude.
 
         Args:
-            lens_bin_index: Index of the lens tomographic bin.
-            source_bin_index: Index of the source tomographic bin.
+            lens_bin_index: Lens bin index.
+            source_bin_index: Source bin index.
 
         Returns:
-            Dictionary containing lens-averaged power spectra, survey volume,
-            noise terms, galaxy bias (if applicable), redshift limits, and
-            line-of-sight projection factors for the requested pair.
+            Power spectra, survey geometry, number densities, noise amplitudes,
+            critical surface density normalization, and redshift information.
         """
         validate_bin_pair(lens_bin_index, source_bin_index, self.bin_pairs)
 
@@ -971,13 +936,13 @@ class Covariance:
         self,
         hankel_kwargs: Mapping[str, Any] | None = None,
     ) -> HankelTransform:
-        """Return the Hankel transform used for radial covariance projections.
+        """Construct a Hankel transform for covariance projections.
 
         Args:
-            hankel_kwargs: Optional Hankel backend and numerical settings.
+            hankel_kwargs: Backend and numerical settings.
 
         Returns:
-            Hankel transform object configured for the covariance Bessel orders.
+            Transform configured for the required covariance Bessel orders.
         """
         kwargs = {} if hankel_kwargs is None else dict(hankel_kwargs)
 
@@ -1004,15 +969,14 @@ class Covariance:
         self,
         bin_pairs: BinPairs | None = None,
     ) -> list[tuple[int, int]]:
-        """Return selected pairs using original tomographic bin indices.
+        """Select pairs without renumbering tomographic bins.
 
         Args:
-            bin_pairs: Optional set of ``(lens_bin, source_bin)`` pairs. If
-                omitted, the builder's stored bin pairs are used. Requested
-                pairs must belong to the builder's selected bin pairs.
+            bin_pairs: Requested pairs from the configured tomography.
+                If omitted, use all configured pairs.
 
         Returns:
-            List of integer ``(lens_bin, source_bin)`` pairs.
+            Ordered list of lens and source bin index pairs.
         """
         if bin_pairs is None:
             return list(self.bin_pairs)
@@ -1030,19 +994,19 @@ class Covariance:
         bin_index: int,
         bin_indices: list[int],
     ) -> float:
-        """Return the value associated with one tomographic bin.
+        """Resolve a shared or per-bin parameter.
 
         Args:
-            value: Shared scalar, mapping keyed by bin labels, or sequence
-                ordered by increasing bin label.
-            bin_index: Tomographic bin label.
-            bin_indices: All bin labels in increasing order.
+            value: Scalar, mapping keyed by bin index, or sequence ordered
+                by increasing bin index.
+            bin_index: Requested bin index.
+            bin_indices: All bin indices in increasing order.
 
         Returns:
-            Scalar value for the requested bin.
+            Parameter value for the requested bin.
 
         Raises:
-            ValueError: If the bin label or parameter shape is invalid.
+            ValueError: If the bin index or parameter shape is invalid.
         """
         if bin_index not in bin_indices:
             raise ValueError(f"Unknown bin index {bin_index}.")
@@ -1064,24 +1028,23 @@ class Covariance:
         return float(values[bin_indices.index(bin_index)])
 
     def correlation_matrix(self, covariance: FloatArray) -> FloatArray:
-        """Return the correlation matrix for a covariance matrix.
+        """Convert a covariance matrix to a correlation matrix.
 
         Args:
             covariance: Covariance matrix.
 
         Returns:
-            Correlation matrix with the same shape as ``covariance``.
+            Correlation matrix.
         """
         return self.hankel.correlation_matrix(covariance)
 
     def diagonal_error(self, covariance: FloatArray) -> FloatArray:
-        """Return one-sigma errors from a covariance matrix.
+        """Compute marginal standard deviations.
 
         Args:
             covariance: Covariance matrix.
 
         Returns:
-            One-dimensional array containing the square root of the covariance
-            diagonal.
+            Square root of the covariance diagonal.
         """
         return self.hankel.diagonal_error(covariance)

@@ -1,9 +1,8 @@
-"""Theoretical lens-source weighting for galaxy-galaxy lensing."""
+"""Theoretical lens-source pair weighting for galaxy-galaxy lensing."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 import numpy as np
 import pyccl as ccl
@@ -39,29 +38,29 @@ def _component_moments(
     h_ref: float,
     quadrature_order: int,
 ) -> tuple[FloatArray, FloatArray]:
-    r"""Calculate conditional lensing moments for one photo-z component.
+    r"""Compute conditional lensing moments for one photo-z component.
 
-    The moments describe the estimated inverse critical surface density
-    and its square, integrated over the selected photometric-redshift bin.
+    Integrates the estimated inverse critical surface density and
+    its square over the selected photometric redshift interval.
+    Zero scatter is treated as deterministic redshift assignment.
 
     Args:
-        cosmo: Reference CCL cosmology.
-        z_lens: One-dimensional array of lens redshifts.
-        z_source: One-dimensional array of true source redshifts.
-        bin_min: Lower photometric-redshift bin boundary.
-        bin_max: Upper photometric-redshift bin boundary.
-        scatter_scale: Photometric-redshift scatter divided by one plus
-            the true redshift.
+        cosmo: Reference cosmology.
+        z_lens: Lens redshift grid.
+        z_source: True source redshift grid.
+        bin_min: Lower photometric redshift edge.
+        bin_max: Upper photometric redshift edge.
+        scatter_scale: Scatter divided by one plus true redshift.
         mean_offset: Offset subtracted from the scaled true redshift.
-        mean_scale: Multiplicative scaling of the true redshift.
+        mean_scale: Multiplicative scaling of true redshift.
         h_ref: Reference Hubble parameter defining the units.
         quadrature_order: Gauss-Legendre quadrature order.
 
     Returns:
-        First and second conditional moments in
-        :math:`\mathrm{pc}^2/(h M_\odot)` and
-        :math:`\mathrm{pc}^4/(h^2 M_\odot^2)`, respectively.
-        Both arrays have shape ``(n_lens, n_source)``.
+        First and second conditional moments, with shape
+        ``(n_lens, n_source)``, in
+        :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)` and its square.
+        Both moments include the bin selection probability.
     """
     mean = mean_scale * z_source - mean_offset
 
@@ -161,66 +160,58 @@ def source_lensing_moments(
     h_ref: float | None = None,
     quadrature_order: int = 32,
 ) -> dict[str, FloatArray | float]:
-    r"""Compute theoretical lensing moments for one source population.
+    r"""Compute theoretical lensing moments for a selected source population.
 
-    The moments account for the conditional photometric-redshift
-    distribution and observed-redshift bin selection.
+    Estimated inverse critical surface densities use photometric
+    redshifts and the reference cosmology. True inverse critical
+    surface densities use true redshifts and the evaluated cosmology.
 
-    The reference cosmology defines the estimated inverse critical
-    surface density, while the evaluated cosmology defines the true
-    inverse critical surface density.
-
-    Under the Limber approximation, the intrinsic alignment kernel is
-
-    .. math::
-
-        M_I(z_l) =
-        \frac{n_s(z_l)}{N_j} K_1(z_l,z_l),
-
-    where :math:`K_1` is the conditional first moment of the estimated
-    inverse critical surface density and :math:`N_j` is the integrated
-    source-bin normalization.
+    Conditional moments are integrated over the photometric bin
+    using the Binny photo-z model, including outliers.
 
     Args:
-        cosmo: Evaluated CCL cosmology.
-        z_lens: One-dimensional array of nonnegative lens redshifts.
-        z_source: Strictly increasing array of nonnegative true source redshifts.
-        nz_source: Nonnegative parent source distribution per unit redshift.
-            Must have the same shape as ``z_source``.
-        photoz_edges: Lower and upper observed-redshift bin edges.
-        photoz_params: Scalar Binny photo-z parameters for one source bin.
-        reference_cosmo: Reference CCL cosmology defining the estimated
-            lensing weights. Defaults to ``cosmo``.
+        cosmo: Evaluated cosmology.
+        z_lens: Nonnegative lens redshifts.
+        z_source: Nonnegative, strictly increasing true source redshifts.
+        nz_source: Parent source distribution evaluated on ``z_source``.
+        photoz_edges: Lower and upper photometric redshift edges.
+        photoz_params: Scalar Binny photo-z parameters for the bin.
+        reference_cosmo: Cosmology defining estimated lensing weights.
+            If None, use ``cosmo``.
         h_ref: Reference Hubble parameter defining the units.
-            Defaults to the reference cosmology's h.
-        quadrature_order: Gauss-Legendre quadrature order. Defaults to 32.
+            If None, use the reference cosmology's h.
+        quadrature_order: Gauss-Legendre quadrature order.
 
     Returns:
         Dictionary containing:
 
-        - ``conditional_inverse``: Conditional first moment in
-          :math:`\mathrm{pc}^2/(h M_\odot)`.
-        - ``conditional_squared_inverse``: Conditional second moment in
-          :math:`\mathrm{pc}^4/(h^2 M_\odot^2)`.
-        - ``weighted_source``: Source distribution weighted by the conditional
-          first moment and divided by the source-bin normalization, in
-          :math:`\mathrm{pc}^2/(h M_\odot)` per unit redshift.
-          Has shape ``(n_lens, n_source)``.
-        - ``mean_inverse``: Source-averaged first moment.
-        - ``mean_squared_inverse``: Source-averaged second moment.
-        - ``mean_mixed_inverse``: Source-averaged product of the estimated
-          and true inverse critical surface densities.
-        - ``intrinsic_kernel``: Limber intrinsic alignment kernel per unit
-          redshift in :math:`\mathrm{pc}^2/(h M_\odot)`.
-        - ``normalization``: Integrated source-bin population normalization.
+        - ``conditional_inverse``: Conditional first moment.
+        - ``conditional_squared_inverse``: Conditional second moment.
+        - ``weighted_source``: Parent source distribution weighted
+          by the conditional first moment and divided by the
+          selected population normalization.
+        - ``mean_inverse``: Population average of the first moment.
+        - ``mean_squared_inverse``: Population average of the second moment.
+        - ``mean_mixed_inverse``: Population average of the product
+          of estimated and true inverse critical surface densities.
+        - ``intrinsic_kernel``: Limber intrinsic alignment kernel,
+          evaluated at equal true lens and source redshifts.
+        - ``normalization``: Integrated selected source population.
 
-        Conditional moments have shape ``(n_lens, n_source)``.
-        Source-averaged moments and the intrinsic alignment kernel have
-        shape ``(n_lens,)``.
+        Conditional moments and ``weighted_source`` have shape
+        ``(n_lens, n_source)``. Population averages and the intrinsic
+        alignment kernel have shape ``(n_lens,)``.
+
+        First moments are in
+        :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)`.
+        Second and mixed moments have squared units.
+        The weighted source distribution and intrinsic alignment
+        kernel carry an additional inverse redshift factor.
 
     Raises:
-        ValueError: If the redshift grids, source distribution, bin edges,
-            photo-z parameters, quadrature order, or normalization are invalid.
+        ValueError: If the redshift grids, source distribution,
+            bin edges, photo-z parameters, quadrature order,
+            or population normalization are invalid.
     """
     z_lens = np.asarray(z_lens, dtype=float)
     z_source = np.asarray(z_source, dtype=float)
@@ -420,39 +411,32 @@ def tomographic_source_moments(
     quadrature_order: int = 32,
     assume_perfect_redshifts: bool = False,
 ) -> dict[str, FloatArray | float]:
-    r"""Calculate lensing moments for a tomographic source population.
+    """Compute lensing moments for a Binny tomographic source population.
 
-    The moments describe the expected inverse critical surface density,
-    its second moment, and the mixed moment of the estimated and true
-    inverse critical surface densities for a selected source population.
+    Uses conditional photo-z information when available.
+    Spectroscopic bins use true source redshifts for lensing weights.
 
     Args:
-        cosmo: Cosmology defining the true lensing geometry.
-        z_lens: Lens redshifts.
-        source_result: Source tomography containing redshift distributions
-            and photometric-redshift selection information.
-        source_bin: Index of the selected source bin.
-        reference_cosmo: Cosmology defining the estimated lensing geometry.
-            Defaults to ``cosmo``.
-        h_ref: Reference Hubble parameter defining the surface-density units.
-            Defaults to the reference cosmology's h.
-        quadrature_order: Order of the photometric-redshift quadrature.
-        assume_perfect_redshifts: Whether to use true source redshifts for
-            lensing weights while preserving the selected source population.
-            Defaults to False, using conditional photometric-redshift
-            information when available.
+        cosmo: Evaluated cosmology.
+        z_lens: Lens redshift grid.
+        source_result: Binny source tomography.
+        source_bin: Original source bin index.
+        reference_cosmo: Cosmology defining estimated lensing weights.
+            If None, use ``cosmo``.
+        h_ref: Reference Hubble parameter defining the units.
+            If None, use the reference cosmology's h.
+        quadrature_order: Gauss-Legendre quadrature order.
+        assume_perfect_redshifts: Use true source redshifts for
+            lensing weights while preserving the selected population.
 
     Returns:
-        Conditional and source-averaged inverse critical surface density
-        moments, weighted source distributions, intrinsic alignment kernels,
-        and the source-population normalization. First moments
-        have units of :math:`\mathrm{pc}^2/(h M_\odot)` and second and mixed
-        moments have the corresponding squared units.
+        Lensing moments and population normalization as described
+        in :func:`source_lensing_moments`.
 
     Raises:
-        ValueError: If the source bin is unknown, the photometric-redshift
-            parameters are invalid, or the source population lacks the
-            required redshift information.
+        ValueError: If the source bin or photo-z parameters are
+            invalid, or conditional photo-z information is unavailable
+            without the perfect redshift approximation.
     """
     source_bin = int(source_bin)
     indices = list(source_result.bin_indices)
@@ -536,37 +520,26 @@ def lens_pair_geometry(
     *,
     reference_cosmo: ccl.Cosmology | None = None,
 ) -> tuple[FloatArray, FloatArray]:
-    r"""Calculate the geometric factors for lens-source pair weighting.
+    r"""Compute geometric factors for lens-source pair weighting.
 
-    The reference angular-area factor is
-
-    .. math::
-
-        G_{\rm ref}(z_l) = D_{M,\rm ref}^{-2}(z_l),
-
-    where :math:`D_M` is the transverse comoving distance.
-
-    The radial remapping factor is
-
-    .. math::
-
-        s_R(z_l) =
-        \frac{D_{M,\rm true}(z_l)}{D_{M,\rm ref}(z_l)}.
+    Uses CCL transverse comoving distances to determine the
+    reference angular area factor and radial remapping.
 
     Args:
-        cosmo: Cosmology defining the true lensing geometry.
+        cosmo: Evaluated cosmology.
         z_lens: Strictly positive lens redshifts.
-        reference_cosmo: Cosmology defining the reference projected radii.
-            Defaults to ``cosmo``.
+        reference_cosmo: Cosmology defining reference projected radii.
+            If None, use ``cosmo``.
 
     Returns:
-        Tuple containing the reference angular-area factor in
-        :math:`\mathrm{Mpc}^{-2}` and the dimensionless radial remapping
-        factor, both evaluated at the supplied lens redshifts.
+        Reference angular area factor
+        :math:`D_{M,\rm ref}^{-2}` in :math:`\mathrm{Mpc}^{-2}`
+        and dimensionless radial remapping factor
+        :math:`D_{M,\rm true}/D_{M,\rm ref}`.
 
     Raises:
-        ValueError: If the lens redshifts or transverse comoving distances
-            are invalid.
+        ValueError: If lens redshifts or transverse comoving
+            distances are invalid.
     """
     z_lens = np.asarray(z_lens, dtype=float)
 
@@ -608,87 +581,64 @@ def pair_weighted_delta_sigma(
     nz_lens: FloatArray,
     delta_sigma: FloatArray,
     geometry: FloatArray,
-    moments: Mapping[str, Any],
+    moments: Mapping[str, FloatArray | float],
     *,
     intrinsic: FloatArray | None = None,
     magnification: FloatArray | None = None,
 ) -> FloatArray:
-    r"""Calculate the expected pair-weighted excess surface density.
+    r"""Compute the expected pair-weighted excess surface density.
 
-    The theoretical observable includes gravitational lensing and,
-    when enabled, intrinsic alignments and lens magnification:
+    The theoretical observable is
 
     .. math::
 
         \Delta\Sigma_{ij}(R) =
         \frac{
-            \int \mathrm{d}z_l\, n_{l,i}(z_l) G_{\rm ref}(z_l)
+            \int \mathrm{d}z_l\,n_{l,i}G_{\rm ref}
             \left[
-                M_{G,j}(z_l)\Delta\Sigma_{\rm gm}(R_{\rm true},z_l)
-                + M_{I,j}(z_l)\mathcal{I}(R_{\rm true},z_l)
-                + \mathcal{M}_j(R_{\rm true},z_l)
+                M_{G,j}\Delta\Sigma_{\rm gm}
+                + M_{I,j}\mathcal{I}
+                + \mathcal{M}_j
             \right]
         }{
-            \int \mathrm{d}z_l\, n_{l,i}(z_l) G_{\rm ref}(z_l)
-            M_{2,j}(z_l)
+            \int \mathrm{d}z_l\,n_{l,i}G_{\rm ref}M_{2,j}
         }.
 
-    Here :math:`M_{G,j}` is the mixed inverse critical surface density
-    moment, :math:`M_{2,j}` is the second estimated inverse critical
-    surface density moment, and :math:`M_{I,j}` is the intrinsic
-    alignment kernel. The magnification contribution is
-
-    .. math::
-
-        \mathcal{M}_j(R_{\rm true},z_l) =
-        \int \mathrm{d}z_s\,u_j(z_s;z_l)
-        \gamma_t^{\rm mag}(R_{\rm true},z_l,z_s),
-
-    where :math:`u_j` is the weighted source distribution and the
-    magnification shear includes gravitational and intrinsic contributions.
-
-    The dimensionless intrinsic alignment profile is
-
-    .. math::
-
-        \mathcal{I}(R_{\rm true},z_l) =
-        \frac{H(z_l)}{c h_{\rm ref}}
-        w_{gI}(R_{\rm true},z_l),
-
-    where :math:`w_{gI}` is the projected galaxy-intrinsic correlation
-    in :math:`\mathrm{Mpc}/h_{\rm ref}`.
-
-    The intrinsic alignment contribution vanishes for exact source
-    redshifts under the Limber approximation and the adopted
-    inverse-critical-surface-density weighting.
+    Here :math:`M_G` and :math:`M_2` are the mixed and second
+    inverse critical surface density moments, and :math:`M_I`
+    is the intrinsic alignment kernel. The magnification term
+    is already integrated over the weighted source distribution.
 
     Args:
-        z_lens: Lens-redshift integration grid.
-        nz_lens: Lens redshift distribution evaluated on ``z_lens``.
-        delta_sigma: Gravitational excess surface density profiles with
-            shape ``(n_lens_redshifts, n_radii)`` in
-            :math:`h M_\odot/\mathrm{pc}^2`. The profiles must correspond
-            to the true projected comoving radii at each lens redshift.
-        geometry: Reference angular-area factors evaluated on ``z_lens``.
-        moments: Source-averaged inverse critical surface density moments.
-        intrinsic: Optional dimensionless intrinsic alignment profiles,
-            including the conversion from projected comoving length
-            to redshift. Must have the same shape as ``delta_sigma``.
-            Defaults to no intrinsic alignment contribution.
-        magnification: Source-integrated magnification contribution in
-            :math:`\mathrm{pc}^2/(h M_\odot)`. Must have the same shape
-            as ``delta_sigma``. Defaults to no magnification contribution.
+        z_lens: Strictly increasing lens redshift integration grid.
+        nz_lens: Lens redshift distribution.
+        delta_sigma: Gravitational excess surface density evaluated
+            at true projected comoving radii, in
+            :math:`h_{\rm ref}M_\odot/\mathrm{pc}^2`.
+        geometry: Reference angular area factors in
+            :math:`\mathrm{Mpc}^{-2}`.
+        moments: Source moments from :func:`source_lensing_moments`.
+        intrinsic: Dimensionless intrinsic alignment profile,
+            including the conversion
+            :math:`\mathcal{I}=H(z_l)w_{gI}/(c h_{\rm ref})`.
+            If None, omit intrinsic alignments.
+        magnification: Source integrated magnification contribution
+            in :math:`\mathrm{pc}^2/(h_{\rm ref}M_\odot)`.
+            If None, omit magnification.
 
     Returns:
-        Pair-weighted excess surface density at each projected radius in
-        :math:`h M_\odot/\mathrm{pc}^2`.
+        Excess surface density at each projected radius in
+        :math:`h_{\rm ref}M_\odot/\mathrm{pc}^2`.
 
     Raises:
-        ValueError: If the integration grid, lens distribution, profiles,
-            geometric factors, or lensing moments are invalid, or if the
-            total pair weight is nonpositive.
-        FloatingPointError: If the resulting excess surface density
-            contains non-finite values.
+        ValueError: If the integration inputs are invalid or the
+            total pair weight is not finite and positive.
+        FloatingPointError: If the result contains nonfinite values.
+
+    Notes:
+        All profile arrays have shape ``(n_lens, n_radii)``.
+        Intrinsic alignments vanish for exact source redshifts
+        under the adopted Limber weighting.
     """
     z_lens = np.asarray(z_lens, dtype=float)
     nz_lens = np.asarray(nz_lens, dtype=float)

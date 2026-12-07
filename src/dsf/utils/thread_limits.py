@@ -1,12 +1,7 @@
-"""Thread-limit scripts for numerical forecast runs.
+"""Numerical backend thread configuration.
 
-These settings avoid CAMB/OpenMP thread issues that can otherwise cause
-segmentation faults when CCL calls CAMB. They must be applied before importing
-NumPy, SciPy, PyCCL, CAMB, or libraries that import them internally.
-
-This is intentionally conservative: most scripts do not need many numerical
-backend threads, and setting the limits early makes local forecast runs more
-stable.
+Apply these settings before importing numerical libraries
+to mitigate threading issues involving CCL, CAMB, and OpenMP.
 """
 
 from __future__ import annotations
@@ -23,11 +18,14 @@ THREAD_LIMIT_ENV_VARS = (
 
 
 def limit_numerical_threads(n_threads: int = 1) -> None:
-    """Limit numerical backend threads before CCL/CAMB are imported.
+    """Set numerical backend thread limits through environment variables.
 
     Args:
-        n_threads: Number of threads to allow for OpenMP, BLAS, and NumExpr
-            backends. Defaults to 1.
+        n_threads: Thread count for OpenMP, BLAS, and NumExpr.
+
+    Notes:
+        Call before importing NumPy, SciPy, CCL, CAMB, or other
+        libraries that initialize numerical backends.
     """
     value = str(int(n_threads))
 

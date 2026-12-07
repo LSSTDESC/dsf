@@ -1,4 +1,4 @@
-"""Interpolation scripts for Delta Sigma calculations."""
+"""Numerical interpolation and tomographic parameter evaluation."""
 
 from __future__ import annotations
 
@@ -35,18 +35,19 @@ def interpolate_linear(
     xp_name: str = "xp",
     fp_name: str = "fp",
 ) -> FloatArray:
-    """Interpolate a 1D function linearly between tabulated points.
+    """Interpolate tabulated values linearly without extrapolation.
 
     Args:
-        x: requested interpolation points of the independent variable.
-        xp: tabulated points of the independent variable.
-        fp: tabulated points of the dependent variable.
-        x_name: Name of the independent variable for error messages.
-        xp_name: Name of the independent variable grid for error messages.
-        fp_name: Name of the dependent variable grid for error messages.
+        x: Evaluation coordinates.
+        xp: Strictly increasing tabulated coordinates.
+        fp: Values evaluated on ``xp``.
+        x_name: Evaluation variable name for error messages.
+        xp_name: Coordinate grid name for error messages.
+        fp_name: Tabulated value name for error messages.
 
-    Returns:
-        Interpolated values of the dependent variable at the requested points.
+    Raises:
+        ValueError: If the arrays are invalid or evaluation
+            coordinates lie outside the tabulated grid.
     """
     xp_arr = validate_strictly_increasing(xp, xp_name)
     x_arr = validate_interpolation_within_bounds(x, xp, x_name)
@@ -64,18 +65,19 @@ def interpolate_loglog(
     xp_name: str = "xp",
     fp_name: str = "fp",
 ) -> FloatArray:
-    """Interpolate a 1D function on a log-log scale between tabulated points.
+    """Interpolate tabulated values in logarithmic coordinates.
 
     Args:
-        x: requested interpolation points of the independent variable.
-        xp: tabulated points of the independent variable.
-        fp: tabulated points of the dependent variable.
-        x_name: Name of the independent variable for error messages.
-        xp_name: Name of the independent variable grid for error messages.
-        fp_name: Name of the dependent variable grid for error messages.
+        x: Positive evaluation coordinates.
+        xp: Positive, strictly increasing tabulated coordinates.
+        fp: Positive values evaluated on ``xp``.
+        x_name: Evaluation variable name for error messages.
+        xp_name: Coordinate grid name for error messages.
+        fp_name: Tabulated value name for error messages.
 
-    Returns:
-        Interpolated values of the dependent variable at the requested points.
+    Raises:
+        ValueError: If the arrays are invalid or evaluation
+            coordinates lie outside the tabulated grid.
     """
     xp_arr = validate_positive_strictly_increasing_1d_array(xp, xp_name)
     x_arr = validate_interpolation_within_bounds(x, xp, x_name)
@@ -96,20 +98,19 @@ def evaluate_redshift_dependent(
     *,
     name: str,
 ) -> FloatArray:
-    """Evaluate a constant or redshift-dependent physical parameter.
+    """Evaluate a constant or redshift-dependent parameter.
 
-    Tabulated parameters are linearly interpolated in redshift, with
-    constant continuation beyond the supplied redshift grid.
+    Tabulated parameters are linearly interpolated in redshift
+    with constant continuation beyond the supplied grid.
 
     Args:
-        z: One-dimensional evaluation redshifts.
-        parameter: Scalar parameter or tuple of redshifts and parameter
-            values. Tabulated redshifts must be strictly increasing.
-        name: Parameter name used in error messages.
+        z: Nonnegative evaluation redshifts.
+        parameter: Scalar or tuple ``(z, values)`` with a
+            strictly increasing redshift grid.
+        name: Parameter name for error messages.
 
     Returns:
-        Parameter values evaluated at each requested redshift, with
-        the same shape as ``z`` and units as the input parameter.
+        Parameter values with the same shape as ``z``.
 
     Raises:
         ValueError: If redshifts or parameter values are invalid.
@@ -159,21 +160,21 @@ def evaluate_tomographic_parameter(
     """Evaluate a physical parameter for a tomographic population.
 
     Args:
-        z: One-dimensional evaluation redshifts.
+        z: Nonnegative evaluation redshifts.
         parameter: Shared scalar, shared redshift-dependent tuple,
-            per-bin constants, or mapping of bin indices to scalar
-            or redshift-dependent values.
-        bin_index: Index of the requested tomographic bin.
-        bin_indices: Ordered indices of all tomographic bins.
-            Per-bin sequences follow this ordering.
-        name: Parameter name used in error messages.
+            per-bin constants, or mapping from bin indices to
+            scalar or redshift-dependent values.
+        bin_index: Original index of the requested bin.
+        bin_indices: Ordered original bin indices. Per-bin
+            sequences follow this ordering.
+        name: Parameter name for error messages.
 
     Returns:
-        Parameter values evaluated at each redshift for the requested
-        bin, with the same shape as ``z`` and units as the input parameter.
+        Parameter values with the same shape as ``z``.
 
     Raises:
-        ValueError: If the bin indices or parameter configuration are invalid.
+        ValueError: If the bin indices, redshifts, or parameter
+            configuration are invalid.
     """
     indices = list(bin_indices)
 

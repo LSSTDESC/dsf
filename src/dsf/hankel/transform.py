@@ -1,34 +1,46 @@
-"""Public layer for all Hankel transform operations.
+r"""Public interface for Hankel transforms.
 
-This module provides the ``HankelTransform`` class, an interface for
-the ``HankelFFTLog``, ``HankelMatrixDirect``, and
-``HankelMatrixZeros`` classes. It provides public methods to
-compute projected and spherical correlation functions, as well as covariance
-matrices, from these underlying Hankel transform implementations.
+The available backends are:
 
-Each of the three available backends can be useful for different purposes.
+- ``fftlog``: Projected and spherical correlations using SciPy FFTLog.
+- ``matrix_zeros``: Projected correlations and covariance matrices
+  using quadrature based on Bessel function zeros.
+- ``matrix_direct``: Projected correlations and covariance matrices
+  using direct quadrature on logarithmic grids.
 
-- ``HankelFFTLog``: Supports projected and spherical 1D correlation
-  functions. Fastest option for most 1D applications.
-- ``HankelMatrixZeros``: Supports projected 1D and 2D Hankel
-  transforms using zero-crossing methods. Requires fine-tuning of the
-  zero-crossing points upon generation. Can exhibit ringing at small scales.
-- ``HankelMatrixDirect``: Supports projected 1D and 2D Hankel
-  transforms using direct matrix operator methods. Requires fine-tuning
-  of the k-sampling upon generation. Robust against ringing at small scales,
-  but can exhibit minor ringing at large scales.
+The projected transform follows the convention
 
-The mathematical conventions for the projected and spherical transforms
-are as follows:
+.. math::
 
-:math:`\\gamma_t(\\theta) = \\int \\frac{\\ell d\\ell}{2\\pi} C(\\ell )J_\\mu(\\ell \\theta)`.
+    X_\nu(r) =
+    \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
+    P(k)J_\nu(kr).
 
-:math:`\\xi(r) = \\int \\frac{k^2 dk}{2\\pi^2} P(k) j_\\mu(kr)`.
+The spherical transform, supported by FFTLog for order zero, is
+
+.. math::
+
+    \xi(r) =
+    \int_0^\infty \frac{k^2\,\mathrm{d}k}{2\pi^2}
+    P(k)j_0(kr).
+
+The matrix covariance projection follows
+
+.. math::
+
+    K_\nu(r,r') =
+    \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
+    P_1(k)P_2(k)J_\nu(kr)J_\nu(kr').
+
+The numerical transforms use finite Fourier grids. Their accuracy
+depends on the spectrum, grid coverage, and sampling resolution.
+
+Fourier and radial coordinates must have reciprocal units.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -51,10 +63,23 @@ _BACKENDS = {
 
 
 class HankelTransform:
-    """Class for performing Hankel transforms using different algorithms."""
+    """Perform Hankel transforms using a selected numerical backend.
 
-    def __init__(self, backend: HankelBackend = "fftlog", **kwargs) -> None:
-        """Initialize the HankelTransform class."""
+    FFTLog supports projected and spherical correlations.
+    The matrix backends support projected correlations, covariance
+    projections, and radial averaging.
+    """
+
+    def __init__(self, backend: HankelBackend = "fftlog", **kwargs: Any) -> None:
+        """Initialize the selected Hankel transform backend.
+
+        Args:
+            backend: Numerical transform backend.
+            **kwargs: Backend constructor options.
+
+        Raises:
+            ValueError: If the backend is unsupported.
+        """
         try:
             backend_class = _BACKENDS[backend]
         except KeyError as e:
@@ -69,7 +94,7 @@ class HankelTransform:
         radial_input: ArrayLike | None = None,
         spectrum: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a projected radial statistic from one spectrum.
 
@@ -77,7 +102,7 @@ class HankelTransform:
             radial_input: Fourier-space grid for tabulated spectra.
             spectrum: Spectrum values or callable spectrum.
             order: Bessel order to use.
-            **kwargs: Extra arguments passed to callable spectra.
+            **kwargs: Backend options and arguments passed to callable spectra.
 
         Returns:
             Radial grid, in inverse units of ``radial_input``, and the projected
@@ -95,15 +120,15 @@ class HankelTransform:
         k_pk: ArrayLike | None = None,
         pk: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a spherical radial statistic from one spectrum.
+        """Compute a spherical correlation using FFTLog.
 
         Args:
             k_pk: Wavenumber grid for tabulated spectra.
             pk: Spectrum values or callable spectrum.
             order: Bessel order to use.
-            **kwargs: Extra arguments passed to callable spectra.
+            **kwargs: Backend options and arguments passed to callable spectra.
 
         Returns:
             Radial grid and spherical radial statistic. The units of
@@ -123,19 +148,19 @@ class HankelTransform:
         spectrum: SpectrumInput,
         order: float | int = 0,
         grid_spacing: str = "linear",
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a projected radial statistic from one spectrum at given theta values.
-            The statistic is interpolated from the internal Hankel grid to the requested
-            theta values.
+        """Evaluate a projected statistic at requested radial coordinates.
+
+        Interpolates the backend result onto the supplied coordinates.
 
         Args:
             theta: Requested radial coordinates in reciprocal units of radial_input.
             radial_input: Fourier-space grid for tabulated spectra.
             spectrum: Spectrum values or callable spectrum.
             order: Bessel order to use.
-            grid_spacing: Interpolate in "linear" or "log" space.
-            **kwargs: Extra arguments passed to callable spectra.
+            grid_spacing: Use linear or log-log interpolation.
+            **kwargs: Backend options and arguments passed to callable spectra.
 
         Returns:
             Requested radial grid and projected radial statistic.
@@ -169,19 +194,19 @@ class HankelTransform:
         pk: SpectrumInput,
         order: float | int = 0,
         grid_spacing: str = "linear",
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a spherical radial statistic from one spectrum at given radial values.
-            The statistic is interpolated from the internal Hankel grid to the requested
-            radial values.
+        """Evaluate a spherical correlation at requested radial coordinates.
+
+        Interpolates the FFTLog result onto the supplied coordinates.
 
         Args:
             r: Requested radial coordinates in reciprocal units of k_pk.
             k_pk: Wavenumber grid for tabulated spectra.
             pk: Spectrum values or callable spectrum.
             order: Bessel order to use.
-            grid_spacing: Interpolate in "linear" or "log" space.
-            **kwargs: Extra arguments passed to callable spectra.
+            grid_spacing: Use linear or log-log interpolation.
+            **kwargs: Backend options and arguments passed to callable spectra.
 
         Returns:
             Radial grid and spherical radial statistic.
@@ -217,9 +242,9 @@ class HankelTransform:
         pk1: SpectrumInput | None = None,
         pk2: SpectrumInput | None = None,
         order: float | int = 0,
-        **kwargs,
+        **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a projected covariance matrix from two spectra.
+        """Project two spectra into a radial covariance kernel.
 
         Args:
             k_pk: Wavenumber grid for tabulated spectra.
@@ -232,8 +257,8 @@ class HankelTransform:
                 spectra.
 
         Returns:
-            Radial grid, in inverse units of ``k_pk``,
-            and projected covariance matrix.
+            Radial grid or geometric bin centers, and projected covariance
+            matrix. Radial coordinates have reciprocal Fourier units.
         """
         return self.backend.projected_covariance(
             k_pk=k_pk,

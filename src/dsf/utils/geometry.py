@@ -1,4 +1,4 @@
-"""General cosmological survey geometry."""
+"""Cosmological survey volumes and galaxy number densities."""
 
 from __future__ import annotations
 
@@ -26,18 +26,26 @@ def survey_volume_from_edges(
     area_deg2: float,
     h_ref: float | None = None,
 ) -> float:
-    """Return the comoving survey volume of a redshift shell.
+    r"""Compute the comoving volume of a survey redshift shell.
+
+    Integrates the CCL comoving volume element over the shell
+    and multiplies by the survey solid angle.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: Cosmology.
         z_min: Lower redshift edge.
         z_max: Upper redshift edge.
         area_deg2: Survey area in square degrees.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        h_ref: Reference Hubble parameter. If None, use the
+            cosmology's h.
 
     Returns:
-        Comoving shell volume in ``(Mpc / h)^3``.
+        Comoving volume in
+        :math:`(\mathrm{Mpc}/h_{\mathrm{ref}})^3`.
+
+    Raises:
+        ValueError: If the redshift edges, area, or reference
+            Hubble parameter are invalid.
     """
     z_min = float(np.asarray(z_min, dtype=float).squeeze())
     z_max = float(np.asarray(z_max, dtype=float).squeeze())
@@ -68,19 +76,23 @@ def lens_number_density_3d_from_angular_density(
     area_deg2: float,
     h_ref: float | None = None,
 ) -> float:
-    """Return the three-dimensional lens number density for a redshift bin.
+    r"""Compute the mean comoving lens number density in a redshift shell.
 
     Args:
-        cosmo: CCL cosmology object.
-        n_lens_arcmin2: Angular number density of lenses in ``arcmin^-2``.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
+        cosmo: Cosmology.
+        n_lens_arcmin2: Lens number density per square arcminute.
+        z_min: Lower redshift edge.
+        z_max: Upper redshift edge.
         area_deg2: Survey area in square degrees.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        h_ref: Reference Hubble parameter. If None, use the
+            cosmology's h.
 
     Returns:
-        Comoving lens number density in ``(h / Mpc)^3``.
+        Total lens count divided by the comoving shell volume,
+        in :math:`(h_{\mathrm{ref}}/\mathrm{Mpc})^3`.
+
+    Raises:
+        ValueError: If the density or survey geometry is invalid.
     """
     validate_positive_scalar(n_lens_arcmin2, "n_lens_arcmin2")
 

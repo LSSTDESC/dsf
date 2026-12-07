@@ -1,12 +1,15 @@
-"""Power spectra from native CCL halo-model components."""
+"""Power spectra from native CCL halo model components."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 import numpy as np
 import pyccl as ccl
-from numpy.typing import NDArray
 
 from dsf.modelling.baryons import rescale_concentration
+from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
     validate_pk2d_grids,
     validate_scale_factor,
@@ -16,30 +19,37 @@ from dsf.utils.validators import (
 def halo_power_spectra(
     cosmo: ccl.Cosmology,
     *,
-    k_array: NDArray[np.float64],
-    a_array: NDArray[np.float64],
+    k_array: FloatArray,
+    a_array: FloatArray,
     hmc: ccl.halos.HMCalculator,
     galaxy_profile: ccl.halos.HaloProfile,
     matter_profile: ccl.halos.HaloProfile,
     galaxy_2pt: ccl.halos.Profile2pt,
     p_of_k_a: ccl.Pk2D | str | None = None,
 ) -> dict[str, ccl.Pk2D]:
-    """Construct galaxy-matter and galaxy-galaxy power spectra.
+    """Compute galaxy-matter and galaxy-galaxy halo model spectra.
 
     Args:
-        cosmo: CCL cosmology.
-        k_array: Wavenumber grid in 1/Mpc.
-        a_array: Scale-factor grid.
-        hmc: CCL halo-model calculator.
-        galaxy_profile: CCL galaxy density profile.
-        matter_profile: CCL matter density profile.
-        galaxy_2pt: CCL galaxy two-point profile.
-        p_of_k_a: Matter power spectrum used by the two-halo term.
-            If None, uses the native CCL default.
+        cosmo: Cosmology.
+        k_array: Comoving wavenumbers in inverse Mpc.
+        a_array: Scale factor grid.
+        hmc: Halo model calculator.
+        galaxy_profile: Galaxy density profile.
+        matter_profile: Matter density profile.
+        galaxy_2pt: Galaxy two-point occupation model.
+        p_of_k_a: Matter spectrum for the two-halo term.
+            If None, use the CCL default.
 
     Returns:
-        Density-weighted galaxy-matter, galaxy-matter, and
-        galaxy-galaxy power spectra in native CCL units.
+        Spectra indexed by:
+
+        - ``pk_gm``: Galaxy-matter spectrum in cubic Mpc.
+        - ``pk_gg``: Galaxy-galaxy spectrum in cubic Mpc.
+        - ``pk_deltasigma``: Galaxy-matter spectrum weighted by the
+          present-day comoving mean matter density, in solar masses.
+
+    Raises:
+        ValueError: If the wavenumber or scale factor grids are invalid.
     """
     k_arr, a_arr = validate_pk2d_grids(k_array, a_array)
 
@@ -74,31 +84,36 @@ def halo_power_spectra(
 
 def build_halo_components(
     *,
-    mass_def="200c",
-    mass_function="Tinker10",
-    halo_bias="Tinker10",
-    concentration="Duffy08",
-    galaxy_parameters=None,
+    mass_def: ccl.halos.MassDef | str | None = "200c",
+    mass_function: ccl.halos.MassFunc | str = "Tinker10",
+    halo_bias: ccl.halos.HaloBias | str = "Tinker10",
+    concentration: ccl.halos.Concentration | str = "Duffy08",
+    galaxy_parameters: Mapping[str, Any] | None = None,
     f_c: float = 1.0,
-    galaxy_profile_class=ccl.halos.HaloProfileHOD,
-    galaxy_2pt_class=ccl.halos.Profile2ptHOD,
-    galaxy_2pt_parameters=None,
-):
-    """Construct fresh halo-model components.
+    galaxy_profile_class: type[ccl.halos.HaloProfile] = ccl.halos.HaloProfileHOD,
+    galaxy_2pt_class: type[ccl.halos.Profile2pt] = ccl.halos.Profile2ptHOD,
+    galaxy_2pt_parameters: Mapping[str, Any] | None = None,
+) -> dict[str, ccl.halos.HMCalculator | ccl.halos.HaloProfile | ccl.halos.Profile2pt]:
+    """Construct compatible CCL halo model components.
 
     Args:
-        mass_def: CCL mass definition name or object.
-        mass_function: CCL mass function name or object.
-        halo_bias: CCL halo bias name or object.
-        concentration: CCL concentration name or object.
-        galaxy_parameters: Galaxy profile parameters.
-        f_c: Multiplicative concentration rescaling.
+        mass_def: Halo mass definition.
+        mass_function: Halo mass function.
+        halo_bias: Halo bias relation.
+        concentration: Concentration mass relation.
+        galaxy_parameters: Galaxy profile keyword arguments.
+        f_c: Positive, dimensionless concentration rescaling factor.
         galaxy_profile_class: Galaxy profile constructor.
         galaxy_2pt_class: Galaxy two-point profile constructor.
-        galaxy_2pt_parameters: Parameters of the two-point profile.
+        galaxy_2pt_parameters: Two-point profile keyword arguments.
 
     Returns:
-        Halo-model components for power-spectrum calculations.
+        Components indexed by ``hmc``, ``matter_profile``,
+        ``galaxy_profile``, and ``galaxy_2pt``.
+
+    Notes:
+        Matter and galaxy profiles share the same rescaled
+        concentration mass relation.
     """
     mass_def, mass_function, halo_bias, concentration = ccl.halos.MassDef.from_specs(
         mass_def=mass_def,
@@ -138,21 +153,20 @@ def halo_galaxy_bias(
     hmc: ccl.halos.HMCalculator,
     galaxy_profile: ccl.halos.HaloProfile,
 ) -> float:
-    """Calculate the effective large-scale galaxy bias.
+    r"""Compute the normalized large-scale galaxy bias.
 
-    The large-scale limit is approximated at 1e-5 1/Mpc.
+    The large-scale limit is approximated at
+    :math:`k = 10^{-5}\,\mathrm{Mpc}^{-1}`.
 
     Args:
-        cosmo: CCL cosmology.
+        cosmo: Cosmology.
         a: Scale factor.
-        hmc: CCL halo-model calculator.
-        galaxy_profile: Galaxy number-density profile.
-
-    Returns:
-        Effective linear galaxy bias.
+        hmc: Halo model calculator.
+        galaxy_profile: Galaxy number density profile.
 
     Raises:
-        ValueError: If the galaxy normalization is invalid.
+        ValueError: If the scale factor or galaxy normalization
+            is invalid.
     """
     validate_scale_factor(a)
 

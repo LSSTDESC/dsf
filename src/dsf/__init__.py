@@ -1,4 +1,13 @@
-"""Delta Sigma forecasting tools."""
+"""Theoretical galaxy-galaxy lensing modelling and forecasting tools.
+
+DSF provides physical models, tomography, radial projections,
+Delta Sigma data vectors, Gaussian covariance calculations,
+and derivative-based forecasts.
+
+Uses CCL for cosmological calculations, Binny for redshift
+distributions and tomography, LFKit for luminosity function
+modelling, and DerivKit for Fisher and DALI calculations.
+"""
 
 from __future__ import annotations
 
@@ -53,7 +62,19 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """Lazily import public DSF objects when requested."""
+    """Resolve lazily imported public objects.
+
+    Includes DSF classes, utilities, and selected Binny functions.
+
+    Args:
+        name: Requested module attribute.
+
+    Returns:
+        Requested public object.
+
+    Raises:
+        AttributeError: If the attribute is not available.
+    """
     if name == "equidistant_chi_edges":
         from binny.binning import equidistant_chi_edges
 

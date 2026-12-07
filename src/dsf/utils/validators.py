@@ -1,11 +1,11 @@
-"""Validation scripts."""
+"""Validation of numerical arrays, physical parameters, and forecast inputs."""
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Iterable
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike
 
 from dsf.utils.types import BinPairs, FloatArray
 
@@ -41,28 +41,28 @@ __all__ = [
 
 
 def validate_finite_scalar(value: float, name: str) -> None:
-    """Validate that a scalar is finite.
+    """Require a finite scalar.
 
     Args:
-        value: Scalar value to validate.
-        name: Name used in error messages.
+        value: Scalar to validate.
+        name: Parameter name for error messages.
 
     Raises:
-        ValueError: If ``value`` is not finite.
+        ValueError: If the value is not finite.
     """
     if not np.isfinite(value):
         raise ValueError(f"{name} must be finite.")
 
 
 def validate_positive_scalar(value: float, name: str) -> None:
-    """Validate that a scalar is finite and positive.
+    """Require a finite, strictly positive scalar.
 
     Args:
-        value: Scalar value to validate.
-        name: Name used in error messages.
+        value: Scalar to validate.
+        name: Parameter name for error messages.
 
     Raises:
-        ValueError: If ``value`` is not finite or is not positive.
+        ValueError: If the value is not finite or strictly positive.
     """
     validate_finite_scalar(value, name)
 
@@ -71,14 +71,14 @@ def validate_positive_scalar(value: float, name: str) -> None:
 
 
 def validate_nonnegative_scalar(value: float, name: str) -> None:
-    """Validate that a scalar is finite and non-negative.
+    """Require a finite, nonnegative scalar.
 
     Args:
-        value: Scalar value to validate.
-        name: Name used in error messages.
+        value: Scalar to validate.
+        name: Parameter name for error messages.
 
     Raises:
-        ValueError: If ``value`` is not finite or is negative.
+        ValueError: If the value is not finite or is negative.
     """
     validate_finite_scalar(value, name)
 
@@ -93,7 +93,8 @@ def validate_scale_factor(a: float) -> None:
         a: Scale factor.
 
     Raises:
-        ValueError: If ``a`` is not in the interval ``0 < a <= 1``.
+        ValueError: If the scale factor is not finite or does not
+            satisfy ``0 < a <= 1``.
     """
     validate_finite_scalar(a, "a")
 
@@ -102,14 +103,16 @@ def validate_scale_factor(a: float) -> None:
 
 
 def validate_redshift_pair(z_lens: float, z_source: float) -> None:
-    """Validate a lens/source redshift pair.
+    """Require the source to lie behind the lens.
 
     Args:
         z_lens: Lens redshift.
         z_source: Source redshift.
 
     Raises:
-        ValueError: If redshifts are invalid or the source is not behind the lens.
+        ValueError: If either redshift is not finite, the lens
+            redshift is negative, or the source redshift does not
+            exceed the lens redshift.
     """
     validate_nonnegative_scalar(z_lens, "z_lens")
     validate_finite_scalar(z_source, "z_source")
@@ -119,23 +122,21 @@ def validate_redshift_pair(z_lens: float, z_source: float) -> None:
 
 
 def as_1d_float_array(
-    values: Any,
+    values: ArrayLike,
     name: str,
     *,
     min_size: int = 1,
-) -> NDArray[np.float64]:
-    """Return values as a finite one-dimensional float array.
+) -> FloatArray:
+    """Convert values to a finite one-dimensional float array.
 
     Args:
         values: Input values.
-        name: Name used in error messages.
-        min_size: Minimum allowed number of values.
-
-    Returns:
-        Finite one-dimensional float array.
+        name: Array name for error messages.
+        min_size: Minimum number of elements.
 
     Raises:
-        ValueError: If the input is not one-dimensional, too short, or non-finite.
+        ValueError: If the array has an invalid dimension, contains
+            too few elements, or contains nonfinite values.
     """
     array = np.asarray(values, dtype=float)
 
@@ -150,21 +151,18 @@ def as_1d_float_array(
 
 
 def as_2d_float_array(
-    values: Any,
+    values: ArrayLike,
     name: str,
-) -> NDArray[np.float64]:
-    """Return values as a finite two-dimensional float array.
+) -> FloatArray:
+    """Convert values to a finite two-dimensional float array.
 
     Args:
         values: Input values.
-        name: Name used in error messages.
-
-    Returns:
-        Finite two-dimensional float array.
+        name: Array name for error messages.
 
     Raises:
-        ValueError: If the input is not two-dimensional or contains non-finite
-            values.
+        ValueError: If the array is not two-dimensional or contains
+            nonfinite values.
     """
     array = np.asarray(values, dtype=float)
 
@@ -177,23 +175,20 @@ def as_2d_float_array(
 
 
 def validate_positive_1d_array(
-    values: Any,
+    values: ArrayLike,
     name: str,
     *,
     min_size: int = 1,
-) -> NDArray[np.float64]:
-    """Return values as a positive one-dimensional float array.
+) -> FloatArray:
+    """Convert values to a finite, strictly positive one-dimensional array.
 
     Args:
         values: Input values.
-        name: Name used in error messages.
-        min_size: Minimum allowed number of values.
-
-    Returns:
-        Positive one-dimensional float array.
+        name: Array name for error messages.
+        min_size: Minimum number of elements.
 
     Raises:
-        ValueError: If the input is invalid or contains non-positive values.
+        ValueError: If the array is invalid or contains nonpositive values.
     """
     array = as_1d_float_array(values, name, min_size=min_size)
 
@@ -204,23 +199,20 @@ def validate_positive_1d_array(
 
 
 def validate_nonnegative_1d_array(
-    values: Any,
+    values: ArrayLike,
     name: str,
     *,
     min_size: int = 1,
-) -> NDArray[np.float64]:
-    """Return values as a non-negative one-dimensional float array.
+) -> FloatArray:
+    """Convert values to a finite, nonnegative one-dimensional array.
 
     Args:
         values: Input values.
-        name: Name used in error messages.
-        min_size: Minimum allowed number of values.
-
-    Returns:
-        Non-negative one-dimensional float array.
+        name: Array name for error messages.
+        min_size: Minimum number of elements.
 
     Raises:
-        ValueError: If the input is invalid or contains negative values.
+        ValueError: If the array is invalid or contains negative values.
     """
     array = as_1d_float_array(values, name, min_size=min_size)
 
@@ -231,23 +223,20 @@ def validate_nonnegative_1d_array(
 
 
 def validate_strictly_increasing(
-    values: Any,
+    values: ArrayLike,
     name: str,
     *,
     min_size: int = 2,
-) -> NDArray[np.float64]:
-    """Return values as a strictly increasing one-dimensional float array.
+) -> FloatArray:
+    """Convert values to a finite, strictly increasing one-dimensional array.
 
     Args:
         values: Input values.
-        name: Name used in error messages.
-        min_size: Minimum allowed number of values.
-
-    Returns:
-        Strictly increasing one-dimensional float array.
+        name: Array name for error messages.
+        min_size: Minimum number of elements.
 
     Raises:
-        ValueError: If the input is invalid or is not strictly increasing.
+        ValueError: If the array is invalid or not strictly increasing.
     """
     array = as_1d_float_array(values, name, min_size=min_size)
 
@@ -258,27 +247,21 @@ def validate_strictly_increasing(
 
 
 def validate_positive_strictly_increasing_1d_array(
-    values: Any,
+    values: ArrayLike,
     name: str,
     *,
     min_size: int = 2,
-) -> NDArray[np.float64]:
-    """Return values as a positive strictly increasing one-dimensional array.
-
-    This is useful for physical coordinate grids such as wavenumber, radius, or
-    frequency grids where values must be finite, positive, and ordered.
+) -> FloatArray:
+    """Convert values to a positive, strictly increasing one-dimensional array.
 
     Args:
-        values: Input coordinate values.
-        name: Name used in error messages.
-        min_size: Minimum allowed number of values.
-
-    Returns:
-        Positive strictly increasing one-dimensional float array.
+        values: Input coordinates.
+        name: Array name for error messages.
+        min_size: Minimum number of elements.
 
     Raises:
-        ValueError: If the input is invalid, non-positive, or not strictly
-            increasing.
+        ValueError: If the array is invalid, contains nonpositive values,
+            or is not strictly increasing.
     """
     array = validate_positive_1d_array(values, name, min_size=min_size)
 
@@ -289,23 +272,23 @@ def validate_positive_strictly_increasing_1d_array(
 
 
 def validate_1d_pair(
-    x: Any,
-    y: Any,
+    x: ArrayLike,
+    y: ArrayLike,
     *,
     x_name: str = "x",
     y_name: str = "y",
 ) -> None:
-    """Validate two matching one-dimensional arrays.
+    """Validate two finite one-dimensional arrays with matching shapes.
 
     Args:
-        x: First array. This array must be strictly increasing.
-        y: Second array.
-        x_name: Name of the first array for error messages.
-        y_name: Name of the second array for error messages.
+        x: Strictly increasing coordinates.
+        y: Values evaluated on ``x``.
+        x_name: Coordinate array name for error messages.
+        y_name: Value array name for error messages.
 
     Raises:
-        ValueError: If arrays are not finite, one-dimensional, matching, or if
-            ``x`` is not strictly increasing.
+        ValueError: If either array is invalid, their shapes differ,
+            or the coordinates are not strictly increasing.
     """
     x_arr = validate_strictly_increasing(x, x_name, min_size=1)
     y_arr = as_1d_float_array(y, y_name, min_size=1)
@@ -317,22 +300,27 @@ def validate_1d_pair(
 
 
 def validate_joint_covariance_blocks(
-    cov_gm_gm: Any,
-    cov_gg_gg: Any,
-    cov_gm_gg: Any,
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-    """Validate and return covariance blocks for a joint Delta Sigma covariance.
+    cov_gm_gm: ArrayLike,
+    cov_gg_gg: ArrayLike,
+    cov_gm_gg: ArrayLike,
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Validate the dimensions of joint covariance blocks.
 
     Args:
-        cov_gm_gm: Auto-covariance block for the galaxy-matter signal.
-        cov_gg_gg: Auto-covariance block for the galaxy-galaxy signal.
+        cov_gm_gm: Galaxy-matter auto-covariance block.
+        cov_gg_gg: Galaxy-galaxy auto-covariance block.
         cov_gm_gg: Cross-covariance block between the two signals.
 
     Returns:
-        Validated covariance blocks as finite float arrays.
+        The three covariance blocks in the supplied order.
 
     Raises:
-        ValueError: If any block has an invalid shape.
+        ValueError: If any block is not finite or two-dimensional,
+            either auto-covariance block is not square, or the
+            cross-covariance dimensions are incompatible.
+
+    Notes:
+        Symmetry and positive definiteness are not checked.
     """
     cov_gm_gm_arr = as_2d_float_array(cov_gm_gm, "cov_gm_gm")
     cov_gg_gg_arr = as_2d_float_array(cov_gg_gg, "cov_gg_gg")
@@ -358,17 +346,14 @@ def validate_joint_covariance_blocks(
 
 
 def normalize_axis(axis: int, ndim: int) -> int:
-    """Return a non-negative axis index for an array with ``ndim`` dimensions.
+    """Convert an axis index to its nonnegative equivalent.
 
     Args:
         axis: Axis index, allowing negative indexing.
-        ndim: Number of dimensions of the target array.
-
-    Returns:
-        Equivalent non-negative axis index.
+        ndim: Number of array dimensions.
 
     Raises:
-        ValueError: If ``ndim`` is not positive or if ``axis`` is out of bounds.
+        ValueError: If ``ndim`` is not positive or the axis is out of bounds.
     """
     if ndim <= 0:
         raise ValueError("ndim must be positive.")
@@ -379,20 +364,24 @@ def normalize_axis(axis: int, ndim: int) -> int:
 
 
 def validate_integration_axis(
-    values: Any,
-    x: Any,
+    values: ArrayLike,
+    x: ArrayLike,
     *,
     axis: int = -1,
 ) -> None:
-    """Validate that ``x`` matches an integration axis of ``values``.
+    """Validate coordinates against an array integration axis.
 
     Args:
-        values: Array of values to integrate.
-        x: Coordinate array for the integration axis.
-        axis: Integration axis.
+        values: Values to integrate.
+        x: Finite, strictly increasing integration coordinates.
+        axis: Integration axis of ``values``.
 
     Raises:
-        ValueError: If ``x`` is invalid or does not match the chosen axis.
+        ValueError: If the coordinates or axis are invalid, or their
+            dimensions are incompatible.
+
+    Notes:
+        The finiteness of ``values`` is not checked.
     """
     values_arr = np.asarray(values, dtype=float)
     x_arr = validate_strictly_increasing(x, "x", min_size=2)
@@ -411,8 +400,8 @@ def validate_integration_axis(
 
 
 def validate_power_spectrum_inputs(
-    k: Any,
-    pk: Any,
+    k: ArrayLike,
+    pk: ArrayLike,
     *,
     k_name: str = "k",
     pk_name: str = "pk",
@@ -420,14 +409,16 @@ def validate_power_spectrum_inputs(
     """Validate a tabulated one-dimensional power spectrum.
 
     Args:
-        k: Wavenumber grid.
-        pk: Power-spectrum values evaluated on ``k``.
-        k_name: Name of the wavenumber array for error messages.
-        pk_name: Name of the power-spectrum array for error messages.
+        k: Positive, strictly increasing wavenumbers.
+        pk: Power spectrum values evaluated on ``k``.
+        k_name: Wavenumber array name for error messages.
+        pk_name: Spectrum array name for error messages.
 
     Raises:
-        ValueError: If arrays are not finite, one-dimensional, matching, positive
-            in ``k``, or strictly increasing in ``k``.
+        ValueError: If either array is invalid or their shapes differ.
+
+    Notes:
+        Signed power spectra are supported.
     """
     k_arr = validate_positive_strictly_increasing_1d_array(
         k,
@@ -450,16 +441,17 @@ def validate_redshift_edges(
     z_min_name: str = "z_min",
     z_max_name: str = "z_max",
 ) -> None:
-    """Validate lower and upper redshift edges.
+    """Validate the boundaries of a redshift interval.
 
     Args:
         z_min: Lower redshift edge.
         z_max: Upper redshift edge.
-        z_min_name: Name of the lower edge for error messages.
-        z_max_name: Name of the upper edge for error messages.
+        z_min_name: Lower edge name for error messages.
+        z_max_name: Upper edge name for error messages.
 
     Raises:
-        ValueError: If the redshift edges are invalid.
+        ValueError: If the edges are not finite or do not satisfy
+            ``0 <= z_min < z_max``.
     """
     validate_nonnegative_scalar(z_min, z_min_name)
     validate_finite_scalar(z_max, z_max_name)
@@ -469,23 +461,26 @@ def validate_redshift_edges(
 
 
 def validate_redshift_distribution(
-    z: Any,
-    nz: Any,
+    z: ArrayLike,
+    nz: ArrayLike,
     *,
     name: str = "nz",
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Validate and return a redshift distribution.
+) -> tuple[FloatArray, FloatArray]:
+    """Validate a tabulated redshift distribution.
 
     Args:
-        z: Redshift grid.
-        nz: Redshift distribution evaluated on ``z``.
-        name: Name used in error messages.
+        z: Nonnegative, strictly increasing redshift grid.
+        nz: Nonnegative distribution values evaluated on ``z``.
+        name: Distribution name for error messages.
 
     Returns:
-        Redshift grid and redshift distribution as float arrays.
+        Redshift grid and corresponding distribution values.
 
     Raises:
-        ValueError: If the inputs are invalid.
+        ValueError: If either array is invalid or their shapes differ.
+
+    Notes:
+        Normalization and positive integrated support are not checked.
     """
     z_arr = validate_strictly_increasing(z, "z", min_size=2)
     nz_arr = validate_nonnegative_1d_array(nz, name, min_size=2)
@@ -501,43 +496,43 @@ def validate_redshift_distribution(
 
 
 def is_non_negative_integer(value: float | int) -> bool:
-    """Return whether a value is a non-negative integer."""
+    """Return whether a value represents a nonnegative integer."""
     value_float = float(value)
     return value_float >= 0.0 and value_float.is_integer()
 
 
 def is_positive_integer(value: float | int) -> bool:
-    """Return whether a value is a positive integer."""
+    """Return whether a value represents a strictly positive integer."""
     value_float = float(value)
     return value_float > 0.0 and value_float.is_integer()
 
 
 def occupied_redshift_range_from_nz(
-    z: Any,
-    nz: Any,
+    z: ArrayLike,
+    nz: ArrayLike,
     *,
     threshold: float = 0.0,
     name: str = "nz",
 ) -> tuple[float, float]:
-    """Return the redshift range occupied by a redshift distribution.
-
-    The occupied range is defined by the first and last redshift values where
-    the redshift distribution is above ``threshold``. This is useful when an
-    approximate tomographic-bin extent is needed but explicit bin edges are not
-    available.
+    """Determine the occupied redshift range of a distribution.
 
     Args:
         z: Redshift grid.
-        nz: Redshift distribution evaluated on ``z``.
-        threshold: Minimum ``n(z)`` value used to define the occupied range.
-        name: Name of the redshift distribution used in error messages.
+        nz: Distribution values evaluated on ``z``.
+        threshold: Distribution values must exceed this threshold
+            to be considered occupied.
+        name: Distribution name for error messages.
 
     Returns:
-        Lower and upper occupied redshift values.
+        First and last occupied redshift grid points.
 
     Raises:
-        ValueError: If the redshift distribution is invalid, if ``threshold`` is
-            negative, or if fewer than two redshift cells are occupied.
+        ValueError: If the distribution or threshold is invalid,
+            or fewer than two grid points exceed the threshold.
+
+    Notes:
+        The boundaries are grid points, not interpolated threshold
+        crossings or explicit tomographic bin edges.
     """
     validate_nonnegative_scalar(threshold, "threshold")
 
@@ -558,27 +553,29 @@ def occupied_redshift_range_from_nz(
 
 
 def validate_forecast_vector_and_covariance(
-    data_vector: Any,
-    covariance: Any,
+    data_vector: ArrayLike,
+    covariance: ArrayLike,
     *,
     data_vector_name: str = "data_vector",
     covariance_name: str = "covariance",
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Validate and return a forecast data vector and matching covariance.
+) -> tuple[FloatArray, FloatArray]:
+    """Validate a forecast data vector and its covariance dimensions.
 
     Args:
         data_vector: Forecast data vector.
         covariance: Forecast covariance matrix.
-        data_vector_name: Name of the data vector used in error messages.
-        covariance_name: Name of the covariance matrix used in error messages.
+        data_vector_name: Data vector name for error messages.
+        covariance_name: Covariance name for error messages.
 
     Returns:
-        Validated one-dimensional data vector and two-dimensional covariance
-        matrix.
+        Validated data vector and covariance matrix.
 
     Raises:
-        ValueError: If the data vector or covariance is invalid, or if the
-            covariance shape does not match the data-vector length.
+        ValueError: If either array is invalid or the covariance
+            shape does not match the data vector length.
+
+    Notes:
+        Covariance symmetry and positive definiteness are not checked.
     """
     data_vector_arr = as_1d_float_array(data_vector, data_vector_name, min_size=1)
     covariance_arr = as_2d_float_array(covariance, covariance_name)
@@ -595,8 +592,8 @@ def validate_forecast_vector_and_covariance(
 
 
 def validate_parameter_names(
-    parameter_names: Any,
-    theta0: Any,
+    parameter_names: Iterable[str] | None,
+    theta0: ArrayLike,
     *,
     parameter_names_name: str = "parameter_names",
     theta0_name: str = "theta0",
@@ -604,17 +601,17 @@ def validate_parameter_names(
     """Validate parameter names against a fiducial parameter vector.
 
     Args:
-        parameter_names: Names associated with the forecast parameters.
-        theta0: Fiducial parameter vector.
-        parameter_names_name: Name used in parameter-name error messages.
-        theta0_name: Name used in fiducial-vector error messages.
-
-    Returns:
-        Validated parameter names as a tuple of strings.
+        parameter_names: Ordered forecast parameter names.
+        theta0: Fiducial parameter values.
+        parameter_names_name: Parameter names label for error messages.
+        theta0_name: Fiducial vector name for error messages.
 
     Raises:
-        ValueError: If names or parameter values are invalid.
-        TypeError: If parameter names are not a sequence of strings.
+        ValueError: If the fiducial vector is invalid, names are missing,
+            empty, duplicated, contain surrounding whitespace, or
+            do not match the vector length.
+        TypeError: If parameter names are not an iterable of strings
+            or are supplied as a single string or bytes object.
     """
     theta0_arr = as_1d_float_array(theta0, theta0_name, min_size=1)
 
@@ -651,14 +648,18 @@ def validate_parameter_names(
 
 
 def validate_hankel_1d_grid_spacing(
-    input_values: FloatArray,
+    input_values: ArrayLike,
     name: str = "k",
 ) -> FloatArray:
-    """Validate that the Hankel transform input grid has logarithmic spacing.
+    """Validate a uniformly logarithmic Hankel transform grid.
 
     Args:
-        input_values: k or ell grid for the Hankel transform.
-        name: Name of the k or ell grid used in error messages.
+        input_values: Positive, strictly increasing k or ell grid.
+        name: Grid name for error messages.
+
+    Raises:
+        ValueError: If the grid is invalid or its logarithmic
+            spacing is not uniform within NumPy's allclose tolerance.
     """
     x_arr = validate_positive_strictly_increasing_1d_array(input_values, name, min_size=2)
 
@@ -671,22 +672,26 @@ def validate_hankel_1d_grid_spacing(
 
 
 def validate_interpolation_within_bounds(
-    x_eval: Any,
-    x_data: Any,
+    x_eval: ArrayLike,
+    x_data: ArrayLike,
     name: str,
 ) -> FloatArray:
-    """Validate that interpolation points are within the bounds of the data grid.
+    """Require interpolation coordinates to lie within the data grid.
 
     Args:
-        x_eval: Points at which to evaluate the interpolation.
-        x_data: Data points for the interpolation.
-        name: Name of the interpolation variable used in error messages.
+        x_eval: Evaluation coordinates.
+        x_data: Tabulated coordinates, assumed to be increasing.
+        name: Coordinate name for error messages.
 
     Returns:
-        Validated interpolation points as a float array.
+        Validated evaluation coordinates.
 
     Raises:
-        ValueError: If the inputs are invalid.
+        ValueError: If either array is invalid or evaluation
+            coordinates lie outside the first and last data points.
+
+    Notes:
+        The ordering of the data grid is not independently validated.
     """
     x_eval_arr = as_1d_float_array(x_eval, f"{name}_eval", min_size=1)
     x_data_arr = as_1d_float_array(x_data, f"{name}_data", min_size=2)
@@ -702,15 +707,15 @@ def validate_bin_pair(
     source_bin_index: int,
     bin_pairs: BinPairs,
 ) -> None:
-    """Validate that a lens-source bin pair belongs to the selected tomography.
+    """Require a lens-source bin pair to belong to the selected tomography.
 
     Args:
-        lens_bin_index: Original lens tomographic bin index.
-        source_bin_index: Original source tomographic bin index.
+        lens_bin_index: Original lens bin index.
+        source_bin_index: Original source bin index.
         bin_pairs: Selected lens-source bin pairs.
 
     Raises:
-        ValueError: If the requested pair is not among the selected bin pairs.
+        ValueError: If the requested pair is not selected.
     """
     pair = (int(lens_bin_index), int(source_bin_index))
 
@@ -722,17 +727,22 @@ def validate_bin_pair(
 
 
 def validate_pk2d_grids(
-    k_array: NDArray[np.float64],
-    a_array: NDArray[np.float64],
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Validate wavenumber and scale-factor grids.
+    k_array: ArrayLike,
+    a_array: ArrayLike,
+) -> tuple[FloatArray, FloatArray]:
+    """Validate wavenumber and scale factor grids for CCL spectra.
 
     Args:
-        k_array: Wavenumber grid.
-        a_array: Scale-factor grid.
+        k_array: Positive, strictly increasing wavenumbers.
+        a_array: Strictly increasing scale factors satisfying
+            ``0 < a <= 1``.
 
     Returns:
-        Validated arrays.
+        Validated wavenumber and scale factor grids.
+
+    Raises:
+        ValueError: If either grid is invalid or contains fewer
+            than two points.
     """
     k_arr = validate_positive_strictly_increasing_1d_array(k_array, "k_array", min_size=2)
     a_arr = validate_positive_strictly_increasing_1d_array(a_array, "a_array", min_size=2)

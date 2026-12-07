@@ -34,24 +34,28 @@ def make_ccl_cosmology(
     cosmology: ccl.Cosmology | Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> ccl.Cosmology:
-    """Construct a CCL cosmology, supporting Omega_m and S8 parameterizations.
+    r"""Construct a CCL cosmology with alternative parameterizations.
 
     Args:
-        cosmology: Fiducial CCL cosmology or mapping of cosmological
-            parameters. If None, use CCL's VanillaLCDM parameters as defaults.
-        **kwargs: Cosmological parameters overriding the fiducial values.
-
-    Returns:
-        CCL cosmology object.
+        cosmology: Fiducial cosmology or parameter mapping.
+            If None, use CCL's vanilla LCDM cosmology.
+        **kwargs: Cosmological parameters and CCL configuration
+            options overriding the fiducial values.
 
     Raises:
-        ValueError: If incompatible parameterizations are supplied.
+        ValueError: If parameterizations are incompatible or the
+            inferred matter densities are invalid.
         KeyError: If parameters required for conversion are missing.
 
     Notes:
-        Omega_m includes cold dark matter, baryons, and massive neutrinos.
-        Keyword overrides may replace the fiducial density or amplitude
-        parameterization. Massive-neutrino densities are obtained from CCL.
+        ``Omega_m`` includes cold dark matter, baryons, and massive
+        neutrinos. The clustering amplitude follows
+        :math:`S_8 = \sigma_8 \sqrt{\Omega_{\mathrm{m}} / 0.3}`.
+
+        Supply either ``Omega_m`` or ``Omega_c`` and at most one of
+        ``S8``, ``sigma8``, or ``A_s`` in each parameterization.
+        Keyword overrides replace the corresponding fiducial convention.
+        Massive-neutrino densities are calculated by CCL.
     """
     density_names = {"Omega_m", "Omega_c"}
     amplitude_names = {"S8", "sigma8", "A_s"}

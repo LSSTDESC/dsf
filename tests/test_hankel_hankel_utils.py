@@ -342,3 +342,42 @@ def test_gradient_methods_reject_bins_without_samples(method):
 def test_radial_weights_reject_unknown_method():
     with pytest.raises(ValueError, match="radial_weight_method"):
         radial_weights(np.array([1.0, 2.0]), radial_weight_method="invalid")
+
+
+def test_default_taper_preserves_interior_power():
+    """Tests that default tapering only affects grid boundaries."""
+    k = np.geomspace(1.0e-6, 1.0e6, 1000)
+    pk = np.ones_like(k)
+
+    tapered = apply_taper_spectrum(k, pk)
+
+    interior = (k >= 2.0 * k[0]) & (k <= k[-1] / 2.0)
+
+    np.testing.assert_array_equal(tapered[interior], pk[interior])
+    np.testing.assert_allclose(tapered[[0, -1]], 0.0, atol=1.0e-15)
+    assert np.all((tapered >= 0.0) & (tapered <= 1.0))
+
+
+def test_default_taper_supports_narrow_grids():
+    """Tests that default taper windows do not overlap on narrow grids."""
+    k = np.geomspace(1.0, 2.0, 100)
+    pk = np.ones_like(k)
+
+    tapered = apply_taper_spectrum(k, pk)
+
+    np.testing.assert_allclose(tapered[[0, -1]], 0.0, atol=1.0e-15)
+    assert np.any(tapered == 1.0)
+    assert np.all((tapered >= 0.0) & (tapered <= 1.0))
+
+
+def test_default_taper_is_invariant_under_wavenumber_rescaling():
+    """Tests that grid-relative tapering is invariant under unit rescaling."""
+    k = np.geomspace(1.0e-4, 1.0e4, 1000)
+    pk = 1.0 / (1.0 + k**2)
+
+    np.testing.assert_allclose(
+        apply_taper_spectrum(k, pk),
+        apply_taper_spectrum(0.7 * k, pk),
+        rtol=1.0e-12,
+        atol=1.0e-15,
+    )

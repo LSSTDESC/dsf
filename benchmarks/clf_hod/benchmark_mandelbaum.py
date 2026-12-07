@@ -114,6 +114,8 @@ r_theory = np.geomspace(0.04, 2.0, 200)
 taper_kwargs = {
     "large_k_lower": 1e3,
     "large_k_upper": 1e4,
+    "low_k_lower": 0.0,
+    "low_k_upper": 1e-5,
 }
 
 fig, axes = plt.subplots(2, 3, figsize=(18, 10))

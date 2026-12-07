@@ -76,7 +76,7 @@ class DataVector:
         model: model_module.Model | None = None,
         pk2d: ccl.Pk2D | None = None,
         pk_gi: ccl.Pk2D | None = None,
-        taper: bool = True,
+        taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
         """Initialize the calculator with a density profile.
@@ -89,7 +89,7 @@ class DataVector:
             pk_gi: Optional precomputed galaxy-intrinsic cross-spectrum
                 in native CCL units. Requires ``pk2d``.
             taper: Whether to taper spectra before radial projection.
-                Defaults to True.
+                Defaults to False.
             taper_kwargs: Optional spectrum taper settings.
                 Wavenumber limits are expressed in h/Mpc.
         """

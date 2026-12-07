@@ -288,7 +288,8 @@ Spectrum tapering
 Finite wavenumber limits can introduce numerical ringing
 in oscillatory Hankel integrals.
 
-DSF supports optional cosine tapering of the input spectra,
+Spectrum tapering is disabled by default throughout DSF.
+When explicitly enabled, cosine tapering is applied to the input spectra,
 
 .. math::
 
@@ -296,6 +297,12 @@ DSF supports optional cosine tapering of the input spectra,
 
 where :math:`T(k)` smoothly suppresses power near the
 specified low- and high-wavenumber boundaries.
+
+By default, the taper windows are inferred from the input
+wavenumber grid and extend by at most a factor of two from
+each boundary.
+Explicit wavenumber limits can be supplied through
+``taper_kwargs`` when ``taper=True``.
 
 For covariance projections, tapering is applied to each
 input spectrum before their product is formed.

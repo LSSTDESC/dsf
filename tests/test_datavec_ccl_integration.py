@@ -437,11 +437,11 @@ def test_projection_rejects_invalid_reference_h(h_ref):
         )
 
 
-def test_projection_preserves_default_taper():
-    """Tests that projection tapering remains enabled by default."""
+def test_projection_disables_taper_by_default():
+    """Tests that projection tapering is disabled by default."""
     projection = Projection(pk2d=DummyPk2D())
 
-    assert projection.taper is True
+    assert projection.taper is False
     assert projection.taper_kwargs == {}
 
 
@@ -527,6 +527,7 @@ def test_extended_taper_preserves_small_scale_signal():
     extended = Projection(
         pk2d=gaussian_pk,
         k=k,
+        taper=True,
         taper_kwargs={
             "large_k_lower": 1000.0,
             "large_k_upper": 10000.0,
@@ -573,4 +574,13 @@ def test_extended_taper_preserves_small_scale_signal():
         rtol=1.0e-3,
     )
 
-    assert np.max(np.abs(default_result / expected - 1.0)) > 0.1
+    np.testing.assert_allclose(
+        default_result,
+        expected,
+        rtol=1.0e-3,
+    )
+
+    np.testing.assert_array_equal(
+        default_result,
+        untapered_result,
+    )

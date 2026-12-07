@@ -56,7 +56,7 @@ class Projection:
         *,
         pk2d: ccl.Pk2D,
         k: NDArray[np.float64] | None = None,
-        taper: bool = True,
+        taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
         r"""Initialize the projected correlation calculator.
@@ -67,7 +67,7 @@ class Projection:
                 Defaults to 10000 logarithmically spaced points between
                 :math:`10^{-6}` and :math:`10^6`.
             taper: Whether to taper the spectrum before projection.
-                Defaults to True.
+                Defaults to False.
             taper_kwargs: Optional spectrum taper settings.
                 Wavenumber limits are expressed in h/Mpc.
         """

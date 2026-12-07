@@ -236,7 +236,7 @@ class Covariance:
             {} if isinstance(hankel, HankelTransform) else ({} if hankel is None else dict(hankel))
         )
 
-        self.taper = bool(hankel_config.pop("taper", True))
+        self.taper = bool(hankel_config.pop("taper", False))
         self.taper_kwargs = hankel_config.pop("taper_kwargs", None)
 
         orders = {"gm": 2, "gg": 2, "cross": 2}

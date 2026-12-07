@@ -39,10 +39,6 @@ __all__ = [
     "joint_delta_sigma_covariance",
 ]
 
-DEFAULT_TAPER_KWARGS = {
-    "large_k_lower": 10.0,
-    "low_k_factor": 1.2,
-}
 
 
 def _covariance_on_requested_radius_grid(
@@ -95,7 +91,7 @@ def delta_sigma_gm_covariance(
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
     order: int = 2,
-    taper: bool = True,
+    taper: bool = False,
     taper_kwargs: dict | None = None,
     gkgk_taper: bool = False,
     gkgk_taper_kwargs: dict | None = None,
@@ -165,8 +161,6 @@ def delta_sigma_gm_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-    taper_kwargs = _build_taper_kwargs(k, taper_kwargs)
-    gkgk_taper_kwargs = _build_taper_kwargs(k, gkgk_taper_kwargs)
 
     p_g = pk_gg
     p_kappa = pk_mm * (rho_crit * omega_m) ** 2 * delta_pi_gm_squared_window
@@ -233,7 +227,7 @@ def delta_sigma_gg_covariance(
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
     order: int = 2,
-    taper: bool = True,
+    taper: bool = False,
     taper_kwargs: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""Return the auto-covariance of the galaxy-galaxy Delta Sigma-like signal.
@@ -276,7 +270,6 @@ def delta_sigma_gg_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-    taper_kwargs = _build_taper_kwargs(k, taper_kwargs)
 
     p_g = pk_gg
 
@@ -307,7 +300,7 @@ def delta_sigma_gm_gg_cross_covariance(
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
     order: int = 2,
-    taper: bool = True,
+    taper: bool = False,
     taper_kwargs: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""Return the cross-covariance between galaxy-matter and galaxy-galaxy signals.
@@ -356,7 +349,6 @@ def delta_sigma_gm_gg_cross_covariance(
     validate_positive_scalar(shot_noise, "shot_noise")
     validate_positive_scalar(volume, "volume")
 
-    taper_kwargs = _build_taper_kwargs(k, taper_kwargs)
 
     p_g = pk_gg
     p_gk = pk_gm * rho_crit * omega_m
@@ -408,36 +400,3 @@ def joint_delta_sigma_covariance(
             [cov_gm_gg.T, cov_gg_gg],
         ]
     )
-
-
-def _build_taper_kwargs(
-    k: np.ndarray,
-    taper_kwargs: dict | None,
-) -> dict:
-    r"""Return Fourier-space taper settings for covariance projections.
-
-    The default matches the legacy Delta Sigma covariance calculation: suppress
-    the low-k edge over a short interval above the minimum sampled wavenumber
-    and suppress the high-k edge from k=10 h/Mpc to the maximum sampled
-    wavenumber.
-
-    Args:
-        k: Wavenumber grid in ``h / Mpc``.
-        taper_kwargs: Optional user-supplied taper settings. If supplied, these
-            settings are returned unchanged.
-
-    Returns:
-        Taper keyword dictionary.
-    """
-    if taper_kwargs is not None:
-        return taper_kwargs
-
-    k_min = float(k[0])
-    k_max = float(k[-1])
-
-    return {
-        "large_k_lower": DEFAULT_TAPER_KWARGS["large_k_lower"],
-        "large_k_upper": k_max,
-        "low_k_lower": k_min,
-        "low_k_upper": k_min * DEFAULT_TAPER_KWARGS["low_k_factor"],
-    }

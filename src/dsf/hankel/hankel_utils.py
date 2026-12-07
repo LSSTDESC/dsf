@@ -318,15 +318,17 @@ def compute_bin_radial_matrix(
 def apply_taper_spectrum(
     k: FloatArray,
     pk: FloatArray,
-    large_k_lower: float = 10.0,
-    large_k_upper: float = 100.0,
-    low_k_lower: float = 0.0,
-    low_k_upper: float = 1.0e-5,
+    large_k_lower: float | None = None,
+    large_k_upper: float | None = None,
+    low_k_lower: float | None = None,
+    low_k_upper: float | None = None,
 ) -> FloatArray:
     """Return a smoothly tapered power spectrum.
 
     The taper suppresses power outside the trusted wavenumber range so that
     projected radial statistics are less sensitive to sharp spectrum cutoffs.
+    Unspecified limits are inferred from the wavenumber grid, with tapering
+    confined to at most a factor of two at each boundary.
 
     Args:
         k: Wavenumber grid.
@@ -344,6 +346,24 @@ def apply_taper_spectrum(
     """
     k = as_1d_float_array(k, "k")
     pk_out = np.copy(as_1d_float_array(pk, "pk"))
+
+    if any(
+        limit is None
+        for limit in (large_k_lower, large_k_upper, low_k_lower, low_k_upper)
+    ):
+        validate_positive_strictly_increasing_1d_array(k, "k")
+
+        k_min, k_max = float(k[0]), float(k[-1])
+        factor = min(2.0, (k_max / k_min) ** 0.25)
+
+        if low_k_lower is None:
+            low_k_lower = k_min
+        if low_k_upper is None:
+            low_k_upper = k_min * factor
+        if large_k_lower is None:
+            large_k_lower = k_max / factor
+        if large_k_upper is None:
+            large_k_upper = k_max
 
     validate_nonnegative_scalar(large_k_lower, "large_k_lower")
     validate_nonnegative_scalar(large_k_upper, "large_k_upper")

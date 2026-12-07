@@ -5,11 +5,9 @@ import pyccl as ccl
 import pytest
 
 from dsf.lensing.sigma_crit import (
-    effective_sigma_crit_squared,
     effective_squared_sigma_crit,
     sigma_crit_inverse_comoving,
     sigma_crit_inverse_source_average,
-    sigma_crit_squared_average,
     sigma_crit_squared_inverse_source_average,
 )
 
@@ -86,42 +84,7 @@ def test_sigma_crit_inverse_source_average_integrates_over_source_distribution()
     np.testing.assert_allclose(result, expected)
 
 
-def test_effective_sigma_crit_squared_averages_over_lens_distribution():
-    """Tests that effective SigmaCrit squared averages over lens n(z)."""
-    cosmo = ccl.CosmologyVanillaLCDM()
-    z_lens = np.array([0.2, 0.5, 0.8])
-    nz_lens = np.array([1.0, 2.0, 1.0])
-    z_source = np.array([0.0, 1.0, 2.0])
-    nz_source = np.array([1.0, 2.0, 1.0])
-
-    result = effective_sigma_crit_squared(
-        cosmo,
-        z_lens=z_lens,
-        nz_lens=nz_lens,
-        z_source=z_source,
-        nz_source=nz_source,
-    )
-
-    sigma_inv_source_avg = np.array(
-        [
-            sigma_crit_inverse_source_average(
-                cosmo,
-                z_lens=z_value,
-                z_source=z_source,
-                nz_source=nz_source,
-            )
-            for z_value in z_lens
-        ]
-    )
-    sigma_inv_avg = np.trapezoid(sigma_inv_source_avg * nz_lens, z_lens) / np.trapezoid(
-        nz_lens, z_lens
-    )
-    expected = 1.0 / sigma_inv_avg**2
-
-    np.testing.assert_allclose(result, expected)
-
-
-def test_effective_sigma_crit_squared_raises_when_no_sources_are_behind_lenses():
+def test_effective_squared_sigma_crit_raises_when_no_sources_are_behind_lenses():
     """Tests that effective SigmaCrit squared fails for zero lensing efficiency."""
     cosmo = ccl.CosmologyVanillaLCDM()
     z_lens = np.array([1.0, 2.0])
@@ -133,39 +96,13 @@ def test_effective_sigma_crit_squared_raises_when_no_sources_are_behind_lenses()
         ValueError,
         match="Average SigmaCrit inverse must be finite and positive",
     ):
-        effective_sigma_crit_squared(
+        effective_squared_sigma_crit(
             cosmo,
             z_lens=z_lens,
             nz_lens=nz_lens,
             z_source=z_source,
             nz_source=nz_source,
         )
-
-
-def test_sigma_crit_squared_average_is_alias_for_effective_sigma_crit_squared():
-    """Tests that sigma_crit_squared_average preserves the effective function result."""
-    cosmo = ccl.CosmologyVanillaLCDM()
-    z_lens = np.array([0.2, 0.5])
-    nz_lens = np.array([1.0, 1.0])
-    z_source = np.array([1.0, 2.0])
-    nz_source = np.array([1.0, 1.0])
-
-    direct = effective_sigma_crit_squared(
-        cosmo,
-        z_lens=z_lens,
-        nz_lens=nz_lens,
-        z_source=z_source,
-        nz_source=nz_source,
-    )
-    alias = sigma_crit_squared_average(
-        cosmo,
-        z_lens=z_lens,
-        nz_lens=nz_lens,
-        z_source=z_source,
-        nz_source=nz_source,
-    )
-
-    np.testing.assert_allclose(alias, direct)
 
 
 @pytest.mark.parametrize("z_lens", [-1.0, -0.1])
@@ -237,7 +174,7 @@ def test_sigma_crit_inverse_source_average_rejects_invalid_source_distribution(
         (np.array([0.0, 1.0]), np.array([1.0, -1.0])),
     ],
 )
-def test_effective_sigma_crit_squared_rejects_invalid_lens_distribution(
+def test_effective_squared_sigma_crit_rejects_invalid_lens_distribution(
     z_lens,
     nz_lens,
 ):
@@ -247,7 +184,7 @@ def test_effective_sigma_crit_squared_rejects_invalid_lens_distribution(
     nz_source = np.array([1.0, 1.0])
 
     with pytest.raises(ValueError):
-        effective_sigma_crit_squared(
+        effective_squared_sigma_crit(
             cosmo,
             z_lens=z_lens,
             nz_lens=nz_lens,
@@ -266,7 +203,7 @@ def test_effective_sigma_crit_squared_rejects_invalid_lens_distribution(
         (np.array([0.0, 1.0]), np.array([1.0, -1.0])),
     ],
 )
-def test_effective_sigma_crit_squared_rejects_invalid_source_distribution(
+def test_effective_squared_sigma_crit_rejects_invalid_source_distribution(
     z_source,
     nz_source,
 ):
@@ -276,7 +213,7 @@ def test_effective_sigma_crit_squared_rejects_invalid_source_distribution(
     nz_lens = np.array([1.0, 1.0])
 
     with pytest.raises(ValueError):
-        effective_sigma_crit_squared(
+        effective_squared_sigma_crit(
             cosmo,
             z_lens=z_lens,
             nz_lens=nz_lens,
@@ -306,13 +243,6 @@ def test_source_average_is_normalization_invariant(average, factor):
 
 
 @pytest.mark.parametrize(
-    "average",
-    [
-        effective_sigma_crit_squared,
-        effective_squared_sigma_crit,
-    ],
-)
-@pytest.mark.parametrize(
     ("lens_factor", "source_factor"),
     [
         (0.01, 1.0),
@@ -321,7 +251,7 @@ def test_source_average_is_normalization_invariant(average, factor):
         (100.0, 100.0),
     ],
 )
-def test_effective_sigma_crit_is_normalization_invariant(average, lens_factor, source_factor):
+def test_effective_sigma_crit_is_normalization_invariant(lens_factor, source_factor):
     """Tests that independent lens and source rescaling preserves effective density."""
     cosmo = ccl.CosmologyVanillaLCDM()
     z_lens = np.array([0.1, 0.3, 0.8])
@@ -329,14 +259,14 @@ def test_effective_sigma_crit_is_normalization_invariant(average, lens_factor, s
     z_source = np.array([0.1, 0.4, 0.9, 1.7])
     nz_source = np.array([0.2, 0.8, 1.0, 0.3])
 
-    reference = average(
+    reference = effective_squared_sigma_crit(
         cosmo,
         z_lens=z_lens,
         nz_lens=nz_lens,
         z_source=z_source,
         nz_source=nz_source,
     )
-    actual = average(
+    actual = effective_squared_sigma_crit(
         cosmo,
         z_lens=z_lens,
         nz_lens=lens_factor * nz_lens,
@@ -347,8 +277,8 @@ def test_effective_sigma_crit_is_normalization_invariant(average, lens_factor, s
     assert actual == pytest.approx(reference, rel=1e-12, abs=0.0)
 
 
-def test_effective_sigma_crit_prescriptions_match_direct_integration():
-    """Tests that both effective density prescriptions match direct integration."""
+def test_effective_squared_sigma_crit_matches_direct_integration():
+    """Tests that effective squared critical density matches direct integration."""
     cosmo = ccl.CosmologyVanillaLCDM()
     z_lens = np.array([0.1, 0.3, 0.8])
     nz_lens = np.array([0.2, 1.0, 0.3])
@@ -379,14 +309,6 @@ def test_effective_sigma_crit_prescriptions_match_direct_integration():
 
     weights = nz_lens[:, None] * nz_source[None, :]
 
-    mean_inverse = (
-        np.trapezoid(
-            np.trapezoid(sigma_inv * weights, z_source, axis=1),
-            z_lens,
-        )
-        / norm
-    )
-
     mean_squared_inverse = (
         np.trapezoid(
             np.trapezoid(sigma_inv**2 * weights, z_source, axis=1),
@@ -402,12 +324,9 @@ def test_effective_sigma_crit_prescriptions_match_direct_integration():
         "nz_source": nz_source,
     }
 
-    first = effective_sigma_crit_squared(cosmo, **kwargs)
-    second = effective_squared_sigma_crit(cosmo, **kwargs)
+    actual = effective_squared_sigma_crit(cosmo, **kwargs)
 
-    assert first == pytest.approx(1.0 / mean_inverse**2, rel=1e-12)
-    assert second == pytest.approx(1.0 / mean_squared_inverse, rel=1e-12)
-    assert second < first
+    assert actual == pytest.approx(1.0 / mean_squared_inverse, rel=1e-12)
 
 
 @pytest.mark.parametrize("omega_k", [-0.1, -0.01, 0.0, 0.01, 0.1])
@@ -514,16 +433,8 @@ def test_source_average_reference_units(average, power, h_ref):
     )
 
 
-@pytest.mark.parametrize(
-    "average",
-    [
-        effective_sigma_crit_squared,
-        effective_squared_sigma_crit,
-        sigma_crit_squared_average,
-    ],
-)
 @pytest.mark.parametrize("h_ref", [0.5, 0.7, 0.9, 1.0])
-def test_effective_sigma_crit_reference_units(average, h_ref):
+def test_effective_sigma_crit_reference_units(h_ref):
     """Tests that effective squared critical densities scale inversely with h squared."""
     cosmo = ccl.CosmologyVanillaLCDM()
 
@@ -534,8 +445,8 @@ def test_effective_sigma_crit_reference_units(average, h_ref):
         "nz_source": np.array([0.2, 0.8, 1.0, 0.3]),
     }
 
-    reference = average(cosmo, h_ref=1.0, **kwargs)
-    actual = average(cosmo, h_ref=h_ref, **kwargs)
+    reference = effective_squared_sigma_crit(cosmo, h_ref=1.0, **kwargs)
+    actual = effective_squared_sigma_crit(cosmo, h_ref=h_ref, **kwargs)
 
     assert actual == pytest.approx(
         reference / h_ref**2,

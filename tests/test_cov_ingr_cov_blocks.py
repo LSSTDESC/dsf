@@ -214,7 +214,7 @@ def test_delta_sigma_gm_covariance_matches_expected_block(
     omega_m = 0.3
     rho_crit = 2.0
     delta_pi_gm_squared_window = 4.0
-    sigma_crit_squared_average = 6.0
+    sigma_crit_eff_squared = 6.0
     shape_noise = 0.1
     shot_noise = 0.2
     volume = 10.0
@@ -228,7 +228,7 @@ def test_delta_sigma_gm_covariance_matches_expected_block(
         omega_m=omega_m,
         rho_crit=rho_crit,
         delta_pi_gm_squared_window=delta_pi_gm_squared_window,
-        sigma_crit_squared_average=sigma_crit_squared_average,
+        sigma_crit_eff_squared=sigma_crit_eff_squared,
         shape_noise=shape_noise,
         shot_noise=shot_noise,
         volume=volume,
@@ -239,7 +239,7 @@ def test_delta_sigma_gm_covariance_matches_expected_block(
     p_g = pk
     p_kappa = pk * (rho_crit * omega_m) ** 2 * delta_pi_gm_squared_window
     p_gk = pk * rho_crit * omega_m
-    shape_delta_sigma_noise = shape_noise * sigma_crit_squared_average
+    shape_delta_sigma_noise = shape_noise * sigma_crit_eff_squared
 
     expected_ggkk = np.outer(p_g + shot_noise, p_kappa + shape_delta_sigma_noise)
     expected_gkgk = np.outer(p_gk, p_gk)
@@ -296,7 +296,7 @@ def test_delta_sigma_gm_covariance_rejects_mismatched_radial_grids(
             omega_m=0.3,
             rho_crit=2.0,
             delta_pi_gm_squared_window=4.0,
-            sigma_crit_squared_average=6.0,
+            sigma_crit_eff_squared=6.0,
             shape_noise=0.1,
             shot_noise=0.2,
             volume=10.0,
@@ -477,7 +477,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -490,7 +490,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -503,7 +503,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -516,12 +516,12 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
             },
-            "sigma_crit_squared_average",
+            "sigma_crit_eff_squared",
         ),
         (
             delta_sigma_gm_covariance,
@@ -529,7 +529,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -542,7 +542,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -555,7 +555,7 @@ def test_joint_delta_sigma_covariance_assembles_blocks():
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -617,7 +617,7 @@ def test_covariance_functions_reject_non_positive_scalars(
                 "omega_m": 0.3,
                 "rho_crit": 2.0,
                 "delta_pi_gm_squared_window": 4.0,
-                "sigma_crit_squared_average": 6.0,
+                "sigma_crit_eff_squared": 6.0,
                 "shape_noise": 0.1,
                 "shot_noise": 0.2,
                 "volume": 10.0,
@@ -688,7 +688,7 @@ def test_covariance_blocks_use_distinct_spectra(monkeypatch, hankel, block):
             pk_mm,
             **kwargs,
             delta_pi_gm_squared_window=4.0,
-            sigma_crit_squared_average=6.0,
+            sigma_crit_eff_squared=6.0,
             shape_noise=0.1,
         )
 
@@ -736,9 +736,7 @@ def test_covariance_blocks_validate_each_spectrum(
     spectra[bad_spectrum] = np.ones(2)
     kwargs = dict(omega_m=0.3, rho_crit=2.0, shot_noise=0.2, volume=10.0)
     if covariance_function is delta_sigma_gm_covariance:
-        kwargs.update(
-            delta_pi_gm_squared_window=4.0, sigma_crit_squared_average=6.0, shape_noise=0.1
-        )
+        kwargs.update(delta_pi_gm_squared_window=4.0, sigma_crit_eff_squared=6.0, shape_noise=0.1)
     else:
         kwargs["delta_pi_gm_gg"] = 7.0
 
@@ -768,7 +766,7 @@ def test_gm_covariance_pair_weighted_noise(
         omega_m=0.3,
         rho_crit=2.0,
         delta_pi_gm_squared_window=4.0,
-        sigma_crit_squared_average=6.0,
+        sigma_crit_eff_squared=6.0,
         shape_noise=0.1,
         shot_noise=0.2,
         volume=10.0,
@@ -808,7 +806,7 @@ def test_gm_covariance_pair_weighted_noise_recovers_legacy(
         "omega_m": 0.3,
         "rho_crit": 2.0,
         "delta_pi_gm_squared_window": 4.0,
-        "sigma_crit_squared_average": 6.0,
+        "sigma_crit_eff_squared": 6.0,
         "shape_noise": 0.1,
         "shot_noise": 0.2,
         "volume": 10.0,
@@ -858,7 +856,7 @@ def test_gm_covariance_rejects_invalid_pair_noise(
             omega_m=0.3,
             rho_crit=2.0,
             delta_pi_gm_squared_window=4.0,
-            sigma_crit_squared_average=6.0,
+            sigma_crit_eff_squared=6.0,
             shape_noise=0.1,
             shot_noise=0.2,
             volume=10.0,
@@ -885,7 +883,7 @@ def test_gm_covariance_pair_weighted_noise_only(
         omega_m=0.3,
         rho_crit=2.0,
         delta_pi_gm_squared_window=4.0,
-        sigma_crit_squared_average=6.0,
+        sigma_crit_eff_squared=6.0,
         shape_noise=0.1,
         shot_noise=0.2,
         volume=10.0,
@@ -919,7 +917,7 @@ def test_gm_covariance_rejects_nonpositive_total_galaxy_power(
             omega_m=0.3,
             rho_crit=2.0,
             delta_pi_gm_squared_window=4.0,
-            sigma_crit_squared_average=6.0,
+            sigma_crit_eff_squared=6.0,
             shape_noise=0.1,
             shot_noise=0.2,
             volume=10.0,

@@ -132,7 +132,7 @@ def test_covariance_pair_ingredient_scaling(cosmo, tomography, h_ref):
         "delta_pi_gg": 1,
         "delta_pi_gm_squared_window": 1,
         "delta_pi_gm_gg": 1,
-        "sigma_crit_squared_average": -2,
+        "sigma_crit_eff_squared": -2,
     }
 
     for key, exponent in powers.items():

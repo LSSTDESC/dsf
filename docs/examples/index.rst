@@ -17,8 +17,8 @@ Available examples
    :maxdepth: 1
 
    tomography
+   modelling
    data_vector
-   systematics
    covariance
-   hankel
    forecast
+   hankel

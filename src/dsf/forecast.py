@@ -27,11 +27,11 @@ from derivkit import ForecastKit
 
 from dsf.covariance.builder import Covariance
 from dsf.data_vector.calculator import DataVector
+from dsf.modelling import model as model_module
 from dsf.modelling.cosmology import (
     _COSMOLOGY_PARAMETERS,
     make_ccl_cosmology,
 )
-from dsf.modelling.model import Model
 from dsf.tomography.builder import Tomography
 from dsf.utils.converters import resolve_h
 from dsf.utils.types import ArrayLike, FloatArray, ScalarOrPerBin
@@ -65,7 +65,7 @@ class Forecast:
         self,
         *,
         cosmo: ccl.Cosmology,
-        model: Model | None = None,
+        model: model_module.Model | None = None,
         pk2d_func: Callable[..., dict[str, ccl.Pk2D]] | None = None,
         theta0: Sequence[float],
         r: ArrayLike,

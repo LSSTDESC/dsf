@@ -347,7 +347,7 @@ class Covariance:
             omega_m=self.omega_m,
             rho_crit=self.rho_crit,
             delta_pi_gm_squared_window=ingredients["delta_pi_gm_squared_window"],
-            sigma_crit_squared_average=ingredients["sigma_crit_squared_average"],
+            sigma_crit_eff_squared=ingredients["sigma_crit_eff_squared"],
             shape_noise=ingredients["shape_noise"],
             pair_shape_noise_amplitude=(
                 ingredients["shape_noise_amplitude"] if self.pair_weighted_noise else None
@@ -880,7 +880,7 @@ class Covariance:
             h_ref=self.h_ref,
         )
 
-        sigma_crit_squared_average = effective_squared_sigma_crit(
+        sigma_crit_eff_squared = effective_squared_sigma_crit(
             self.cosmo,
             z_lens=self.z_lens,
             nz_lens=lens["nz_lens"],
@@ -889,7 +889,7 @@ class Covariance:
             h_ref=self.h_ref,
         )
 
-        shape_noise_amplitude = source_shape_noise * sigma_crit_squared_average
+        shape_noise_amplitude = source_shape_noise * sigma_crit_eff_squared
 
         if self.pair_weighted_noise:
             pair = (lens_bin_index, source_bin_index)
@@ -945,7 +945,7 @@ class Covariance:
             "delta_pi_gg": lens["delta_pi_gg"],
             "delta_pi_gm_squared_window": delta_pi_gm_squared_window,
             "delta_pi_gm_gg": delta_pi_gm_gg,
-            "sigma_crit_squared_average": sigma_crit_squared_average,
+            "sigma_crit_eff_squared": sigma_crit_eff_squared,
             "z_min": lens["z_min"],
             "z_max": lens["z_max"],
             "z_center": lens["z_center"],

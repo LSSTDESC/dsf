@@ -1,5 +1,5 @@
-dsf.modelling.intrinsic_alignments module
-=========================================
+dsf.modelling.intrinsic\_alignments module
+==========================================
 
 .. automodule:: dsf.modelling.intrinsic_alignments
    :members:

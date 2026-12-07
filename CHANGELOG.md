@@ -2,6 +2,49 @@
 
 All notable changes to DSF are documented here.
 
+## [Unreleased]
+
+### Added
+- Unified physical modelling interface through `Model`.
+- Public `HankelTransform` interface with multiple numerical backends.
+- DSF plotting style, color palette, and colormap utilities.
+- Redshift-dependent and tomographic physical model parameters.
+- Pair-weighted theoretical excess surface density predictions.
+- Reference-cosmology geometry and radial-coordinate remapping.
+- Tomographic intrinsic alignment and lens magnification modelling.
+- Optional pair-weighted shape-noise normalization.
+- Population statistics and survey-volume calculations.
+- Scientific regression and numerical convergence benchmarks.
+- Dedicated modelling examples and expanded mathematical documentation.
+
+### Changed
+- Reorganized the public API around `Model`, `Tomography`, `Projection`,
+  `DataVector`, `Covariance`, `Forecast`, and `HankelTransform`.
+- Updated the minimum supported Binny version to `2.3.1`.
+- Exposed redshift-distribution and tomographic binning utilities through DSF.
+- Centralized critical surface density and lensing geometry calculations.
+- Standardized comoving units and reference little-h conventions.
+- Delegated physical modelling to `Model` and `DataVector`.
+- Simplified `Forecast` to consume theoretical predictions and covariance
+  matrices and delegate statistical calculations to DerivKit.
+- Separated scientific convergence benchmarks from unit tests.
+- Reorganized documentation, API references, and executable examples.
+- Updated Fisher and DALI forecast examples and generated figures.
+
+### Fixed
+- Consistency of halo mass, wavenumber, power spectrum, and surface
+  density conversions.
+- Redshift-dependent lens-source weighting in tomographic predictions.
+- Consistency of intrinsic alignment and magnification contributions.
+- Population density and survey-volume normalization.
+- Effective critical surface density normalization in the covariance.
+
+### Removed
+- Legacy public calculator and builder class names.
+- Redundant critical surface density definitions.
+- Obsolete modelling interfaces and documentation examples.
+- Cached forecast tensors from the documentation.
+
 ## [0.3.1] - 2026-12-04
 
 ### Changed

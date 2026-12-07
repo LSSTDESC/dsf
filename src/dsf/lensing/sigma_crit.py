@@ -19,11 +19,9 @@ from dsf.utils.validators import (
 )
 
 __all__ = [
-    "effective_sigma_crit_squared",
     "sigma_crit_inverse_comoving",
     "sigma_crit_inverse_source_average",
     "sigma_crit_squared_inverse_source_average",
-    "sigma_crit_squared_average",
     "effective_squared_sigma_crit",
 ]
 
@@ -203,72 +201,6 @@ def _sigma_crit_inverse_grid(
     return sigma_inv
 
 
-def effective_sigma_crit_squared(
-    cosmo: ccl.Cosmology,
-    *,
-    z_lens: FloatArray,
-    nz_lens: FloatArray,
-    z_source: FloatArray,
-    nz_source: FloatArray,
-    h_ref: float | None = None,
-) -> float:
-    r"""Return the inverse squared mean inverse critical surface density.
-
-    This quantity converts source shape noise into Delta Sigma covariance units
-    for a lens-source tomographic bin pair.
-
-    Args:
-        cosmo: CCL cosmology object.
-        z_lens: Lens redshift grid.
-        nz_lens: Lens redshift distribution.
-        z_source: Source redshift grid.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
-        nz_source: Source redshift distribution.
-
-    Returns:
-        Effective :math:`\Sigma_c^2` factor for the lens-source bin pair.
-    """
-    z_lens_arr, nz_lens_arr = validate_redshift_distribution(
-        z_lens,
-        nz_lens,
-        name="nz_lens",
-    )
-
-    z_source_arr, nz_source_arr = validate_redshift_distribution(
-        z_source,
-        nz_source,
-        name="nz_source",
-    )
-
-    sigma_inv = _sigma_crit_inverse_grid(
-        cosmo,
-        z_lens_arr,
-        z_source_arr,
-        h_ref=h_ref,
-    )
-
-    source_average = weighted_trapezoid_average(
-        z_source_arr,
-        sigma_inv,
-        nz_source_arr,
-        axis=1,
-    )
-
-    sigma_inv_avg = float(
-        weighted_trapezoid_average(
-            z_lens_arr,
-            source_average,
-            nz_lens_arr,
-        )
-    )
-
-    if not np.isfinite(sigma_inv_avg) or sigma_inv_avg <= 0.0:
-        raise ValueError("Average SigmaCrit inverse must be finite and positive.")
-
-    return 1.0 / sigma_inv_avg**2
-
-
 def effective_squared_sigma_crit(
     cosmo: ccl.Cosmology,
     *,
@@ -278,25 +210,36 @@ def effective_squared_sigma_crit(
     nz_source: FloatArray,
     h_ref: float | None = None,
 ) -> float:
-    r"""Return the inverse of the averaged squared inverse critical surface density.
+    r"""Return the effective squared comoving critical surface density.
 
-    This computes the inverse of the lens- and source-averaged
-    :math:`\Sigma_{\mathrm{crit}}^{-2}`.
+    The effective factor is defined as
 
-    This quantity converts source shape noise into Delta Sigma covariance units
-    for a lens-source tomographic bin pair.
+    .. math::
+
+       \Sigma_{\rm eff}^2
+       =
+       \left\langle\Sigma_{\rm crit}^{-2}\right\rangle_{l,s}^{-1}.
+
+    This factor converts source shape noise into excess surface density
+    covariance units.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: CCL cosmology.
         z_lens: Lens redshift grid.
         nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
         nz_source: Source redshift distribution.
+        h_ref: Reference little-h defining the units. Defaults to the
+            value of the supplied cosmology.
 
     Returns:
-        Effective :math:`\Sigma_c^2` factor for the lens-source bin pair.
+        Effective squared critical surface density in
+        :math:`(hM_\odot/\mathrm{pc}^2)^2`.
+
+    Raises:
+        ValueError: If the redshift distributions are invalid or the
+            averaged squared inverse critical surface density is not
+            finite and positive.
     """
     z_lens_arr, nz_lens_arr = validate_redshift_distribution(
         z_lens,
@@ -336,38 +279,3 @@ def effective_squared_sigma_crit(
         raise ValueError("Average SigmaCrit inverse must be finite and positive.")
 
     return 1.0 / sigma_sq_inv_avg
-
-
-def sigma_crit_squared_average(
-    cosmo: ccl.Cosmology,
-    *,
-    z_lens: FloatArray,
-    nz_lens: FloatArray,
-    z_source: FloatArray,
-    nz_source: FloatArray,
-    h_ref: float | None = None,
-) -> float:
-    """Return the effective critical-surface-density squared factor.
-
-    This alias preserves the previous public function name.
-
-    Args:
-        cosmo: CCL cosmology object.
-        z_lens: Lens redshift grid.
-        nz_lens: Lens redshift distribution.
-        z_source: Source redshift grid.
-        nz_source: Source redshift distribution.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
-
-    Returns:
-        Effective critical surface density squared.
-    """
-    return effective_sigma_crit_squared(
-        cosmo,
-        z_lens=z_lens,
-        nz_lens=nz_lens,
-        z_source=z_source,
-        nz_source=nz_source,
-        h_ref=h_ref,
-    )

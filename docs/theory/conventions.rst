@@ -6,80 +6,156 @@
 |dsflogo| Unit conventions
 ==========================
 
-DSF uses consistent comoving distance and surface-density units
-for data vectors, covariance matrices, and forecast inputs.
+DSF uses comoving quantities and standard cosmological units throughout
+its modelling, data-vector, covariance, and forecasting interfaces.
 Conversions to native CCL units are handled internally.
 
-Radial distances
-----------------
+Units
+-----
 
-Projected radii and radial bin edges are expressed in ``Mpc/h``
-throughout the data-vector, covariance, and forecast interfaces.
+.. list-table::
+   :header-rows: 1
+   :widths: 55 45
 
-The low-level ``Projection`` class uses native CCL distances in Mpc.
+   * - Quantity
+     - Units
+   * - Comoving distance and projected radius
+     - :math:`\mathrm{Mpc}/h`
+   * - Wavenumber
+     - :math:`h/\mathrm{Mpc}`
+   * - Halo mass
+     - :math:`M_\odot/h`
+   * - Comoving volume
+     - :math:`(\mathrm{Mpc}/h)^3`
+   * - Comoving number density
+     - :math:`h^3\,\mathrm{Mpc}^{-3}`
+   * - Comoving mass density
+     - :math:`h^2 M_\odot/\mathrm{Mpc}^3`
+   * - Density-contrast power spectrum
+     - :math:`(\mathrm{Mpc}/h)^3`
+   * - Excess surface density
+     - :math:`h M_\odot/\mathrm{pc}^2`
+   * - Critical surface density
+     - :math:`h M_\odot/\mathrm{pc}^2`
+   * - Excess surface density covariance
+     - :math:`(h M_\odot/\mathrm{pc}^2)^2`
+   * - Angular number density
+     - :math:`\mathrm{arcmin}^{-2}`
+   * - Survey area
+     - :math:`\mathrm{deg}^2`
+   * - Galaxy count
+     - Dimensionless
+   * - Redshift and scale factor
+     - Dimensionless
+   * - Shear and ellipticity dispersion
+     - Dimensionless
 
-Excess surface density
-----------------------
+Comoving quantities
+-------------------
 
-The excess surface density is defined as
+Projected radii, radial bin edges, volumes, and number densities
+are defined in comoving coordinates.
+
+Both the excess surface density and the critical surface density
+use the comoving convention.
+Physical and comoving surface densities are related by
 
 .. math::
 
-   \Delta\Sigma(R)
+   \Sigma_{\rm com}
    =
-   \overline{\Sigma}(<R)-\Sigma(R),
+   \frac{\Sigma_{\rm phys}}{(1+z)^2},
 
-where :math:`\overline{\Sigma}(<R)` is the mean projected surface
-density enclosed within radius :math:`R`, and :math:`\Sigma(R)` is
-the projected surface density at that radius.
-
-Data vectors and systematic contributions are expressed in
-:math:`h M_\odot/\mathrm{pc}^2`.
-
-The corresponding covariance matrices are expressed in
-:math:`(h M_\odot/\mathrm{pc}^2)^2`.
+where :math:`z` is the lens redshift.
 
 Reference cosmology
 -------------------
 
-The reference Hubble parameter, :math:`h_{\rm ref}`, defines the
-distance and surface-density units.
-
-For standalone data-vector calculations, it defaults to the Hubble
-parameter of the supplied cosmology.
-
-For forecasts, DSF fixes the reference Hubble parameter to its
-fiducial value throughout parameter-dependent model evaluations.
-
-The conversions from reference radii to native CCL distances and
-from native projected surface densities to reference units are
+The dimensionless Hubble parameter is defined as
 
 .. math::
 
-   R_{\rm Mpc} = \frac{R_h}{h_{\rm ref}},
+   h = \frac{H_0}{100\,\mathrm{km}\,\mathrm{s}^{-1}\,\mathrm{Mpc}^{-1}}.
+
+For standalone calculations, the little-h defining the units defaults
+to the value of the supplied cosmology.
+
+During forecasts, DSF fixes this value to that of the fiducial
+cosmology so that the units remain unchanged when cosmological
+parameters are varied.
+
+The optional ``h_ref`` argument allows the reference little-h to be
+specified explicitly where supported.
+Throughout the documentation, :math:`h` in unit expressions denotes
+this reference value.
+
+The reference cosmology also defines the projected radial coordinates
+and the critical surface density used in the theoretical estimator.
+When the model cosmology differs from the reference cosmology, the
+tomographic data vector accounts for the corresponding geometric
+remapping and lensing-efficiency changes.
+
+The reference cosmology and the reference little-h serve distinct
+purposes: the former defines the estimator geometry, while the latter
+defines the units.
+
+Native CCL units
+----------------
+
+CCL uses distances in Mpc, wavenumbers in inverse Mpc, and halo masses
+in solar masses.
+
+The corresponding conversions from DSF numerical values are
 
 .. math::
 
-   \Delta\Sigma_h =
-   \frac{\Delta\Sigma_{\rm native}}{10^{12}h_{\rm ref}},
+   R_{\rm CCL} = \frac{R_{\rm DSF}}{h},
 
-where the native projected surface density is expressed in
-:math:`M_\odot/\mathrm{Mpc}^2`.
+.. math::
 
-These conventions describe theoretical predictions at fixed comoving
-radii. They do not include the remapping of an observational estimator
-constructed using a different reference cosmology.
+   k_{\rm CCL} = h k_{\rm DSF},
 
-Number-density conventions
---------------------------
+.. math::
 
-DSF supports two number-density conventions:
+   M_{\rm CCL} = \frac{M_{\rm DSF}}{h}.
 
-* ``n_gal_arcmin2``: Total angular number density in galaxies per square
-  arcminute. Binny allocates this density across tomographic bins according
-  to their population fractions.
-* ``n_gal_comoving_h3_mpc3``: Constant comoving number density in
-  :math:`h^3\,\mathrm{Mpc}^{-3}`, applied independently to each lens bin.
+For density-contrast power spectra,
 
-Population fractions and number densities are retained at full numerical
-precision.
+.. math::
+
+   P_{\rm DSF}(k)
+   =
+   h^3 P_{\rm CCL}(hk).
+
+A native comoving surface density expressed in
+:math:`M_\odot/\mathrm{Mpc}^2` is converted according to
+
+.. math::
+
+   \Sigma_{\rm DSF}
+   =
+   \frac{\Sigma_{\rm native}}{10^{12}h}.
+
+Native CCL objects, including ``Pk2D`` objects, retain their native
+units when passed between DSF and CCL.
+Density-weighted power spectra used for surface-density projections
+have different dimensions from density-contrast power spectra.
+
+Population densities
+--------------------
+
+Tomographic population statistics distinguish between angular
+number density, comoving number density, galaxy count, and effective
+source number density.
+
+Angular number densities are expressed per square arcminute.
+Comoving number densities are expressed in
+:math:`h^3\,\mathrm{Mpc}^{-3}`.
+
+Galaxy counts and number densities are related through the survey
+area or the corresponding comoving volume.
+Effective source number densities used for shape noise need not
+equal the total source number densities.
+
+Population fractions and number densities are retained at full
+numerical precision.

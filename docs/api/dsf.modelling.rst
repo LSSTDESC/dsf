@@ -10,8 +10,9 @@ Submodules
    dsf.modelling.baryons
    dsf.modelling.cosmology
    dsf.modelling.halo
-   dsf.modelling.mag_bias
    dsf.modelling.intrinsic_alignments
+   dsf.modelling.mag_bias
+   dsf.modelling.model
 
 Module contents
 ---------------

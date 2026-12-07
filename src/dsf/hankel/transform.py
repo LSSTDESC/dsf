@@ -74,7 +74,7 @@ class HankelTransform:
         """Compute a projected radial statistic from one spectrum.
 
         Args:
-            radial_input: Radial input grid for tabulated spectra.
+            radial_input: Fourier-space grid for tabulated spectra.
             spectrum: Spectrum values or callable spectrum.
             order: Bessel order to use.
             **kwargs: Extra arguments passed to callable spectra.
@@ -130,8 +130,8 @@ class HankelTransform:
             theta values.
 
         Args:
-            theta: Theta values for interpolation (in radians).
-            radial_input: Radial input grid for tabulated spectra.
+            theta: Requested radial coordinates in reciprocal units of radial_input.
+            radial_input: Fourier-space grid for tabulated spectra.
             spectrum: Spectrum values or callable spectrum.
             order: Bessel order to use.
             grid_spacing: Interpolate in "linear" or "log" space.
@@ -176,8 +176,8 @@ class HankelTransform:
             radial values.
 
         Args:
-            r: radial values for interpolation (in Mpc).
-            k_pk: Wavenumber grid for tabulated spectra (in 1/Mpc).
+            r: Requested radial coordinates in reciprocal units of k_pk.
+            k_pk: Wavenumber grid for tabulated spectra.
             pk: Spectrum values or callable spectrum.
             order: Bessel order to use.
             grid_spacing: Interpolate in "linear" or "log" space.

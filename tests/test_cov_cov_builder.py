@@ -1142,7 +1142,7 @@ def test_default_covariance_noise_normalization(
     assert builder.pair_weighted_noise is False
 
     assert ingredients["shape_noise_amplitude"] == pytest.approx(
-        ingredients["shape_noise"] * ingredients["sigma_crit_squared_average"]
+        ingredients["shape_noise"] * ingredients["sigma_crit_eff_squared"]
     )
 
     assert not builder._pair_noise_cache

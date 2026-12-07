@@ -56,7 +56,7 @@ def test_shape_noise_limit(k_max, pair_noise_scale):
         omega_m=0.3,
         rho_crit=0.2775,
         delta_pi_gm_squared_window=500.0,
-        sigma_crit_squared_average=sigma_crit_squared,
+        sigma_crit_eff_squared=sigma_crit_squared,
         shape_noise=shape_noise,
         shot_noise=shot_noise,
         volume=volume,

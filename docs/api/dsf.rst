@@ -10,6 +10,7 @@ Subpackages
    dsf.covariance
    dsf.data_vector
    dsf.hankel
+   dsf.lensing
    dsf.modelling
    dsf.tomography
    dsf.utils

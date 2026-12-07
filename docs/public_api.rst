@@ -1,106 +1,73 @@
 Public API
 ==========
 
-The main DSF classes can be imported directly from the package root.
-
-.. code-block:: python
-
-   from dsf import (
-       Forecast,
-       Covariance,
-       DataVector,
-       Tomography,
-       Projection,
-       HankelTransform,
-   )
+DSF provides a unified public interface for theoretical galaxy-galaxy
+lensing modelling and forecasting.
 
 Main classes
 ------------
 
-.. autoclass:: dsf.Forecast
-   :no-index:
-
-.. autoclass:: dsf.Covariance
-   :no-index:
-
-.. autoclass:: dsf.DataVector
-   :no-index:
-
-.. autoclass:: dsf.Tomography
-   :no-index:
-
-.. autoclass:: dsf.Projection
-   :no-index:
-
-.. autoclass:: dsf.HankelTransform
-   :no-index:
-
-Redshift distributions
-----------------------
-
-DSF exposes Binny's analytical redshift distribution functions directly,
-without requiring a separate Binny import.
+The main classes can be imported directly from the package root.
 
 .. code-block:: python
 
-   import numpy as np
-
-   from dsf import available_models, nz_model
-
-   z = np.linspace(0.0, 4.0, 500)
-
-   models = available_models()
-
-   nz = nz_model(
-       "smail", z,
-       z0=0.5, alpha=2.0, beta=1.0,
-       normalize=True,
+   from dsf import (
+       Model,
+       Tomography,
+       DataVector,
+       Covariance,
+       Forecast,
+       Projection,
+       HankelTransform,
    )
 
-These functions are direct re-exports of Binny's public API.
-The resulting redshift distributions can be passed to ``Tomography``.
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
 
-See :doc:`examples/tomography` for complete examples.
+   * - Class
+     - Purpose
+   * - :class:`~dsf.modelling.model.Model`
+     - Physical models and cosmological power spectra.
+   * - :class:`~dsf.tomography.builder.Tomography`
+     - Lens and source populations, binning, and redshift uncertainties.
+   * - :class:`~dsf.data_vector.calculator.DataVector`
+     - Theoretical excess surface density and physical systematics.
+   * - :class:`~dsf.covariance.builder.Covariance`
+     - Gaussian covariance matrices and noise contributions.
+   * - :class:`~dsf.forecast.Forecast`
+     - Forecast preparation and integration with DerivKit.
+   * - :class:`~dsf.data_vector.projection.Projection`
+     - Projected excess surface density and correlation profiles.
+   * - :class:`~dsf.hankel.transform.HankelTransform`
+     - Numerical Hankel transforms.
 
-Comoving-distance binning
--------------------------
+Physical modelling and tomography provide the inputs for the data vector
+and covariance calculations.
 
-DSF exposes Binny's distance-based and generalized bin-edge construction
-functions directly.
+Forecast combines these products and delegates derivative-based
+forecasting to DerivKit.
+
+Redshift distributions and binning
+----------------------------------
+
+DSF exposes selected redshift distribution and binning functions from
+Binny, together with a comoving-distance utility.
 
 .. code-block:: python
 
-   import numpy as np
-   import pyccl as ccl
+   from dsf import (
+       available_models,
+       nz_model,
+       comoving_distance_h,
+       equidistant_chi_edges,
+       generalized_tomographic_edges,
+   )
 
-   from dsf import comoving_distance_h, equidistant_chi_edges
+These functions can be used to configure lens and source populations
+without importing Binny separately.
 
-   cosmo = ccl.CosmologyVanillaLCDM(transfer_function="bbks")
-   z = np.linspace(0.1, 1.5, 5000)
-
-   chi = comoving_distance_h(cosmo, z)
-   edges = equidistant_chi_edges(z, chi, n_bins=5)
-
-The returned boundaries are expressed in redshift and can be supplied
-to the tomography configuration through ``bins={"edges": edges}``.
-
-Equal comoving-distance bins do not generally enclose equal galaxy
-populations or equal comoving volumes.
-
-For photometric samples, the distance relation should be evaluated on
-the observed redshift coordinate used to define the sample selection.
-
-For cosmological forecasts, construct the boundaries using the fiducial
-cosmology and keep them fixed during parameter differentiation.
-
-.. autofunction:: dsf.comoving_distance_h
-   :no-index:
-
-.. autofunction:: dsf.equidistant_chi_edges
-   :no-index:
-
-.. autofunction:: dsf.generalized_tomographic_edges
-   :no-index:
+See :doc:`examples/tomography` for worked examples.
 
 Plotting style
 --------------
@@ -110,40 +77,23 @@ and a consistent Matplotlib plotting style.
 
 .. code-block:: python
 
-   from dsf import style
+   from dsf import style, palette, cmap, cmap_discrete, norm
 
    style.apply()
 
-The plotting style uses inward-facing major ticks, no minor ticks,
-larger fonts, and a figure resolution of 300 DPI.
-Importing DSF does not change Matplotlib settings.
-
-The palette and colormaps can also be imported directly.
-
-.. code-block:: python
-
-   from dsf import palette, cmap, cmap_discrete, norm
-
-The default plotting settings can be customized.
+Importing DSF does not modify Matplotlib settings.
+The plotting style is applied explicitly and can be customized.
 
 .. code-block:: python
 
    style.apply(figsize=(10, 7), fontsize=18, dpi=300)
 
-.. autofunction:: dsf.style.apply
-   :no-index:
+Additional plotting utilities are available through
+:mod:`dsf.style`.
 
-.. autofunction:: dsf.style.pastelize
-   :no-index:
+Further information
+-------------------
 
-Modelling
----------
-
-Modelling functions are available through ``dsf.modelling``.
-
-.. code-block:: python
-
-   from dsf.modelling import make_ccl_cosmology, pk2d_hod
-
-For detailed documentation of individual modules, see the
-:doc:`API reference <api/index>`.
+See :doc:`examples/index` for practical workflows,
+:doc:`theory/index` for the scientific foundations and assumptions,
+and :doc:`api/index` for detailed class and function documentation.

@@ -30,8 +30,8 @@ from dsf.lensing.pair_weights import (
     pair_weighted_delta_sigma,
     tomographic_source_moments,
 )
+from dsf.modelling import model as model_module
 from dsf.modelling.mag_bias import magnification_shear
-from dsf.modelling.model import Model
 from dsf.utils.converters import redshift_to_scale_factor, resolve_h
 from dsf.utils.integrators import (
     normalize_distribution,
@@ -73,7 +73,7 @@ class DataVector:
         self,
         pk2d_func: Callable[..., ccl.Pk2D] | None = None,
         *,
-        model: Model | None = None,
+        model: model_module.Model | None = None,
         pk2d: ccl.Pk2D | None = None,
         pk_gi: ccl.Pk2D | None = None,
     ) -> None:

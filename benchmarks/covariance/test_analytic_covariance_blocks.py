@@ -59,7 +59,7 @@ def test_gaussian_covariance_blocks(correlation):
         omega_m=omega_m,
         rho_crit=rho_crit,
         delta_pi_gm_squared_window=delta_pi_gm,
-        sigma_crit_squared_average=sigma_crit_squared,
+        sigma_crit_eff_squared=sigma_crit_squared,
         shape_noise=shape_noise,
         shot_noise=shot_noise,
         volume=volume,

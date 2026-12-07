@@ -4,6 +4,19 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-07
+
+### Fixed
+- Disabled spectrum tapering by default to prevent suppression of
+  physically meaningful small-scale power (#97).
+- Replaced hardcoded taper thresholds with grid-relative boundaries.
+- Unified tapering across data-vector and covariance calculations.
+
+### Changed
+- Improved CLF-HOD projection and numerical convergence benchmarks.
+- Added untapered covariance convergence benchmarks.
+- Updated tapering documentation and regression tests.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

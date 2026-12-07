@@ -1,19 +1,8 @@
-r"""Covariance blocks for projected Delta Sigma observables.
+"""Gaussian covariance blocks for projected Delta Sigma observables.
 
-This module provides covariance terms for Delta Sigma data vectors built from
-galaxy-matter and galaxy-galaxy projected correlations. The functions return
-auto- and cross-covariance blocks for lensing-style ``gm`` measurements,
-clustering-style ``gg`` measurements, and their joint covariance matrix.
-
-The inputs are assumed to describe a single lens/source bin pair or an
-effective lens bin average: galaxy-galaxy, galaxy-matter, and matter-matter
-power spectra, survey-volume factors, line-of-sight window integrals, noise
-terms, and the projected-radius binning used by the Delta Sigma data vector.
-
-Optional tapering applies a smooth window to the low- and high-wavenumber
-edges of the input spectra before projection. This reduces numerical ringing
-from finite ``k`` coverage and makes the Hankel-projected covariance less
-sensitive to abrupt power spectrum cutoffs.
+Computes galaxy-matter and galaxy-galaxy auto-covariances and their
+cross-covariance for a single tomographic pair. Fourier integrals are
+evaluated using Hankel transforms.
 """
 
 from __future__ import annotations
@@ -24,7 +13,7 @@ import numpy as np
 
 from dsf.hankel.matrix_zeros import HankelMatrixZeros
 from dsf.hankel.transform import HankelTransform
-from dsf.utils.types import ArrayLike
+from dsf.utils.types import ArrayLike, FloatArray
 from dsf.utils.validators import (
     as_1d_float_array,
     as_2d_float_array,
@@ -46,19 +35,17 @@ def _covariance_on_requested_radius_grid(
     r: Any,
     cov: Any,
     rp_bin_edges: ArrayLike | None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return covariance on the transform grid or requested radial bins.
+) -> tuple[FloatArray, FloatArray]:
+    """Return covariance on the requested radial grid.
 
     Args:
-        hankel: Hankel transform object defining the radial grid and optional
-            radial binning.
-        r: Projected-radius grid associated with ``cov``.
-        cov: Covariance matrix evaluated on ``r``.
-        rp_bin_edges: Optional projected-radius bin edges.
+        hankel: Hankel transform.
+        r: Projected radial grid.
+        cov: Covariance matrix on ``r``.
+        rp_bin_edges: Projected radial bin edges, if binning is requested.
 
     Returns:
-        Projected radii and covariance matrix, either on the original transform
-        grid or averaged into the requested radial bins.
+        Original or binned radii and covariance matrix.
     """
     r_arr = as_1d_float_array(r, "r")
     cov_arr = as_2d_float_array(cov, "cov")
@@ -78,15 +65,16 @@ def _covariance_on_requested_radius_grid(
 def _annular_noise_covariance(
     rp_bin_edges: ArrayLike,
     amplitude: float,
-) -> np.ndarray:
-    """Return the exact infinite-range white-noise covariance of annuli.
+) -> FloatArray:
+    """Integrate constant Fourier noise over the full wavenumber domain.
 
     Args:
         rp_bin_edges: Positive, strictly increasing radial bin edges.
-        amplitude: Constant Fourier-space noise amplitude.
+        amplitude: Constant Fourier noise amplitude.
 
     Returns:
-        Diagonal annular covariance matrix.
+        Diagonal covariance with each entry equal to the amplitude
+        divided by the corresponding annular area.
     """
     edges = as_1d_float_array(rp_bin_edges, "rp_bin_edges")
 
@@ -114,7 +102,18 @@ def _use_analytical_binning(
     order: int,
     analytical_binning: bool,
 ) -> bool:
-    """Return whether direct analytical annular projection is supported."""
+    """Check whether analytical annular projection is supported.
+
+    Args:
+        hankel: Hankel transform.
+        rp_bin_edges: Requested radial bin edges.
+        order: Bessel order.
+        analytical_binning: Whether analytical binning is requested.
+
+    Returns:
+        Whether the matrix zeros backend can perform analytical
+        annular projection for the requested Bessel order.
+    """
     return (
         analytical_binning
         and rp_bin_edges is not None
@@ -131,11 +130,26 @@ def _project_covariance(
     pk2: ArrayLike,
     order: int,
     taper: bool,
-    taper_kwargs: dict | None,
+    taper_kwargs: dict[str, Any] | None,
     rp_bin_edges: ArrayLike | None,
     analytical_binning: bool,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Project covariance directly into annuli when supported."""
+) -> tuple[FloatArray, FloatArray]:
+    """Project a product of power spectra into radial covariance.
+
+    Args:
+        hankel: Hankel transform.
+        k_pk: Wavenumber grid.
+        pk1: First power spectrum.
+        pk2: Second power spectrum.
+        order: Bessel order.
+        taper: Whether to taper the spectra.
+        taper_kwargs: Taper settings.
+        rp_bin_edges: Requested radial bin edges.
+        analytical_binning: Whether to project directly into annuli.
+
+    Returns:
+        Projected radii and covariance matrix.
+    """
     kwargs = {
         "k_pk": k_pk,
         "pk1": pk1,
@@ -170,61 +184,48 @@ def delta_sigma_gm_covariance(
     analytical_noise: bool = True,
     order: int = 2,
     taper: bool = False,
-    taper_kwargs: dict | None = None,
+    taper_kwargs: dict[str, Any] | None = None,
     gkgk_taper: bool = False,
-    gkgk_taper_kwargs: dict | None = None,
+    gkgk_taper_kwargs: dict[str, Any] | None = None,
     pair_shape_noise_amplitude: float | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    r"""Return the auto-covariance of the galaxy-matter Delta Sigma signal.
+) -> tuple[FloatArray, FloatArray]:
+    r"""Compute the Gaussian galaxy-matter Delta Sigma covariance.
 
-    This block describes the uncertainty of a Delta Sigma measurement from lens
-    galaxy positions and source galaxy shapes. It combines the covariance from
-    lens-density and shear fluctuations with the covariance from their shared
-    matter fluctuations, including lens shot noise, source shape noise, survey
-    volume, and squared line-of-sight window weighting.
+    Combines the galaxy and matter auto-power contribution with the
+    squared galaxy-matter cross-power contribution. Includes lens shot
+    noise, source shape noise, and the squared line-of-sight window integral.
 
     Args:
-        hankel: Hankel transform object used to project Fourier-space covariance
-            terms into projected-radius space.
-        k: Wavenumber grid in ``h / Mpc``.
-        pk_gg: Lens-averaged galaxy-galaxy power spectrum evaluated on ``k``.
-        pk_gm: Lens-averaged galaxy-matter power spectrum evaluated on ``k``.
-        pk_mm: Lens-averaged matter-matter power spectrum evaluated on ``k``.
+        hankel: Hankel transform.
+        k: Wavenumber grid in ``h_ref / Mpc``.
+        pk_gg: Galaxy-galaxy power spectrum in ``(Mpc / h_ref)^3``.
+        pk_gm: Galaxy-matter power spectrum in ``(Mpc / h_ref)^3``.
+        pk_mm: Matter power spectrum in ``(Mpc / h_ref)^3``.
         omega_m: Present-day matter density parameter.
-        rho_crit: Critical density factor used to convert matter fluctuations into
-            Delta Sigma units.
-        delta_pi_gm_squared_window: Squared line-of-sight window factor for the
-            galaxy-matter auto-covariance.
-        sigma_crit_eff_squared: Effective squared critical surface density for
-            the lens-source bin pair.
-        shape_noise: Source shape noise contribution.
-        shot_noise: Lens shot noise contribution.
-        volume: Effective survey volume for the lens bin.
-        rp_bin_edges: Optional projected-radius bin edges for the final covariance.
-            If omitted, the covariance is returned on the Hankel radial grid.
-        analytical_binning: Whether to use direct analytical annular
-            averaging when supported by the Hankel backend and Bessel
-            order. Otherwise, use numerical radial averaging.
-        analytical_noise: Whether to integrate constant pure noise
-            exactly over the full Fourier domain for supported,
-            untapered annular projections.
-        order: Bessel order associated with the projected Delta Sigma statistic.
-        taper: Whether to taper the lens-density and shear-fluctuation term before
-            projection.
-        taper_kwargs: Optional taper settings for the lens-density and
-            shear-fluctuation term.
-        gkgk_taper: Whether to taper the shared matter-fluctuation term before
-            projection.
-        gkgk_taper_kwargs: Optional taper settings for the shared
-            matter-fluctuation term.
-        pair_shape_noise_amplitude: Optional pair-weighted projected Delta Sigma
-            noise amplitude in
-            :math:`(\mathrm{Mpc}/h)^2(h M_\odot/\mathrm{pc}^2)^2`.
-            Replaces the independent-pair noise contribution only.
-            If omitted, the original noise normalization is retained.
+        rho_crit: Critical density factor in projected DSF units.
+        delta_pi_gm_squared_window: Integral of the squared lensing
+            window in ``Mpc / h_ref``.
+        sigma_crit_eff_squared: Effective squared critical surface density.
+        shape_noise: Projected source shape noise in ``(Mpc / h_ref)^2``.
+        shot_noise: Lens shot noise in ``(Mpc / h_ref)^3``.
+        volume: Lens survey volume in ``(Mpc / h_ref)^3``.
+        rp_bin_edges: Projected radial bin edges in ``Mpc / h_ref``.
+            If omitted, return the covariance on the transform grid.
+        analytical_binning: Use analytical annular averaging when supported.
+        analytical_noise: Integrate constant pure noise over the full
+            Fourier domain for supported untapered annular projections.
+        order: Bessel order.
+        taper: Taper the galaxy and matter auto-power contribution.
+        taper_kwargs: Taper settings for the auto-power contribution.
+        gkgk_taper: Taper the squared galaxy-matter cross-power contribution.
+        gkgk_taper_kwargs: Taper settings for the cross-power contribution.
+        pair_shape_noise_amplitude: Pair-weighted Delta Sigma noise amplitude
+            in :math:`(\mathrm{Mpc}/h_{\rm ref})^2
+            (h_{\rm ref} M_\odot/\mathrm{pc}^2)^2`.
+            Replaces only the independent-pair noise contribution.
 
     Returns:
-        Projected radii and the ``gm x gm`` Delta Sigma covariance matrix.
+        Projected radii and galaxy-matter covariance matrix.
     """
     k = np.asarray(k, dtype=float)
     pk_gg = np.asarray(pk_gg, dtype=float)
@@ -363,44 +364,31 @@ def delta_sigma_gg_covariance(
     analytical_noise: bool = True,
     order: int = 2,
     taper: bool = False,
-    taper_kwargs: dict | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    r"""Return the auto-covariance of the galaxy-galaxy Delta Sigma-like signal.
+    taper_kwargs: dict[str, Any] | None = None,
+) -> tuple[FloatArray, FloatArray]:
+    """Compute the Gaussian projected galaxy-galaxy covariance.
 
-    This block describes the uncertainty of the clustering-style projected
-    galaxy-density measurement written in Delta Sigma units. It is controlled by
-    the lens galaxy auto-power spectrum, lens shot noise, the line-of-sight depth
-    of the lens bin, and the effective survey volume.
+    Projects the squared galaxy power spectrum including shot noise,
+    with the lens line-of-sight width and survey volume normalization.
 
     Args:
-        hankel: Hankel transform object used to project Fourier-space covariance
-            terms into projected-radius space.
-        k: Wavenumber grid in ``h / Mpc``.
-        pk_gg: Lens-averaged galaxy-galaxy power spectrum evaluated on ``k``.
-        rho_crit: Critical density factor used to express the projected clustering
-            covariance in Delta Sigma-like units.
-        delta_pi_gg: Line-of-sight width or window factor for the galaxy-galaxy
-            covariance block.
-        shot_noise: Lens shot noise contribution.
-        volume: Effective survey volume for the lens bin.
-        rp_bin_edges: Optional projected-radius bin edges for the final covariance.
-        analytical_binning: Whether to use direct analytical annular
-            averaging when supported by the Hankel backend and Bessel
-            order. Otherwise, use numerical radial averaging.
-        analytical_noise: Whether to integrate constant pure noise
-            exactly over the full Fourier domain for supported,
-            untapered annular projections.
-        order: Bessel order associated with the projected statistic.
-        taper: Whether to smoothly suppress the edges of the input ``k`` range before
-            projection. This reduces artificial oscillations in projected-radius space
-            caused by the finite Fourier-space range.
-        taper_kwargs: Optional taper window settings. Accepted keys are
-            ``low_k_lower``, ``low_k_upper``, ``large_k_lower``, and
-            ``large_k_upper``. If not provided, default windows are chosen from the
-            first and last values of ``k``.
+        hankel: Hankel transform.
+        k: Wavenumber grid in ``h_ref / Mpc``.
+        pk_gg: Galaxy-galaxy power spectrum in ``(Mpc / h_ref)^3``.
+        rho_crit: Critical density factor in projected DSF units.
+        delta_pi_gg: Lens line-of-sight width in ``Mpc / h_ref``.
+        shot_noise: Lens shot noise in ``(Mpc / h_ref)^3``.
+        volume: Lens survey volume in ``(Mpc / h_ref)^3``.
+        rp_bin_edges: Projected radial bin edges in ``Mpc / h_ref``.
+        analytical_binning: Use analytical annular averaging when supported.
+        analytical_noise: Integrate constant pure noise over the full
+            Fourier domain for supported untapered annular projections.
+        order: Bessel order.
+        taper: Whether to taper the spectra before projection.
+        taper_kwargs: Taper window settings.
 
     Returns:
-        Projected radii and the ``gg x gg`` Delta Sigma covariance matrix.
+        Projected radii and galaxy-galaxy covariance matrix.
     """
     k = np.asarray(k, dtype=float)
     pk_gg = np.asarray(pk_gg, dtype=float)
@@ -469,44 +457,32 @@ def delta_sigma_gm_gg_cross_covariance(
     analytical_binning: bool = True,
     order: int = 2,
     taper: bool = False,
-    taper_kwargs: dict | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    r"""Return the cross-covariance between galaxy-matter and galaxy-galaxy signals.
+    taper_kwargs: dict[str, Any] | None = None,
+) -> tuple[FloatArray, FloatArray]:
+    """Compute the Gaussian cross-covariance between gm and gg signals.
 
-    This block describes how fluctuations in the lensing-style Delta Sigma
-    measurement covary with fluctuations in the projected galaxy-density
-    measurement. It couples the galaxy-matter and galaxy-galaxy power spectrum
-    terms through the shared lens density field and the relevant line-of-sight
-    window overlap.
+    Projects the galaxy-matter power spectrum multiplied by the galaxy
+    power spectrum including shot noise, with the line-of-sight window
+    overlap and survey volume normalization.
 
     Args:
-        hankel: Hankel transform object used to project Fourier-space covariance
-            terms into projected-radius space.
-        k: Wavenumber grid in ``h / Mpc``.
-        pk_gg: Lens-averaged galaxy-galaxy power spectrum evaluated on ``k``.
-        pk_gm: Lens-averaged galaxy-matter power spectrum evaluated on ``k``.
+        hankel: Hankel transform.
+        k: Wavenumber grid in ``h_ref / Mpc``.
+        pk_gg: Galaxy-galaxy power spectrum in ``(Mpc / h_ref)^3``.
+        pk_gm: Galaxy-matter power spectrum in ``(Mpc / h_ref)^3``.
         omega_m: Present-day matter density parameter.
-        rho_crit: Critical density factor used to convert matter fluctuations into
-            Delta Sigma units.
-        delta_pi_gm_gg: Line-of-sight overlap factor between the ``gm`` and ``gg``
-            covariance terms.
-        shot_noise: Lens shot noise contribution.
-        volume: Effective survey volume for the lens bin.
-        rp_bin_edges: Optional projected-radius bin edges for the final covariance.
-        analytical_binning: Whether to use direct analytical annular
-            averaging when supported by the Hankel backend and Bessel
-            order. Otherwise, use numerical radial averaging.
-        order: Bessel order associated with the projected statistic.
-        taper: Whether to smoothly suppress the edges of the input ``k`` range before
-            projection. This reduces artificial oscillations in projected-radius space
-            caused by the finite Fourier-space range.
-        taper_kwargs: Optional taper window settings. Accepted keys are
-            ``low_k_lower``, ``low_k_upper``, ``large_k_lower``, and
-            ``large_k_upper``. If not provided, default windows are chosen from the
-            first and last values of ``k``.
+        rho_crit: Critical density factor in projected DSF units.
+        delta_pi_gm_gg: Line-of-sight window overlap in ``Mpc / h_ref``.
+        shot_noise: Lens shot noise in ``(Mpc / h_ref)^3``.
+        volume: Lens survey volume in ``(Mpc / h_ref)^3``.
+        rp_bin_edges: Projected radial bin edges in ``Mpc / h_ref``.
+        analytical_binning: Use analytical annular averaging when supported.
+        order: Bessel order.
+        taper: Whether to taper the spectra before projection.
+        taper_kwargs: Taper window settings.
 
     Returns:
-        Projected radii and the ``gm x gg`` Delta Sigma cross-covariance matrix.
+        Projected radii and gm-gg cross-covariance matrix.
     """
     k = np.asarray(k, dtype=float)
     pk_gg = np.asarray(pk_gg, dtype=float)
@@ -549,22 +525,17 @@ def joint_delta_sigma_covariance(
     cov_gm_gm: ArrayLike,
     cov_gg_gg: ArrayLike,
     cov_gm_gg: ArrayLike,
-) -> np.ndarray:
-    r"""Return the joint covariance matrix for ``gm`` and ``gg`` Delta Sigma data.
-
-    The output matrix is ordered with the galaxy-matter Delta Sigma data vector
-    first and the galaxy-galaxy Delta Sigma-like data vector second. The off-diagonal
-    blocks contain the cross-covariance between the two projected observables.
+) -> FloatArray:
+    """Assemble the joint gm and gg covariance matrix.
 
     Args:
-        cov_gm_gm: Auto-covariance block for the galaxy-matter Delta Sigma signal.
-        cov_gg_gg: Auto-covariance block for the galaxy-galaxy Delta Sigma-like
-            signal.
-        cov_gm_gg: Cross-covariance block between the ``gm`` and ``gg`` signals.
+        cov_gm_gm: Galaxy-matter auto-covariance.
+        cov_gg_gg: Galaxy-galaxy auto-covariance.
+        cov_gm_gg: Cross-covariance with gm rows and gg columns.
 
     Returns:
-        Joint block covariance matrix ordered as
-        ``[DeltaSigma_gm, DeltaSigma_gg]``.
+        Joint covariance ordered as gm followed by gg, with the
+        transposed cross-covariance in the lower-left block.
     """
     cov_gm_gm, cov_gg_gg, cov_gm_gg = validate_joint_covariance_blocks(
         cov_gm_gm,

@@ -1,10 +1,4 @@
-"""Galaxy bias scripts for covariance calculations.
-
-This module provides small utilities for constructing simple galaxy bias
-inputs from tomographic lens bin redshifts. The functions are intentionally
-independent of survey presets so they can be used with any tomography builder
-or user-supplied bin centers.
-"""
+"""Galaxy bias models for covariance calculations."""
 
 from __future__ import annotations
 
@@ -29,18 +23,17 @@ def linear_galaxy_bias(
     *,
     bias_prefactor: float = 1.0,
 ) -> FloatArray:
-    """Return linear galaxy bias evaluated at lens bin centers.
+    """Evaluate an inverse-growth galaxy bias model at lens bin centers.
 
-    The model uses a constant prefactor divided by the linear growth factor,
-    evaluated at the scale factor corresponding to each lens bin center.
+    Uses the CCL linear growth factor normalized at the present epoch.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: CCL cosmology.
         z_bin_centers: Lens bin center redshifts.
-        bias_prefactor: Bias normalization prefactor. Defaults to 1.0.
+        bias_prefactor: Dimensionless bias normalization.
 
     Returns:
-        Galaxy bias values evaluated at the input redshifts.
+        Galaxy bias at each lens bin center.
     """
     validate_positive_scalar(bias_prefactor, "bias_prefactor")
 

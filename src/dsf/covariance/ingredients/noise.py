@@ -1,14 +1,4 @@
-"""Noise terms for projected Delta Sigma covariance calculations.
-
-This module defines the discreteness and shape noise terms that enter simple
-Delta Sigma covariance models. The functions distinguish between lens shot noise,
-which comes from the finite number of lens galaxies, and source shape noise,
-which comes from the intrinsic ellipticity scatter of source galaxies.
-
-The returned quantities are intended to be combined with survey geometry,
-redshift-window factors, and matter power spectra when building covariance blocks
-for galaxy-matter lensing and related projected observables.
-"""
+"""Poisson shot noise and source shape noise for projected covariance calculations."""
 
 from __future__ import annotations
 
@@ -31,19 +21,13 @@ __all__ = [
 
 
 def shot_noise(n_gal: float) -> float:
-    """Return lens-galaxy shot noise from a three-dimensional number density.
-
-    Shot noise describes the discreteness noise from representing the lens
-    galaxy field with a finite number of galaxies. A denser lens sample has a
-    smaller shot noise contribution, while a sparse lens sample has a larger
-    one.
+    """Compute Poisson shot noise from a comoving number density.
 
     Args:
-        n_gal: Comoving three-dimensional lens galaxy number density in
-            ``(h / Mpc)^3``.
+        n_gal: Lens number density in ``(h_ref / Mpc)^3``.
 
     Returns:
-        Poisson shot noise amplitude in ``(Mpc / h)^3``.
+        Inverse number density in ``(Mpc / h_ref)^3``.
     """
     if n_gal <= 0.0:
         raise ValueError("n_gal must be positive.")
@@ -55,18 +39,14 @@ def angular_shape_noise(
     sigma_e: float,
     n_eff_arcmin2: float,
 ) -> float:
-    """Return source shape noise for an angular shear field.
-
-    Shape noise describes the variance from the intrinsic ellipticity scatter of
-    source galaxies. This is the angular form used when the source density is
-    treated as a number per solid angle.
+    """Compute angular source shape noise.
 
     Args:
         sigma_e: Per-component intrinsic ellipticity dispersion.
-        n_eff_arcmin2: Effective angular source galaxy density in ``arcmin^-2``.
+        n_eff_arcmin2: Effective source number density in ``arcmin^-2``.
 
     Returns:
-        Angular shape noise amplitude in steradian units.
+        Shape noise amplitude in steradians.
     """
     if sigma_e <= 0.0:
         raise ValueError("sigma_e must be positive.")
@@ -83,20 +63,15 @@ def projected_shape_noise(
     n_eff_arcmin2: float,
     dm_eff: float,
 ) -> float:
-    """Return source shape noise in projected comoving coordinates.
-
-    This is the shape noise contribution expressed on the transverse comoving
-    plane at an effective lens distance. It is useful for Delta Sigma covariance
-    calculations written in projected physical or comoving coordinates rather
-    than purely angular coordinates.
+    """Compute source shape noise in transverse comoving coordinates.
 
     Args:
         sigma_e: Per-component intrinsic ellipticity dispersion.
-        n_eff_arcmin2: Effective angular source galaxy density in ``arcmin^-2``.
-        dm_eff: Effective transverse comoving lens distance in ``Mpc / h``.
+        n_eff_arcmin2: Effective source number density in ``arcmin^-2``.
+        dm_eff: Effective transverse comoving distance in ``Mpc / h_ref``.
 
     Returns:
-        Projected shape noise amplitude in ``(Mpc / h)^2``.
+        Projected shape noise amplitude in ``(Mpc / h_ref)^2``.
     """
     if sigma_e <= 0.0:
         raise ValueError("sigma_e must be positive.")
@@ -120,11 +95,7 @@ def pair_weighted_shape_noise(
     *,
     h_ref: float,
 ) -> float:
-    r"""Return the projected shape noise amplitude for pair-weighted lensing.
-
-    The amplitude accounts for the redshift dependence of the projected
-    annular area and the second moment of the estimated inverse critical
-    surface density:
+    r"""Compute the projected Delta Sigma noise amplitude for pair weighting.
 
     .. math::
 
@@ -133,30 +104,31 @@ def pair_weighted_shape_noise(
         {n_s^{\rm sr}
         \left\langle G_{\rm ref}(z_l) M_2(z_l)\right\rangle_l}.
 
-    This recovers the independent-pair shape noise limit for constant
-    per-component ellipticity dispersion and uniform angular source density.
+    Here the lens average includes the reference angular area factor
+    and the source-averaged second moment of the estimated inverse
+    critical surface density.
 
     Args:
         sigma_e: Per-component intrinsic ellipticity dispersion.
-        n_eff_arcmin2: Effective angular source density in
-            :math:`\mathrm{arcmin}^{-2}`.
-        z_lens: Lens-redshift integration grid.
-        nz_lens: Nonnegative lens redshift distribution.
-        geometry: Reference angular-area factors in :math:`\mathrm{Mpc}^{-2}`.
-            Must have the same shape as ``z_lens``.
-        mean_squared_inverse: Source-averaged second moment of the estimated
-            inverse critical surface density in
-            :math:`\mathrm{pc}^4/(h^2 M_\odot^2)`.
-            Must have the same shape as ``z_lens``.
-        h_ref: Reference Hubble parameter defining the projected units.
+        n_eff_arcmin2: Effective source number density in ``arcmin^-2``.
+        z_lens: Lens redshift integration grid.
+        nz_lens: Lens redshift distribution.
+        geometry: Reference angular area factors in
+            :math:`\mathrm{Mpc}^{-2}`, evaluated on ``z_lens``.
+        mean_squared_inverse: Source-averaged second moment of the
+            estimated inverse critical surface density in
+            :math:`\mathrm{pc}^4/(h_{\rm ref}^2 M_\odot^2)`,
+            evaluated on ``z_lens``.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        Projected Delta Sigma shape noise amplitude in
-        :math:`(\mathrm{Mpc}/h)^2(h M_\odot/\mathrm{pc}^2)^2`.
+        Projected Delta Sigma noise amplitude in
+        :math:`(\mathrm{Mpc}/h_{\rm ref})^2
+        (h_{\rm ref} M_\odot/\mathrm{pc}^2)^2`.
 
     Raises:
-        ValueError: If the noise parameters, redshift distribution, geometry,
-            lensing moments, or total pair weight are invalid.
+        ValueError: If the noise parameters, redshift distribution,
+            geometry, lensing moments, or total pair weight are invalid.
     """
     for name, value in (
         ("sigma_e", sigma_e),

@@ -1,11 +1,7 @@
-"""Geometry ingredients for Delta Sigma covariance calculations.
+"""Geometric factors for projected Delta Sigma covariance calculations.
 
-This module converts tomographic redshift-bin metadata and cosmology into the
-geometry quantities needed by the Delta Sigma covariance blocks.
-
-Bin edges and redshift distributions are supplied by the tomography layer.
-This module then computes cosmology-dependent distances, line-of-sight depths,
-survey volumes, effective distances, and lens number densities.
+Uses CCL distances and critical surface density calculations to construct
+effective distances and line-of-sight window integrals.
 """
 
 from __future__ import annotations
@@ -53,15 +49,15 @@ __all__ = [
 def _trapezoid_weights(
     z: FloatArray,
     nz: FloatArray,
-) -> np.ndarray:
-    """Return trapezoidal weights for a normalized redshift distribution.
+) -> FloatArray:
+    """Compute integration weights for a normalized redshift distribution.
 
     Args:
         z: Redshift grid.
-        nz: Redshift distribution evaluated on the grid.
+        nz: Redshift distribution evaluated on ``z``.
 
     Returns:
-        Integration weights for computing weighted averages using a dot product.
+        Trapezoidal weights including the normalized distribution.
     """
     dz = np.diff(z)
     weights = np.empty_like(z)
@@ -80,17 +76,16 @@ def effective_transverse_comoving_distance(
     *,
     h_ref: float | None = None,
 ) -> float:
-    """Return the effective transverse comoving distance of a tomographic sample.
+    """Compute the mean transverse comoving distance using CCL.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: CCL cosmology.
         z: Redshift grid.
         nz: Redshift distribution evaluated on ``z``.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        Mean transverse comoving distance in ``Mpc / h``.
+        Distribution-averaged transverse comoving distance in ``Mpc / h_ref``.
     """
     z_arr, nz_arr = validate_redshift_distribution(z, nz)
     a = 1.0 / (1.0 + z_arr)
@@ -106,17 +101,16 @@ def delta_pi_gg_from_edges(
     z_max: float,
     h_ref: float | None = None,
 ) -> float:
-    """Return the line-of-sight width of a lens redshift bin.
+    """Compute the radial comoving width of a lens bin.
 
     Args:
-        cosmo: CCL cosmology object.
-        z_min: Lower lens bin redshift edge.
-        z_max: Upper lens bin redshift edge.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        cosmo: CCL cosmology.
+        z_min: Lower nominal redshift edge.
+        z_max: Upper nominal redshift edge.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        Comoving line-of-sight width in ``Mpc / h``.
+        Difference between the radial comoving distances in ``Mpc / h_ref``.
     """
     validate_redshift_edges(z_min, z_max)
 
@@ -132,15 +126,15 @@ def delta_pi_from_window(
     *,
     squared: bool,
 ) -> float:
-    """Return a line-of-sight window integral.
+    """Integrate a line-of-sight window.
 
     Args:
-        pi: Line-of-sight separation grid in ``Mpc / h``.
+        pi: Separation grid in ``Mpc / h_ref``.
         window: Dimensionless window evaluated on ``pi``.
         squared: Whether to integrate the squared window.
 
     Returns:
-        Integrated line-of-sight window factor in ``Mpc / h``.
+        Window integral in ``Mpc / h_ref``.
     """
     pi_arr = np.asarray(pi, dtype=float)
     window_arr = np.asarray(window, dtype=float)
@@ -156,14 +150,14 @@ def delta_pi_gm_from_window(
     pi: FloatArray,
     window: FloatArray,
 ) -> float:
-    """Return the squared line-of-sight window factor for ``gm x gm``.
+    """Integrate the squared lensing window for the gm auto-covariance.
 
     Args:
-        pi: Line-of-sight separation grid in ``Mpc / h``.
-        window: Dimensionless lensing window evaluated on ``pi``.
+        pi: Separation grid in ``Mpc / h_ref``.
+        window: Dimensionless lensing window.
 
     Returns:
-        Squared-window line-of-sight factor in ``Mpc / h``.
+        Squared window integral in ``Mpc / h_ref``.
     """
     return delta_pi_from_window(pi, window, squared=True)
 
@@ -175,20 +169,19 @@ def delta_pi_gm_gg_from_window(
     pi_min: float,
     pi_max: float,
 ) -> float:
-    """Return the line-of-sight overlap factor for ``gm x gg``.
+    """Integrate the lensing window over the lens line-of-sight interval.
 
-    The window is integrated between the exact requested limits,
-    with linear interpolation at boundaries between grid points.
-    Both limits must lie within the supplied separation grid.
+    The integration limits must lie within the supplied grid.
+    Window values at intermediate boundaries are linearly interpolated.
 
     Args:
-        pi: Line-of-sight separation grid in ``Mpc / h``.
-        window: Dimensionless lensing window evaluated on ``pi``.
-        pi_min: Lower line-of-sight limit in ``Mpc / h``.
-        pi_max: Upper line-of-sight limit in ``Mpc / h``.
+        pi: Separation grid in ``Mpc / h_ref``.
+        window: Dimensionless lensing window.
+        pi_min: Lower integration limit in ``Mpc / h_ref``.
+        pi_max: Upper integration limit in ``Mpc / h_ref``.
 
     Returns:
-        Cross-window line-of-sight factor in ``Mpc / h``.
+        Window overlap integral in ``Mpc / h_ref``.
     """
     validate_finite_scalar(pi_min, "pi_min")
     validate_finite_scalar(pi_max, "pi_max")
@@ -214,21 +207,19 @@ def pi_limits_from_lens_edges(
     z_center: float,
     h_ref: float | None = None,
 ) -> tuple[float, float]:
-    """Return line-of-sight limits relative to a central lens redshift.
+    """Compute radial comoving limits relative to a reference lens redshift.
 
-    The reference redshift may lie outside the nominal lens bin edges.
-    Both returned limits may therefore have the same sign.
+    The reference redshift need not lie within the nominal bin edges.
 
     Args:
-        cosmo: CCL cosmology object.
-        z_min: Lower lens bin redshift edge.
-        z_max: Upper lens bin redshift edge.
-        z_center: Effective or central lens redshift.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        cosmo: CCL cosmology.
+        z_min: Lower nominal lens redshift edge.
+        z_max: Upper nominal lens redshift edge.
+        z_center: Reference lens redshift.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        Lower and upper line-of-sight limits in ``Mpc / h``.
+        Lower and upper separation limits in ``Mpc / h_ref``.
     """
     validate_redshift_edges(z_min, z_max)
     validate_finite_scalar(z_center, "z_center")
@@ -257,46 +248,37 @@ def gm_lensing_window(
     z_interp_max: float | None = None,
     n_z_interp: int = 20000,
     h_ref: float | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return the galaxy-matter lensing line-of-sight window.
+) -> tuple[FloatArray, FloatArray]:
+    """Compute the dimensionless galaxy-matter line-of-sight window.
 
-    The returned window is the dimensionless ``W(Pi)`` factor used for the
-    ``gm x gm`` and ``gm x gg`` Delta Sigma covariance line-of-sight integrals.
-    It follows the same structure as the legacy calculation: average
-    ``Sigma_crit^{-1}`` over source redshifts at displaced lens positions,
-    average that quantity over the lens redshift distribution, and multiply by
-    the effective ``Sigma_crit`` normalization for the lens-source pair.
+    Averages the inverse critical surface density over source redshifts
+    at displaced lens positions, then over the lens redshift distribution.
+    The result is multiplied by the effective critical surface density.
 
-    The source-averaged inverse critical surface density is precomputed
-    using CCL and interpolated at displaced comoving radial distances.
-    This supports spatial curvature without repeatedly evaluating the
-    full lens-source grid for every line-of-sight separation.
+    CCL distances and critical surface density calculations account for
+    spatial curvature. The source average is interpolated in radial
+    comoving distance using PCHIP without extrapolation.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: CCL cosmology.
         z_lens: Lens redshift grid.
         nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
         nz_source: Source redshift distribution.
-        pi: Optional line-of-sight separation grid in ``Mpc / h``. If not
-            supplied, a symmetric logarithmic grid from ``-pi_max`` to
-            ``pi_max`` is built.
-        pi_min: Minimum positive line-of-sight separation used when building
-            the default grid.
-        pi_max: Maximum positive line-of-sight separation used when building
-            the default grid. If None, the grid covers the physical support
-            of the lensing window.
-        n_pi: Number of positive grid points used when building the default
-            grid.
-        z_interp_max: Optional maximum redshift used for the distance-redshift
-            interpolation. Must cover the supplied source redshift grid.
-        n_z_interp: Number of redshift points used for the interpolation.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        pi: Separation grid in ``Mpc / h_ref``.
+            If omitted, construct a symmetric logarithmic grid excluding zero.
+        pi_min: Minimum positive separation for the generated grid
+            in ``Mpc / h_ref``.
+        pi_max: Maximum positive separation in ``Mpc / h_ref``.
+            If omitted, determine it from the redshift grid extents.
+        n_pi: Number of positive separations in the generated grid.
+        z_interp_max: Maximum redshift for the interpolation grid.
+            Must cover the source redshift grid.
+        n_z_interp: Number of initial interpolation grid points.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        Tuple containing the line-of-sight grid in ``Mpc / h`` and the
-        dimensionless lensing window evaluated on that grid.
+        Separation grid in ``Mpc / h_ref`` and dimensionless lensing window.
     """
     z_lens_arr, nz_lens_arr = validate_redshift_distribution(z_lens, nz_lens)
     z_source_arr, nz_source_arr = validate_redshift_distribution(
@@ -439,24 +421,28 @@ def delta_pi_gm_factors(
     gm_window: FloatArray | None = None,
     h_ref: float | None = None,
 ) -> tuple[float, float]:
-    """Return line-of-sight factors for Delta Sigma ``gm`` covariance blocks.
+    """Compute line-of-sight factors for gm auto- and gm-gg cross-covariances.
+
+    Uses a supplied lensing window or constructs one from the redshift
+    distributions and cosmology.
 
     Args:
-        cosmo: CCL cosmology object.
+        cosmo: CCL cosmology.
         z_lens: Lens redshift grid.
         nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
         nz_source: Source redshift distribution.
-        z_min: Lower lens bin redshift edge.
-        z_max: Upper lens bin redshift edge.
-        z_center: Effective or central lens redshift.
-        pi: Optional line-of-sight separation grid in ``Mpc / h``.
-        gm_window: Optional galaxy-matter lensing window evaluated on ``pi``.
-        h_ref: Reference Hubble parameter defining the units.
-            Defaults to the Hubble parameter of ``cosmo``.
+        z_min: Lower nominal lens redshift edge.
+        z_max: Upper nominal lens redshift edge.
+        z_center: Reference lens redshift.
+        pi: Separation grid in ``Mpc / h_ref``.
+        gm_window: Dimensionless lensing window evaluated on ``pi``.
+            Must be supplied together with ``pi``.
+        h_ref: Reference dimensionless Hubble parameter.
 
     Returns:
-        The ``gm x gm`` and ``gm x gg`` line-of-sight factors in ``Mpc / h``.
+        Squared lensing window integral and gm-gg window overlap,
+        both in ``Mpc / h_ref``.
     """
     if (pi is None) != (gm_window is None):
         raise ValueError("pi and gm_window must either both be supplied or both be None.")

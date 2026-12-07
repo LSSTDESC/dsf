@@ -1,9 +1,4 @@
-"""Power spectrum ingredients for Delta Sigma covariance calculations.
-
-This module computes lens-redshift-averaged power spectra used by Delta Sigma
-covariance blocks. Power spectra are evaluated with CCL and averaged over
-tomographic lens bin redshift distributions.
-"""
+"""Lens-averaged CCL power spectra for covariance calculations."""
 
 from __future__ import annotations
 
@@ -30,20 +25,22 @@ def lens_averaged_power_spectrum(
     *,
     h_ref: float | None = None,
 ) -> FloatArray:
-    """Return a power spectrum averaged over a lens redshift distribution.
+    """Average a CCL power spectrum over a lens redshift distribution.
+
+    Evaluates the spectrum at each lens redshift and converts from native
+    CCL units to units defined by the reference dimensionless Hubble parameter.
 
     Args:
-        cosmo: CCL cosmology object.
-        pk: CCL 2D power spectrum object in native CCL units.
-        k: Wavenumber grid in ``h / Mpc``.
+        cosmo: CCL cosmology.
+        pk: CCL power spectrum in native units of ``Mpc^3``.
+        k: Wavenumber grid in ``h_ref / Mpc``.
         z_lens: Lens redshift grid.
-        nz_lens: Lens redshift distribution evaluated on ``z_lens``.
-        h_ref: Reference Hubble parameter defining the wavenumber and
-            power spectrum units. Defaults to the Hubble parameter
-            of ``cosmo``.
+        nz_lens: Lens redshift distribution.
+        h_ref: Reference dimensionless Hubble parameter.
+            If omitted, use the cosmology's dimensionless Hubble parameter.
 
     Returns:
-        Lens-redshift-averaged power spectrum in ``(Mpc / h)^3``.
+        Lens-averaged power spectrum in ``(Mpc / h_ref)^3``.
     """
     h = resolve_h(cosmo, h_ref)
     k_arr = validate_positive_strictly_increasing_1d_array(k, "k")

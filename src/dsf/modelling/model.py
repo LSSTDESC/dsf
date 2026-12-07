@@ -80,6 +80,8 @@ class Model:
                 their native CCL defaults.
             galaxy_profile_class: Galaxy profile constructor.
                 Defaults to the native CCL HOD profile.
+                Constructors accepting h_ref receive the resolved reference
+                Hubble parameter during power-spectrum construction.
             galaxy_2pt_class: Galaxy two-point profile constructor.
                 Defaults to Profile2ptHOD for the native HOD profile.
             galaxy_2pt_parameters: Fixed two-point profile parameters.
@@ -519,6 +521,9 @@ class Model:
                 galaxy_profile=self.galaxy_profile,
                 galaxy_2pt=self.galaxy_2pt,
             )
+
+        if "h_ref" in self._galaxy_parameters:
+            galaxy_parameters["h_ref"] = h_ref
 
         for name in self._log_mass_parameters.intersection(galaxy_parameters):
             validate_finite_scalar(galaxy_parameters[name], name)

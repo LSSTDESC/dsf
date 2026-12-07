@@ -1,19 +1,22 @@
-r"""Projected galaxy-galaxy lensing statistics from CCL power spectra.
+r"""Radial projections of CCL power spectra for galaxy-galaxy lensing.
 
-This module provides the ``Projection`` class for calculating excess
-surface density and projected galaxy-intrinsic correlations from CCL
-``Pk2D`` objects.
-
-The calculation uses a second-order projected Hankel transform,
+The gravitational excess surface density is calculated as
 
 .. math::
 
-    \Delta\Sigma(R, a) =
+    \Delta\Sigma(R,a) =
+    \bar{\rho}_{m,0}
     \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
-    \tilde{\rho}(k, a) J_2(kR),
+    P_{gm}(k,a)J_2(kR),
 
-where the input ``Pk2D`` supplies the Fourier-space density profile.
-The transform is evaluated using DSF's FFTLog implementation.
+where :math:`\bar{\rho}_{m,0}` is the present-day mean matter
+density and :math:`P_{gm}` is the galaxy-matter power spectrum.
+
+The input CCL ``Pk2D`` supplies the density-weighted spectrum
+:math:`\bar{\rho}_{m,0}P_{gm}` in native CCL units.
+
+Numerical projections use a finite wavenumber grid and the
+SciPy FFTLog implementation through DSF's Hankel interface.
 """
 
 from __future__ import annotations
@@ -37,18 +40,17 @@ __all__ = ["Projection"]
 
 
 class Projection:
-    r"""Calculate projected galaxy-galaxy lensing statistics.
+    r"""Project galaxy-matter and galaxy-intrinsic power spectra.
 
-    The class evaluates the Fourier-space profile on a logarithmic wavenumber
-    grid and applies a second-order Hankel transform to obtain
-    :math:`\Delta\Sigma(R, a)`.
+    Both projections use a cylindrical Hankel transform of order two.
 
-    Excess surface density requires a density-weighted power spectrum,
-    whereas galaxy-intrinsic correlations require the unweighted
-    galaxy-intrinsic power spectrum.
+    Excess surface density requires a density-weighted spectrum in
+    solar masses. Galaxy-intrinsic correlations require an unweighted
+    cross-spectrum in cubic megaparsecs.
 
-    Projected radii are comoving and expressed in :math:`\mathrm{Mpc}/h`.
-    Wavenumbers are expressed in :math:`h/\mathrm{Mpc}`.
+    Input spectra use native CCL units. Projected radii and
+    wavenumbers use :math:`\mathrm{Mpc}/h_{\rm ref}` and
+    :math:`h_{\rm ref}/\mathrm{Mpc}`, respectively.
     """
 
     def __init__(
@@ -59,17 +61,17 @@ class Projection:
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
     ) -> None:
-        r"""Initialize the projected correlation calculator.
+        r"""Initialize the radial projection.
 
         Args:
-            pk2d: CCL ``Pk2D`` object defining the input power spectrum.
-            k: Comoving wavenumbers in :math:`h/\mathrm{Mpc}`.
-                Defaults to 10000 logarithmically spaced points between
-                :math:`10^{-6}` and :math:`10^6`.
+            pk2d: Input CCL power spectrum in native CCL units.
+            k: Positive, logarithmically spaced comoving wavenumbers
+                in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+                If None, use 10000 points spanning
+                :math:`10^{-6}` to :math:`10^6`.
             taper: Whether to taper the spectrum before projection.
-                Defaults to False.
-            taper_kwargs: Optional spectrum taper settings.
-                Wavenumber limits are expressed in h/Mpc.
+            taper_kwargs: Spectrum taper settings, with wavenumber
+                limits in :math:`h_{\rm ref}/\mathrm{Mpc}`.
         """
         if k is not None:
             k_arr = validate_positive_strictly_increasing_1d_array(k, "k", min_size=2)
@@ -90,18 +92,21 @@ class Projection:
         *,
         h_ref: float | None = None,
     ) -> NDArray[np.float64]:
-        r"""Calculate :math:`\Delta\Sigma(R, a)` at projected radii.
+        r"""Project a density-weighted galaxy-matter power spectrum.
+
+        The input spectrum is evaluated at physical CCL wavenumbers
+        and projected using reference comoving coordinates.
 
         Args:
-            cosmo: CCL cosmology object.
-            r: Projected comoving radii in Mpc/h.
-            a: Scale factor at which the profile is evaluated.
-            h_ref: Reference Hubble parameter defining the units.
-                Defaults to the cosmology's h.
+            cosmo: CCL cosmology.
+            r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
+            a: Scale factor.
+            h_ref: Reference dimensionless Hubble parameter. If None,
+                use the cosmology's dimensionless Hubble parameter.
 
         Returns:
             Comoving excess surface density in
-            :math:`h M_\odot / \mathrm{pc}^2`.
+            :math:`h_{\rm ref} M_\odot/\mathrm{pc}^2`.
         """
         r_arr = validate_positive_1d_array(r, "r")
         validate_scale_factor(a)
@@ -130,34 +135,32 @@ class Projection:
         *,
         h_ref: float | None = None,
     ) -> NDArray[np.float64]:
-        r"""Calculate the second-order projected galaxy-intrinsic correlation.
+        r"""Project the galaxy-intrinsic cross-spectrum.
 
-        The projected correlation is defined as
+        The projected correlation is
 
         .. math::
 
             w_{gI}(R,a) =
             \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
-            P_{gI}(k,a) J_2(kR).
+            P_{gI}(k,a)J_2(kR).
 
-        The input power spectrum must be the galaxy-intrinsic cross-spectrum
-        in native CCL units, without matter density normalization.
+        The input spectrum must use native CCL units without matter
+        density normalization.
 
         Args:
             cosmo: CCL cosmology.
-            r: One-dimensional array of positive comoving projected radii
-                in :math:`\mathrm{Mpc}/h`.
+            r: Projected comoving radii in :math:`\mathrm{Mpc}/h_{\rm ref}`.
             a: Scale factor.
-            h_ref: Reference Hubble parameter defining the units.
-                Defaults to the cosmology's h.
+            h_ref: Reference dimensionless Hubble parameter. If None,
+                use the cosmology's dimensionless Hubble parameter.
 
         Returns:
             Projected galaxy-intrinsic correlation in
-            :math:`\mathrm{Mpc}/h`, with the same shape as ``r``.
+            :math:`\mathrm{Mpc}/h_{\rm ref}`.
 
         Raises:
-            ValueError: If the projected radii, scale factor, reference
-                Hubble parameter, or input spectrum are invalid.
+            ValueError: If the inputs or power spectrum are invalid.
             FloatingPointError: If the projected correlation is nonfinite.
         """
         r_arr = validate_positive_1d_array(r, "r")

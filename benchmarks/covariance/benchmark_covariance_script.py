@@ -87,6 +87,12 @@ covariance_builder = Covariance(
         "max_iterations": 1000,
         "radial_weight_method": "gradient",
         "taper": True,
+        "taper_kwargs": {
+            "large_k_lower": 10.0,
+            "large_k_upper": 30.0,
+            "low_k_lower": 8e-5,
+            "low_k_upper": 8e-5 * 1.2,
+        },
     },
 )
 

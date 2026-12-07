@@ -287,8 +287,13 @@ integration of the corresponding second-order Bessel transform.
 
 | Comparison | Maximum relative difference |
 |---|---:|
-| Direct quadrature convergence | 4.85e-7 |
-| FFTLog versus direct quadrature | 9.25e-6 |
+| Direct quadrature convergence | 2.22e-4 |
+| FFTLog versus direct quadrature | 5.67e-4 |
+
+Both calculations use untapered spectra.
+The direct quadrature reference extends to 1e4 h/Mpc,
+while the FFTLog projection extends to 1e6 h/Mpc.
+The comparison therefore includes finite Fourier-boundary effects.
 
 The Projection and DataVector interfaces also agree within the
 specified numerical tolerance.
@@ -348,17 +353,22 @@ numerical error estimates.
 Fourier tapering suppresses numerical ringing but can also suppress
 physical small-scale power when the taper begins too early.
 
-The benchmark compares several high-wavenumber taper intervals
-against an untapered reference.
+The benchmark compares optional taper configurations against
+the highest-resolution untapered reference.
 
-| Taper interval [h/Mpc] | Maximum DeltaSigma difference |
+| Taper configuration | Maximum DeltaSigma difference |
 |---|---:|
-| 10–100 | 40.170044% |
-| 100–1000 | 0.075255% |
-| 1000–10000 | 0.003221% |
-| 10000–100000 | 0.000019% |
+| Grid-relative | 0.000019% |
+| 10–100 h/Mpc | 40.170044% |
+| 1000–10000 h/Mpc | 0.003221% |
 
-The default DSF taper remains unchanged.
+DSF disables tapering by default.
+When explicitly enabled without custom limits, tapering is
+restricted to the boundaries of the supplied Fourier grid.
+
+The grid-relative taper preserves the projected signal for
+the tested configurations, while the 10–100 h/Mpc taper
+substantially suppresses small-scale power.
 
 The small-scale observational benchmark explicitly uses an extended
 taper between 1000 and 10000 h/Mpc.

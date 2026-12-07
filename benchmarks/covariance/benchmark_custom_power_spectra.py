@@ -71,7 +71,7 @@ def build_hankel_config():
         "verbose": False,
         "max_iterations": 1000,
         "radial_weight_method": "gradient",
-        "taper": True,
+        "taper": False,
     }
 
 

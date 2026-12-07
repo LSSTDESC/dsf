@@ -9,7 +9,6 @@ from scipy.integrate import simpson
 from scipy.special import jv
 
 from dsf import DataVector, Model, Projection, palette, style
-from dsf.hankel.hankel_utils import apply_taper_spectrum
 from dsf.hankel.transform import HankelTransform
 from dsf.modelling import HaloProfileCacciato
 
@@ -229,52 +228,46 @@ for ax, sample in zip(axes.flat, samples, strict=True):
         atol=1e-12,
     )
 
-    # Independent numerical integration of the tapered spectrum.
-    # The dense linear grid resolves the oscillatory Bessel kernel.
+    # Independent untapered numerical integration.
     direct_results = []
 
-    for n_direct in (25000, 50000):
+    for dk in (0.02, 0.01):
         k_direct = np.unique(
-            np.concatenate(
-                [
-                    np.geomspace(1e-6, 1.0, 2000),
-                    np.linspace(1.0, 100.0, n_direct),
-                ]
-            )
+            np.concatenate([
+                np.geomspace(1e-6, 1.0, 2000),
+                np.linspace(
+                    1.0,
+                    1e4,
+                    int((1e4 - 1.0) / dk) + 1,
+                ),
+            ])
         )
 
-        pk_direct = apply_taper_spectrum(
-            k_direct,
-            pk_ds(k_direct * h, a),
-        )
+        pk_direct = pk_ds(k_direct * h, a)
 
-        kernel = jv(2, k_direct[:, None] * r[None, :])
-
-        ds_direct = (
+        ds_direct = np.array([
             simpson(
-                k_direct[:, None] * pk_direct[:, None] * kernel,
+                k_direct * pk_direct * jv(2, k_direct * radius),
                 x=k_direct,
-                axis=0,
-            )
-            * h
-            / (2.0 * np.pi * 1e12)
-        )
+            ) * h / (2.0 * np.pi * 1e12)
+            for radius in r
+        ])
 
         direct_results.append(ds_direct)
 
     ds_reference = direct_results[-1]
 
-    # FFTLog without the default taper.
-    _, ds_untapered = ht.projected_correlation_interpolated(
-        theta=r,
-        radial_input=k_h,
-        spectrum=pk_ds(k_h * h, a),
-        order=2,
-        grid_spacing="linear",
-        taper=False,
+    # Compare optional tapering on the same Fourier grid.
+    ds_tapered = Projection(
+        pk2d=pk_ds,
+        k=k_projection,
+        taper=True,
+    ).delta_sigma(
+        cosmo=cosmo,
+        r=r,
+        a=a,
+        h_ref=h,
     )
-
-    ds_untapered *= h / 1e12
 
     # Project the four physical components separately.
     powers = (
@@ -293,7 +286,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
             spectrum=rho_m * power,
             order=2,
             grid_spacing="linear",
-            taper=True,
+            taper=False,
         )
 
         projected_components.append(ds_component * h / 1e12)
@@ -304,7 +297,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
         spectrum=rho_m * p_total,
         order=2,
         grid_spacing="linear",
-        taper=True,
+        taper=False,
     )
 
     ds_component_total *= h / 1e12
@@ -319,18 +312,18 @@ for ax, sample in zip(axes.flat, samples, strict=True):
     # Numerical diagnostics.
     assert np.isfinite(ds_reference).all()
     assert np.isfinite(ds_projection).all()
-    assert np.isfinite(ds_untapered).all()
+    assert np.isfinite(ds_tapered).all()
 
     direct_error = np.abs((direct_results[0] - ds_reference) / ds_reference)
 
     projection_error = np.abs((ds_projection - ds_reference) / ds_reference)
 
-    taper_effect = (ds_projection - ds_untapered) / ds_untapered
+    taper_effect = (ds_tapered - ds_projection) / ds_projection
 
     print(f"\n{name}: z = {redshift:.3f}")
     print(f"Direct integration convergence: {direct_error.max():.6e}")
     print(f"FFTLog vs direct integration:   {projection_error.max():.6e}")
-    print(f"Maximum apparent taper effect: {np.abs(taper_effect).max():.6e}")
+    print(f"Maximum taper effect: {np.abs(taper_effect).max():.6e}")
 
     for radius in (0.04, 0.1, 0.5, 1.0, 2.0, 10.0):
         index = np.argmin(np.abs(r - radius))
@@ -339,7 +332,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
             f"R = {r[index]:.4f}: "
             f"DSF = {ds_projection[index]:.6e}, "
             f"direct = {ds_reference[index]:.6e}, "
-            f"untapered = {ds_untapered[index]:.6e}, "
+            f"tapered = {ds_tapered[index]:.6e}, "
             f"taper effect = {100 * taper_effect[index]:+.3f}%"
         )
 
@@ -348,15 +341,15 @@ for ax, sample in zip(axes.flat, samples, strict=True):
         r,
         ds_projection,
         color=palette[0],
-        label="DSF tapered",
+        label="DSF untapered",
     )
 
     ax.plot(
         r,
-        ds_untapered,
+        ds_tapered,
         color="black",
         linestyle="--",
-        label="FFTLog untapered",
+        label="Grid-relative taper",
     )
 
     ax.scatter(
@@ -399,7 +392,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
                 ds_projection,
                 ds_data_vector,
                 ds_reference,
-                ds_untapered,
+                ds_tapered,
                 *projected_components,
                 direct_error,
                 projection_error,
@@ -408,7 +401,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
         ),
         header=(
             "R ds_projection ds_data_vector ds_direct "
-            "ds_untapered ds_cm_1h ds_sm_1h "
+            "ds_tapered ds_cm_1h ds_sm_1h "
             "ds_cm_2h ds_sm_2h direct_error "
             "projection_error taper_effect"
         ),

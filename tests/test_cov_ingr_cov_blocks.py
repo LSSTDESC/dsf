@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from dsf.covariance.ingredients.cov_blocks import (
-    _build_taper_kwargs,
     _covariance_on_requested_radius_grid,
     delta_sigma_gg_covariance,
     delta_sigma_gm_covariance,
@@ -113,37 +112,6 @@ def patch_binned_radial_matrix(monkeypatch, hankel):
         bin_radial_matrix,
         raising=False,
     )
-
-
-def test_build_taper_kwargs_uses_default_edges(power_spectrum_inputs):
-    """Tests that default taper edges are inferred from the input k grid."""
-    k, _ = power_spectrum_inputs
-
-    taper_kwargs = _build_taper_kwargs(k, None)
-
-    assert taper_kwargs == {
-        "large_k_lower": 10.0,
-        "large_k_upper": 20.0,
-        "low_k_lower": 0.1,
-        "low_k_upper": 0.12,
-    }
-
-
-def test_build_taper_kwargs_returns_user_kwargs_unchanged(
-    power_spectrum_inputs,
-):
-    """Tests that user-supplied taper settings are returned unchanged."""
-    k, _ = power_spectrum_inputs
-    user_kwargs = {
-        "low_k_lower": 0.2,
-        "low_k_upper": 0.4,
-        "large_k_lower": 8.0,
-        "large_k_upper": 30.0,
-    }
-
-    taper_kwargs = _build_taper_kwargs(k, user_kwargs)
-
-    assert taper_kwargs is user_kwargs
 
 
 @pytest.mark.parametrize(

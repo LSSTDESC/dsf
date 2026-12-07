@@ -35,3 +35,42 @@ To run the benchmark, just run `python benchmark_covariance_scripy.py`. This wil
 `shape_noise_LSSTY1Bin5_DESILRG_legacy.dat` contains the projected shape noise term in the legacy implementation, in units `h^2 / Mpc^2`.
 
 `shot_noise_LSSTY1Bin5_DESILRG_legacy.dat` contains the projected shot noise term in the legacy implementation, in units `(Mpc / h)^3`.
+
+## Untapered covariance convergence
+
+Run the benchmark:
+
+```bash
+python benchmarks/covariance/benchmark_taper_convergence.py
+```
+
+Reuse saved covariance matrices:
+
+```bash
+python benchmarks/covariance/benchmark_taper_convergence.py --reuse
+```
+
+The benchmark investigates Fourier sampling, Fourier boundaries
+and radial weighting for DESI LRG and LSST Y1 tomography.
+
+Increasing Fourier sampling from 5000 to 10000 points changes
+diagonal uncertainties by less than 1e-6 in relative terms.
+
+Increasing k_max from 30 to 60 h/Mpc produces the following
+maximum relative differences in diagonal uncertainties:
+
+| Radial weighting | GM | GG |
+|---|---:|---:|
+| Gradient | 7.15% | 6.74% |
+| Voronoi | 3.03% | 2.92% |
+
+All five covariance configurations are finite, symmetric
+and positive semidefinite.
+
+![Radial weighting convergence](figures/covariance_radial_weight_convergence.png)
+
+These results demonstrate sensitivity to Fourier boundaries
+and radial discretization, particularly at small separations.
+They do not establish absolute numerical convergence.
+
+Further investigation is tracked separately.

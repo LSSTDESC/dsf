@@ -168,6 +168,8 @@ for ax, sample in zip(axes.flat, samples, strict=True):
     taper_kwargs = {
         "large_k_lower": 1e3,
         "large_k_upper": 1e4,
+        "low_k_lower": 0.0,
+        "low_k_upper": 1e-5,
     }
 
     mass_results = {}

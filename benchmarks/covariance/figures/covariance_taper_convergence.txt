@@ -1,0 +1,13 @@
+# comparison block max_normalized_error frobenius_error diagonal_error
+Gradient_sampling cov_gm_gm 5.7768018864e-08 1.3885690077e-07 5.7690502797e-07
+Gradient_sampling cov_gg_gg 9.3185606722e-08 2.5424877262e-07 6.3539416506e-07
+Gradient_sampling cov_gm_gg 1.0721968281e-06 1.0827856728e-06 nan
+Gradient_sampling cov_joint 9.3185606722e-08 2.5613168143e-07 6.3539416506e-07
+Gradient_boundary cov_gm_gm 1.1992833917e-01 1.2382282415e-01 7.1549748229e-02
+Gradient_boundary cov_gg_gg 1.1622337765e-01 1.1686691786e-01 6.7387396133e-02
+Gradient_boundary cov_gm_gg 2.6423373245e-02 1.0221394995e-02 nan
+Gradient_boundary cov_joint 1.1622337765e-01 1.1682955769e-01 7.1549748229e-02
+Voronoi_boundary cov_gm_gm 5.9681277783e-02 5.5926358281e-02 3.0299674014e-02
+Voronoi_boundary cov_gg_gg 5.7585295941e-02 5.2265112352e-02 2.9219538691e-02
+Voronoi_boundary cov_gm_gg 5.7785631241e-03 2.3901713089e-03 nan
+Voronoi_boundary cov_joint 5.7585295941e-02 5.2246321420e-02 3.0299674014e-02

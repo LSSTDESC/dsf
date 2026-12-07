@@ -202,11 +202,16 @@ for ax, sample in zip(axes.flat, samples, strict=True):
     pk_ds = spectra["pk_deltasigma"]
 
     configurations = (
-        ("Default", 10.0, 100.0),
-        ("Extended A", 100.0, 1000.0),
-        ("Extended B", 1000.0, 10000.0),
-        ("Extended C", 10000.0, 100000.0),
-        ("Untapered", None, None),
+        ("Untapered", False, None),
+        ("Grid-relative", True, None),
+        ("10-100", True, {
+            "large_k_lower": 10.0,
+            "large_k_upper": 100.0,
+        }),
+        ("1000-10000", True, {
+            "large_k_lower": 1000.0,
+            "large_k_upper": 10000.0,
+        }),
     )
 
     resolutions = (4096, 8192, 16384)
@@ -217,23 +222,14 @@ for ax, sample in zip(axes.flat, samples, strict=True):
         k_test = np.geomspace(1e-6, 1e5, resolution)
         pk_test = pk_ds(k_test * h, a)
 
-        for label, lower, upper in configurations:
-            taper_kwargs = (
-                None
-                if lower is None
-                else {
-                    "large_k_lower": lower,
-                    "large_k_upper": upper,
-                }
-            )
-
+        for label, taper, taper_kwargs in configurations:
             _, ds = ht.projected_correlation_interpolated(
                 theta=r,
                 radial_input=k_test,
                 spectrum=pk_test,
                 order=2,
                 grid_spacing="linear",
-                taper=lower is not None,
+                taper=taper,
                 taper_kwargs=taper_kwargs,
             )
 
@@ -293,7 +289,7 @@ for ax, sample in zip(axes.flat, samples, strict=True):
                 *[results[(label, resolutions[-1])] for label, _, _ in configurations],
             ]
         ),
-        header=("R default extended_a extended_b extended_c untapered"),
+        header=("R untapered grid_relative taper_10_100 taper_1000_10000"),
     )
 
 fig.tight_layout()

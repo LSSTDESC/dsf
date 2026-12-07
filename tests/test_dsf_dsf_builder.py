@@ -116,7 +116,7 @@ class DummyDeltaSigmaCalculator:
         model=None,
         pk2d=None,
         pk_gi=None,
-        taper=True,
+        taper=False,
         taper_kwargs=None,
     ):
         """Store the supplied physical model or power-spectrum input."""
@@ -1391,7 +1391,7 @@ def test_forecast_preserves_default_projection_settings(patched_dependencies):
 
     calculator = DummyDeltaSigmaCalculator.instances[-1]
 
-    assert calculator.taper is True
+    assert calculator.taper is False
     assert calculator.taper_kwargs == {}
 
 

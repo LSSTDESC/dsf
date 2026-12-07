@@ -543,6 +543,9 @@ galaxy-matter fluctuations.
 
 The two Gaussian contributions can be tapered
 independently during numerical projection.
+Both are untapered by default.
+Tapering can suppress noise contributions and should
+only be enabled after checking numerical convergence.
 
 Galaxy-galaxy auto-covariance
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

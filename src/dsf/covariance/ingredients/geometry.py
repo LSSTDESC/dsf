@@ -110,8 +110,8 @@ def delta_pi_gg_from_edges(
 
     Args:
         cosmo: CCL cosmology object.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
+        z_min: Lower lens bin redshift edge.
+        z_max: Upper lens bin redshift edge.
         h_ref: Reference Hubble parameter defining the units.
             Defaults to the Hubble parameter of ``cosmo``.
 
@@ -216,13 +216,13 @@ def pi_limits_from_lens_edges(
 ) -> tuple[float, float]:
     """Return line-of-sight limits relative to a central lens redshift.
 
-    The reference redshift may lie outside the nominal lens-bin edges.
+    The reference redshift may lie outside the nominal lens bin edges.
     Both returned limits may therefore have the same sign.
 
     Args:
         cosmo: CCL cosmology object.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
+        z_min: Lower lens bin redshift edge.
+        z_max: Upper lens bin redshift edge.
         z_center: Effective or central lens redshift.
         h_ref: Reference Hubble parameter defining the units.
             Defaults to the Hubble parameter of ``cosmo``.
@@ -447,8 +447,8 @@ def delta_pi_gm_factors(
         nz_lens: Lens redshift distribution.
         z_source: Source redshift grid.
         nz_source: Source redshift distribution.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
+        z_min: Lower lens bin redshift edge.
+        z_max: Upper lens bin redshift edge.
         z_center: Effective or central lens redshift.
         pi: Optional line-of-sight separation grid in ``Mpc / h``.
         gm_window: Optional galaxy-matter lensing window evaluated on ``pi``.

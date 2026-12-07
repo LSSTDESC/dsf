@@ -179,7 +179,7 @@ def source_lensing_moments(
 
     where :math:`K_1` is the conditional first moment of the estimated
     inverse critical surface density and :math:`N_j` is the integrated
-    source-bin normalization.
+    source bin normalization.
 
     Args:
         cosmo: Evaluated CCL cosmology.
@@ -203,7 +203,7 @@ def source_lensing_moments(
         - ``conditional_squared_inverse``: Conditional second moment in
           :math:`\mathrm{pc}^4/(h^2 M_\odot^2)`.
         - ``weighted_source``: Source distribution weighted by the conditional
-          first moment and divided by the source-bin normalization, in
+          first moment and divided by the source bin normalization, in
           :math:`\mathrm{pc}^2/(h M_\odot)` per unit redshift.
           Has shape ``(n_lens, n_source)``.
         - ``mean_inverse``: Source-averaged first moment.
@@ -212,7 +212,7 @@ def source_lensing_moments(
           and true inverse critical surface densities.
         - ``intrinsic_kernel``: Limber intrinsic alignment kernel per unit
           redshift in :math:`\mathrm{pc}^2/(h M_\odot)`.
-        - ``normalization``: Integrated source-bin population normalization.
+        - ``normalization``: Integrated source bin population normalization.
 
         Conditional moments have shape ``(n_lens, n_source)``.
         Source-averaged moments and the intrinsic alignment kernel have
@@ -434,7 +434,7 @@ def tomographic_source_moments(
         source_bin: Index of the selected source bin.
         reference_cosmo: Cosmology defining the estimated lensing geometry.
             Defaults to ``cosmo``.
-        h_ref: Reference Hubble parameter defining the surface-density units.
+        h_ref: Reference Hubble parameter defining the surface density units.
             Defaults to the reference cosmology's h.
         quadrature_order: Order of the photometric-redshift quadrature.
         assume_perfect_redshifts: Whether to use true source redshifts for

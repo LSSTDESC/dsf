@@ -98,7 +98,7 @@ class Forecast:
                 when constructing the covariance. Must contain len(r) + 1 values,
                 with each radius lying within its corresponding bin.
             area_deg2: Survey overlap area in square degrees.
-            sigma_e: Source ellipticity dispersion used for the shape-noise
+            sigma_e: Source ellipticity dispersion used for the shape noise
                 contribution to the covariance.
             pk2d_kwargs: Fixed keyword arguments for a custom pk2d_func.
                 Not supported when a configured Model is supplied.
@@ -487,7 +487,7 @@ class Forecast:
             theta: Parameter vector for the current model evaluation.
 
         Returns:
-            Cosmology and power-spectrum keyword arguments.
+            Cosmology and power spectrum keyword arguments.
         """
         theta = np.asarray(theta, dtype=float)
         validate_parameter_names(

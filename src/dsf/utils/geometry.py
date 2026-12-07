@@ -73,8 +73,8 @@ def lens_number_density_3d_from_angular_density(
     Args:
         cosmo: CCL cosmology object.
         n_lens_arcmin2: Angular number density of lenses in ``arcmin^-2``.
-        z_min: Lower lens-bin redshift edge.
-        z_max: Upper lens-bin redshift edge.
+        z_min: Lower lens bin redshift edge.
+        z_max: Upper lens bin redshift edge.
         area_deg2: Survey area in square degrees.
         h_ref: Reference Hubble parameter defining the units.
             Defaults to the Hubble parameter of ``cosmo``.

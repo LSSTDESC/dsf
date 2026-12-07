@@ -136,7 +136,7 @@ class Covariance:
                 enabled by default. Analytical noise integrates constant
                 pure-noise contributions over the full Fourier domain
                 for supported, untapered annular projections.
-            pair_weighted_noise: Whether to use the pair-weighted shape-noise
+            pair_weighted_noise: Whether to use the pair-weighted shape noise
                 normalization. Defaults to False, preserving the original
                 effective-distance and critical-surface-density approximation.
             quadrature_order: Photometric-redshift quadrature order.

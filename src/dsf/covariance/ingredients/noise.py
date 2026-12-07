@@ -1,6 +1,6 @@
 """Noise terms for projected Delta Sigma covariance calculations.
 
-This module defines the discreteness and shape-noise terms that enter simple
+This module defines the discreteness and shape noise terms that enter simple
 Delta Sigma covariance models. The functions distinguish between lens shot noise,
 which comes from the finite number of lens galaxies, and source shape noise,
 which comes from the intrinsic ellipticity scatter of source galaxies.
@@ -35,7 +35,7 @@ def shot_noise(n_gal: float) -> float:
 
     Shot noise describes the discreteness noise from representing the lens
     galaxy field with a finite number of galaxies. A denser lens sample has a
-    smaller shot-noise contribution, while a sparse lens sample has a larger
+    smaller shot noise contribution, while a sparse lens sample has a larger
     one.
 
     Args:
@@ -43,7 +43,7 @@ def shot_noise(n_gal: float) -> float:
             ``(h / Mpc)^3``.
 
     Returns:
-        Poisson shot-noise amplitude in ``(Mpc / h)^3``.
+        Poisson shot noise amplitude in ``(Mpc / h)^3``.
     """
     if n_gal <= 0.0:
         raise ValueError("n_gal must be positive.")
@@ -66,7 +66,7 @@ def angular_shape_noise(
         n_eff_arcmin2: Effective angular source galaxy density in ``arcmin^-2``.
 
     Returns:
-        Angular shape-noise amplitude in steradian units.
+        Angular shape noise amplitude in steradian units.
     """
     if sigma_e <= 0.0:
         raise ValueError("sigma_e must be positive.")
@@ -85,7 +85,7 @@ def projected_shape_noise(
 ) -> float:
     """Return source shape noise in projected comoving coordinates.
 
-    This is the shape-noise contribution expressed on the transverse comoving
+    This is the shape noise contribution expressed on the transverse comoving
     plane at an effective lens distance. It is useful for Delta Sigma covariance
     calculations written in projected physical or comoving coordinates rather
     than purely angular coordinates.
@@ -96,7 +96,7 @@ def projected_shape_noise(
         dm_eff: Effective transverse comoving lens distance in ``Mpc / h``.
 
     Returns:
-        Projected shape-noise amplitude in ``(Mpc / h)^2``.
+        Projected shape noise amplitude in ``(Mpc / h)^2``.
     """
     if sigma_e <= 0.0:
         raise ValueError("sigma_e must be positive.")
@@ -120,7 +120,7 @@ def pair_weighted_shape_noise(
     *,
     h_ref: float,
 ) -> float:
-    r"""Return the projected shape-noise amplitude for pair-weighted lensing.
+    r"""Return the projected shape noise amplitude for pair-weighted lensing.
 
     The amplitude accounts for the redshift dependence of the projected
     annular area and the second moment of the estimated inverse critical
@@ -133,7 +133,7 @@ def pair_weighted_shape_noise(
         {n_s^{\rm sr}
         \left\langle G_{\rm ref}(z_l) M_2(z_l)\right\rangle_l}.
 
-    This recovers the independent-pair shape-noise limit for constant
+    This recovers the independent-pair shape noise limit for constant
     per-component ellipticity dispersion and uniform angular source density.
 
     Args:
@@ -151,7 +151,7 @@ def pair_weighted_shape_noise(
         h_ref: Reference Hubble parameter defining the projected units.
 
     Returns:
-        Projected Delta Sigma shape-noise amplitude in
+        Projected Delta Sigma shape noise amplitude in
         :math:`(\mathrm{Mpc}/h)^2(h M_\odot/\mathrm{pc}^2)^2`.
 
     Raises:

@@ -141,7 +141,7 @@ class Projection:
             P_{gI}(k,a) J_2(kR).
 
         The input power spectrum must be the galaxy-intrinsic cross-spectrum
-        in native CCL units, without matter-density normalization.
+        in native CCL units, without matter density normalization.
 
         Args:
             cosmo: CCL cosmology.

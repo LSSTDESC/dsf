@@ -416,7 +416,7 @@ def apply_taper_spectrum(
 
     Args:
         k: Wavenumber grid.
-        pk: Power-spectrum values evaluated on ``k``.
+        pk: Power spectrum values evaluated on ``k``.
         large_k_lower: Wavenumber where high-k suppression begins.
         large_k_upper: Wavenumber above which the spectrum is set to zero.
         low_k_lower: Wavenumber below which the spectrum is set to zero.

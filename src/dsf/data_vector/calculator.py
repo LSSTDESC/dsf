@@ -8,12 +8,12 @@ This module evaluates the projected excess surface density,
 
 from CCL ``Pk2D`` objects using a second-order Hankel transform.
 The main use case is the galaxy-galaxy lensing observable around a lens
-sample, optionally averaged over a lens-bin redshift distribution.
+sample, optionally averaged over a lens bin redshift distribution.
 
 The returned profiles use projected comoving radii in Mpc/h and are reported in
 :math:`h M_\odot / \mathrm{pc}^2`. Any conversion between comoving and proper
-surface-density conventions should be applied consistently at the likelihood
-or data-vector level.
+surface density conventions should be applied consistently at the likelihood
+or data vector level.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ class DataVector:
 
     The underlying 3D density profile is supplied through a DSF model,
     a precomputed density-weighted CCL ``Pk2D`` object, or a custom
-    power-spectrum function.
+    power spectrum function.
     """
 
     def __init__(
@@ -153,7 +153,7 @@ class DataVector:
             a: Scale factor at which the lensing profile is evaluated.
             cosmo: CCL cosmology object.
             h_ref: Reference Hubble parameter defining the radius and
-                surface-density units.
+                surface density units.
 
         Returns:
             Excess surface density :math:`\Delta\Sigma(R)` in
@@ -208,7 +208,7 @@ class DataVector:
             a: Scale factor of the lens redshift.
             cosmo: CCL cosmology object.
             h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the cosmology's h.
+                surface density units. Defaults to the cosmology's h.
             pk2d_kwargs: Additional parameters for the 3D profile model.
             k: Comoving wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`
                 defining the projection grid.
@@ -266,11 +266,11 @@ class DataVector:
 
         Args:
             r: Projected comoving radii in Mpc/h.
-            lens_dndz: Tuple ``(z, n_z)`` describing the lens-bin redshift
+            lens_dndz: Tuple ``(z, n_z)`` describing the lens bin redshift
                 distribution.
             cosmo: CCL cosmology object.
             h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the cosmology's h.
+                surface density units. Defaults to the cosmology's h.
             pk2d_kwargs: Additional parameters for the 3D profile model.
             profile: Optional precomputed Delta Sigma projection.
             z_min: Optional exact lower integration boundary within the
@@ -422,7 +422,7 @@ class DataVector:
             k: Comoving wavenumbers in :math:`h_{\rm ref}/\mathrm{Mpc}`
                 defining the projection grid.
             h_ref: Reference Hubble parameter defining the radius and
-                surface-density units. Defaults to the reference
+                surface density units. Defaults to the reference
                 cosmology's h.
             reference_cosmo: Cosmology defining the estimated lensing
                 geometry and projected radial separations. Defaults
@@ -782,7 +782,7 @@ def stellar_point_mass_delta_sigma(
 
     This contribution is most relevant at small projected separations where the
     lens galaxy's stellar mass is non-negligible compared with the extended
-    dark-matter contribution.
+    dark matter contribution.
 
     Args:
         r: Projected comoving radii in Mpc/h.

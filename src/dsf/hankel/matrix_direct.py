@@ -4,7 +4,7 @@ This module provides the ``HankelMatrixDirect`` class, which converts
 Fourier-space spectra into projected radial-space quantities using precomputed
 Hankel operator grids along a predefined radial grid. It is useful for computing
 projected correlation functions, covariance matrices, and higher-order
-radial tensors that appear in weak-lensing and Delta Sigma calculations.
+radial tensors that appear in weak lensing and Delta Sigma calculations.
 
 This class inherits from ``HankelMatrixZeros`` in order to reuse the
 public matrix API. However, the grid construction and projection methods are

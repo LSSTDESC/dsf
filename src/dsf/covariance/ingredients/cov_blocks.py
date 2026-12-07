@@ -6,14 +6,14 @@ auto- and cross-covariance blocks for lensing-style ``gm`` measurements,
 clustering-style ``gg`` measurements, and their joint covariance matrix.
 
 The inputs are assumed to describe a single lens/source bin pair or an
-effective lens-bin average: galaxy-galaxy, galaxy-matter, and matter-matter
+effective lens bin average: galaxy-galaxy, galaxy-matter, and matter-matter
 power spectra, survey-volume factors, line-of-sight window integrals, noise
 terms, and the projected-radius binning used by the Delta Sigma data vector.
 
 Optional tapering applies a smooth window to the low- and high-wavenumber
 edges of the input spectra before projection. This reduces numerical ringing
 from finite ``k`` coverage and makes the Hankel-projected covariance less
-sensitive to abrupt power-spectrum cutoffs.
+sensitive to abrupt power spectrum cutoffs.
 """
 
 from __future__ import annotations
@@ -199,8 +199,8 @@ def delta_sigma_gm_covariance(
             galaxy-matter auto-covariance.
         sigma_crit_eff_squared: Effective squared critical surface density for
             the lens-source bin pair.
-        shape_noise: Source shape-noise contribution.
-        shot_noise: Lens shot-noise contribution.
+        shape_noise: Source shape noise contribution.
+        shot_noise: Lens shot noise contribution.
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
             If omitted, the covariance is returned on the Hankel radial grid.
@@ -393,7 +393,7 @@ def delta_sigma_gg_covariance(
             covariance in Delta Sigma-like units.
         delta_pi_gg: Line-of-sight width or window factor for the galaxy-galaxy
             covariance block.
-        shot_noise: Lens shot-noise contribution.
+        shot_noise: Lens shot noise contribution.
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
         analytical_binning: Whether to use direct analytical annular
@@ -494,7 +494,7 @@ def delta_sigma_gm_gg_cross_covariance(
 
     This block describes how fluctuations in the lensing-style Delta Sigma
     measurement covary with fluctuations in the projected galaxy-density
-    measurement. It couples the galaxy-matter and galaxy-galaxy power-spectrum
+    measurement. It couples the galaxy-matter and galaxy-galaxy power spectrum
     terms through the shared lens density field and the relevant line-of-sight
     window overlap.
 
@@ -509,7 +509,7 @@ def delta_sigma_gm_gg_cross_covariance(
             Delta Sigma units.
         delta_pi_gm_gg: Line-of-sight overlap factor between the ``gm`` and ``gg``
             covariance terms.
-        shot_noise: Lens shot-noise contribution.
+        shot_noise: Lens shot noise contribution.
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
         analytical_binning: Whether to use direct analytical annular

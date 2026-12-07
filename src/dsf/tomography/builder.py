@@ -47,7 +47,7 @@ class Tomography:
                 or predefined tomographic bins.
             source: Source configuration using the same input conventions.
             overlap_threshold: Maximum allowed lens-source distribution overlap.
-            source_behind_lens: Require source-bin centers above lens-bin centers.
+            source_behind_lens: Require source bin centers above lens bin centers.
         """
         self.lens = dict(lens) if lens is not None else {"survey": "desi", "sample": "lrg"}
         self.source = (

@@ -421,9 +421,9 @@ def validate_power_spectrum_inputs(
 
     Args:
         k: Wavenumber grid.
-        pk: Power-spectrum values evaluated on ``k``.
+        pk: Power spectrum values evaluated on ``k``.
         k_name: Name of the wavenumber array for error messages.
-        pk_name: Name of the power-spectrum array for error messages.
+        pk_name: Name of the power spectrum array for error messages.
 
     Raises:
         ValueError: If arrays are not finite, one-dimensional, matching, positive
@@ -523,7 +523,7 @@ def occupied_redshift_range_from_nz(
 
     The occupied range is defined by the first and last redshift values where
     the redshift distribution is above ``threshold``. This is useful when an
-    approximate tomographic-bin extent is needed but explicit bin edges are not
+    approximate tomographic bin extent is needed but explicit bin edges are not
     available.
 
     Args:
@@ -578,7 +578,7 @@ def validate_forecast_vector_and_covariance(
 
     Raises:
         ValueError: If the data vector or covariance is invalid, or if the
-            covariance shape does not match the data-vector length.
+            covariance shape does not match the data vector length.
     """
     data_vector_arr = as_1d_float_array(data_vector, data_vector_name, min_size=1)
     covariance_arr = as_2d_float_array(covariance, covariance_name)
@@ -725,11 +725,11 @@ def validate_pk2d_grids(
     k_array: NDArray[np.float64],
     a_array: NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Validate wavenumber and scale-factor grids.
+    """Validate wavenumber and scale factor grids.
 
     Args:
         k_array: Wavenumber grid.
-        a_array: Scale-factor grid.
+        a_array: Scale factor grid.
 
     Returns:
         Validated arrays.

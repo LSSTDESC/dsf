@@ -41,7 +41,7 @@ class HankelBase:
 
         Args:
             k: Wavenumber grid.
-            pk: Power-spectrum values evaluated on ``k``.
+            pk: Power spectrum values evaluated on ``k``.
             **kwargs: Optional taper settings.
 
         Returns:
@@ -67,7 +67,7 @@ class HankelBase:
 
         Args:
             radial_grid: Radial grid for tabulated spectra (k or ell).
-            power_spectrum: Power-spectrum values or callable power spectrum.
+            power_spectrum: Power spectrum values or callable power spectrum.
             order: Bessel order used to select the backend k grid.
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.

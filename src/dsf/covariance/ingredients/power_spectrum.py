@@ -1,8 +1,8 @@
-"""Power-spectrum ingredients for Delta Sigma covariance calculations.
+"""Power spectrum ingredients for Delta Sigma covariance calculations.
 
 This module computes lens-redshift-averaged power spectra used by Delta Sigma
 covariance blocks. Power spectra are evaluated with CCL and averaged over
-tomographic lens-bin redshift distributions.
+tomographic lens bin redshift distributions.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def lens_averaged_power_spectrum(
         z_lens: Lens redshift grid.
         nz_lens: Lens redshift distribution evaluated on ``z_lens``.
         h_ref: Reference Hubble parameter defining the wavenumber and
-            power-spectrum units. Defaults to the Hubble parameter
+            power spectrum units. Defaults to the Hubble parameter
             of ``cosmo``.
 
     Returns:

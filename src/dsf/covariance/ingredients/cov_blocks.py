@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from dsf.hankel.matrix_zeros import HankelMatrixZeros
 from dsf.hankel.transform import HankelTransform
 from dsf.utils.types import ArrayLike
 from dsf.utils.validators import (
@@ -75,6 +76,83 @@ def _covariance_on_requested_radius_grid(
     return hankel.backend.bin_radial_matrix(r_arr, cov_arr, rp_bin_edges)
 
 
+def _annular_noise_covariance(
+    rp_bin_edges: ArrayLike,
+    amplitude: float,
+) -> np.ndarray:
+    """Return the exact infinite-range white-noise covariance of annuli.
+
+    Args:
+        rp_bin_edges: Positive, strictly increasing radial bin edges.
+        amplitude: Constant Fourier-space noise amplitude.
+
+    Returns:
+        Diagonal annular covariance matrix.
+    """
+    edges = as_1d_float_array(rp_bin_edges, "rp_bin_edges")
+
+    if (
+        edges.size < 2
+        or np.any(~np.isfinite(edges))
+        or np.any(edges <= 0.0)
+        or np.any(np.diff(edges) <= 0.0)
+    ):
+        raise ValueError(
+            "rp_bin_edges must contain at least two finite, positive, "
+            "strictly increasing edges."
+        )
+
+    if not np.isfinite(amplitude) or amplitude < 0.0:
+        raise ValueError("Noise amplitude must be finite and non-negative.")
+
+    area = np.pi * np.diff(edges) * (edges[1:] + edges[:-1])
+
+    return np.diag(amplitude / area)
+
+
+def _use_analytical_binning(
+    hankel: HankelTransform,
+    rp_bin_edges: ArrayLike | None,
+    order: int,
+    analytical_binning: bool,
+) -> bool:
+    """Return whether direct analytical annular projection is supported."""
+    return (
+        analytical_binning
+        and rp_bin_edges is not None
+        and order in (0, 2)
+        and isinstance(hankel.backend, HankelMatrixZeros)
+    )
+
+
+def _project_covariance(
+    hankel: HankelTransform,
+    *,
+    k_pk: ArrayLike,
+    pk1: ArrayLike,
+    pk2: ArrayLike,
+    order: int,
+    taper: bool,
+    taper_kwargs: dict | None,
+    rp_bin_edges: ArrayLike | None,
+    analytical_binning: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project covariance directly into annuli when supported."""
+    kwargs = {
+        "k_pk": k_pk,
+        "pk1": pk1,
+        "pk2": pk2,
+        "order": order,
+        "taper": taper,
+        "taper_kwargs": taper_kwargs,
+    }
+
+    if analytical_binning:
+        kwargs["r_bins"] = rp_bin_edges
+
+    return hankel.backend.projected_covariance(**kwargs)
+
+
 def delta_sigma_gm_covariance(
     hankel: HankelTransform,
     k: ArrayLike,
@@ -90,6 +168,8 @@ def delta_sigma_gm_covariance(
     shot_noise: float,
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
+    analytical_binning: bool = True,
+    analytical_noise: bool = True,
     order: int = 2,
     taper: bool = False,
     taper_kwargs: dict | None = None,
@@ -124,6 +204,12 @@ def delta_sigma_gm_covariance(
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
             If omitted, the covariance is returned on the Hankel radial grid.
+        analytical_binning: Whether to use direct analytical annular
+            averaging when supported by the Hankel backend and Bessel
+            order. Otherwise, use numerical radial averaging.
+        analytical_noise: Whether to integrate constant pure noise
+            exactly over the full Fourier domain for supported,
+            untapered annular projections.
         order: Bessel order associated with the projected Delta Sigma statistic.
         taper: Whether to taper the lens-density and shear-fluctuation term before
             projection.
@@ -168,8 +254,6 @@ def delta_sigma_gm_covariance(
 
     shape_delta_sigma_noise = shape_noise * sigma_crit_eff_squared
 
-    p_ggkk = p_kappa + shape_delta_sigma_noise
-
     if pair_shape_noise_amplitude is not None:
         validate_positive_scalar(
             pair_shape_noise_amplitude,
@@ -181,28 +265,84 @@ def delta_sigma_gm_covariance(
         if not np.all(np.isfinite(total_galaxy_power)) or np.any(total_galaxy_power <= 0.0):
             raise ValueError("Total galaxy power must be finite and positive.")
 
-        p_ggkk = (
-            p_kappa
-            + (p_g * shape_delta_sigma_noise + shot_noise * pair_shape_noise_amplitude)
-            / total_galaxy_power
-        )
-
-    r_ggkk, cov_ggkk = hankel.backend.projected_covariance(
-        k_pk=k,
-        pk1=p_g + shot_noise,
-        pk2=p_ggkk,
-        order=order,
-        taper=taper,
-        taper_kwargs=taper_kwargs,
+    analytical_binning = _use_analytical_binning(
+        hankel, rp_bin_edges, order, analytical_binning
+    )
+    use_analytical_noise = (
+        analytical_noise and analytical_binning and not taper
     )
 
-    r_gkgk, cov_gkgk = hankel.backend.projected_covariance(
+    if use_analytical_noise:
+        pair_noise = (
+            shape_delta_sigma_noise
+            if pair_shape_noise_amplitude is None
+            else pair_shape_noise_amplitude
+        )
+
+        r_ggkk, cov_ggkk = _project_covariance(
+            hankel,
+            k_pk=k,
+            pk1=p_g + shot_noise,
+            pk2=p_kappa,
+            order=order,
+            taper=False,
+            taper_kwargs=None,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=True,
+        )
+
+        _, cov_mixed_shape = _project_covariance(
+            hankel,
+            k_pk=k,
+            pk1=p_g,
+            pk2=np.full_like(k, shape_delta_sigma_noise),
+            order=order,
+            taper=False,
+            taper_kwargs=None,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=True,
+        )
+
+        cov_ggkk += cov_mixed_shape
+        cov_ggkk += _annular_noise_covariance(
+            rp_bin_edges,
+            shot_noise * pair_noise,
+        )
+    else:
+        p_ggkk = p_kappa + shape_delta_sigma_noise
+
+        if pair_shape_noise_amplitude is not None:
+            p_ggkk = (
+                p_kappa
+                + (
+                    p_g * shape_delta_sigma_noise
+                    + shot_noise * pair_shape_noise_amplitude
+                )
+                / total_galaxy_power
+            )
+
+        r_ggkk, cov_ggkk = _project_covariance(
+            hankel,
+            k_pk=k,
+            pk1=p_g + shot_noise,
+            pk2=p_ggkk,
+            order=order,
+            taper=taper,
+            taper_kwargs=taper_kwargs,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=analytical_binning,
+        )
+
+    r_gkgk, cov_gkgk = _project_covariance(
+        hankel,
         k_pk=k,
         pk1=p_gk,
         pk2=p_gk,
         order=order,
         taper=gkgk_taper,
         taper_kwargs=gkgk_taper_kwargs,
+        rp_bin_edges=rp_bin_edges,
+        analytical_binning=analytical_binning,
     )
 
     if r_gkgk.shape != r_ggkk.shape or not np.allclose(r_gkgk, r_ggkk):
@@ -213,7 +353,12 @@ def delta_sigma_gm_covariance(
 
     cov = (cov_ggkk + cov_gkgk * delta_pi_gm_squared_window) / volume
 
-    return _covariance_on_requested_radius_grid(hankel, r_ggkk, cov, rp_bin_edges)
+    if analytical_binning:
+        return r_ggkk, cov
+
+    return _covariance_on_requested_radius_grid(
+        hankel, r_ggkk, cov, rp_bin_edges
+    )
 
 
 def delta_sigma_gg_covariance(
@@ -226,6 +371,8 @@ def delta_sigma_gg_covariance(
     shot_noise: float,
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
+    analytical_binning: bool = True,
+    analytical_noise: bool = True,
     order: int = 2,
     taper: bool = False,
     taper_kwargs: dict | None = None,
@@ -249,6 +396,12 @@ def delta_sigma_gg_covariance(
         shot_noise: Lens shot-noise contribution.
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
+        analytical_binning: Whether to use direct analytical annular
+            averaging when supported by the Hankel backend and Bessel
+            order. Otherwise, use numerical radial averaging.
+        analytical_noise: Whether to integrate constant pure noise
+            exactly over the full Fourier domain for supported,
+            untapered annular projections.
         order: Bessel order associated with the projected statistic.
         taper: Whether to smoothly suppress the edges of the input ``k`` range before
             projection. This reduces artificial oscillations in projected-radius space
@@ -273,18 +426,51 @@ def delta_sigma_gg_covariance(
 
     p_g = pk_gg
 
-    r, cov = hankel.backend.projected_covariance(
-        k_pk=k,
-        pk1=p_g + shot_noise,
-        pk2=p_g + shot_noise,
-        order=order,
-        taper=taper,
-        taper_kwargs=taper_kwargs,
+    analytical_binning = _use_analytical_binning(
+        hankel, rp_bin_edges, order, analytical_binning
     )
+    use_analytical_noise = (
+        analytical_noise and analytical_binning and not taper
+    )
+
+    if use_analytical_noise:
+        r, cov = _project_covariance(
+            hankel,
+            k_pk=k,
+            pk1=p_g,
+            pk2=p_g + 2.0 * shot_noise,
+            order=order,
+            taper=False,
+            taper_kwargs=None,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=True,
+        )
+
+        cov += _annular_noise_covariance(
+            rp_bin_edges,
+            shot_noise**2,
+        )
+    else:
+        r, cov = _project_covariance(
+            hankel,
+            k_pk=k,
+            pk1=p_g + shot_noise,
+            pk2=p_g + shot_noise,
+            order=order,
+            taper=taper,
+            taper_kwargs=taper_kwargs,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=analytical_binning,
+        )
 
     cov = cov * 2.0 * delta_pi_gg * rho_crit**2 / volume
 
-    return _covariance_on_requested_radius_grid(hankel, r, cov, rp_bin_edges)
+    if analytical_binning:
+        return r, cov
+
+    return _covariance_on_requested_radius_grid(
+        hankel, r, cov, rp_bin_edges
+    )
 
 
 def delta_sigma_gm_gg_cross_covariance(
@@ -299,6 +485,7 @@ def delta_sigma_gm_gg_cross_covariance(
     shot_noise: float,
     volume: float,
     rp_bin_edges: ArrayLike | None = None,
+    analytical_binning: bool = True,
     order: int = 2,
     taper: bool = False,
     taper_kwargs: dict | None = None,
@@ -325,6 +512,9 @@ def delta_sigma_gm_gg_cross_covariance(
         shot_noise: Lens shot-noise contribution.
         volume: Effective survey volume for the lens bin.
         rp_bin_edges: Optional projected-radius bin edges for the final covariance.
+        analytical_binning: Whether to use direct analytical annular
+            averaging when supported by the Hankel backend and Bessel
+            order. Otherwise, use numerical radial averaging.
         order: Bessel order associated with the projected statistic.
         taper: Whether to smoothly suppress the edges of the input ``k`` range before
             projection. This reduces artificial oscillations in projected-radius space
@@ -353,18 +543,30 @@ def delta_sigma_gm_gg_cross_covariance(
     p_g = pk_gg
     p_gk = pk_gm * rho_crit * omega_m
 
-    r, cov = hankel.backend.projected_covariance(
+    analytical_binning = _use_analytical_binning(
+        hankel, rp_bin_edges, order, analytical_binning
+    )
+
+    r, cov = _project_covariance(
+        hankel,
         k_pk=k,
         pk1=p_gk,
         pk2=p_g + shot_noise,
         order=order,
         taper=taper,
         taper_kwargs=taper_kwargs,
+        rp_bin_edges=rp_bin_edges,
+        analytical_binning=analytical_binning,
     )
 
     cov = cov * 2.0 * delta_pi_gm_gg * rho_crit / volume
 
-    return _covariance_on_requested_radius_grid(hankel, r, cov, rp_bin_edges)
+    if analytical_binning:
+        return r, cov
+
+    return _covariance_on_requested_radius_grid(
+        hankel, r, cov, rp_bin_edges
+    )
 
 
 def joint_delta_sigma_covariance(

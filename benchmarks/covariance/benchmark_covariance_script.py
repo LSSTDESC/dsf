@@ -86,6 +86,8 @@ covariance_builder = Covariance(
         "verbose": True,
         "max_iterations": 1000,
         "radial_weight_method": "gradient",
+        "analytical_binning": False,
+        "analytical_noise": False,
         "taper": True,
         "taper_kwargs": {
             "large_k_lower": 10.0,

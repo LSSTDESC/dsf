@@ -16,7 +16,6 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import numpy as np
-from scipy.special import jv
 
 from dsf.hankel.hankel_utils import (
     RadialWeightMethod,
@@ -27,7 +26,6 @@ from dsf.hankel.matrix_zeros import (
 )
 from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
-    as_2d_float_array,
     is_positive_integer,
     validate_nonnegative_scalar,
     validate_positive_scalar,
@@ -89,6 +87,9 @@ class HankelMatrixDirect(HankelMatrixZeros):
         self.k: dict[float | int, FloatArray] = {}
         self.r: dict[float | int, FloatArray] = {}
         self.j: dict[float | int, FloatArray] = {}
+        self._annular_kernels: dict[
+            float | int, tuple[FloatArray, FloatArray]
+        ] = {}
         self.j_t: dict[float | int, FloatArray] = {}
         self.weights: dict[float | int, FloatArray] = {}
 
@@ -133,17 +134,20 @@ class HankelMatrixDirect(HankelMatrixZeros):
         weight = k**2 * dlnk / (2.0 * np.pi)
 
         r = np.geomspace(self.r_min, self.r_max, self.n_r)
-        j = jv(order, np.outer(r, k))
-        j_t = j.T
-
-        j = as_2d_float_array(j, "j")
-        j_t = as_2d_float_array(j_t, "j_t")
+        self.j.pop(order, None)
+        self.j_t.pop(order, None)
+        self._annular_kernels.pop(order, None)
 
         self.k[order] = k
         self.r[order] = r
-        self.j[order] = j
-        self.j_t[order] = j_t
         self.weights[order] = weight
+
+    def _covariance_fourier_weights(
+        self,
+        order: float | int,
+    ) -> FloatArray:
+        """Return Fourier quadrature weights for covariance projection."""
+        return self.weights[order]
 
     def _project_spectra_to_radial(
         self,
@@ -172,8 +176,9 @@ class HankelMatrixDirect(HankelMatrixZeros):
             product *= spectrum
 
         weight = self.weights[order]
-        j = self.j[order]
-        j_t = self.j_t[order]
+        j = self._get_pointwise_kernel(order)
+        j_t = j.T
+        self.j_t[order] = j_t
 
         ndim = len(spectra)
 

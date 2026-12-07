@@ -8,7 +8,7 @@ from dsf.hankel.matrix_direct import (
 
 
 def test_matrix_direct_builds_expected_grid_shapes():
-    """Test that matrix-direct constructs 1D grids and matching kernels."""
+    """Tests that matrix-direct constructs grids and allocates kernels lazily."""
     transform = HankelMatrixDirect(
         r_min=1.0,
         r_max=4.0,
@@ -21,6 +21,15 @@ def test_matrix_direct_builds_expected_grid_shapes():
 
     assert transform.k[0].shape == (5,)
     assert transform.r[0].shape == (4,)
+    assert not transform.j
+    assert not transform.j_t
+
+    transform.projected_correlation(
+        radial_input=transform.k[0],
+        spectrum=np.ones_like(transform.k[0]),
+        order=0,
+    )
+
     assert transform.j[0].shape == (4, 5)
     assert transform.j_t[0].shape == (5, 4)
     assert transform.weights[0].shape == (5,)

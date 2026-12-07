@@ -120,6 +120,8 @@ for method, k_max, n_k in configurations:
             "verbose": False,
             "max_iterations": 100,
             "radial_weight_method": method,
+            "analytical_binning": False,
+            "analytical_noise": False,
             "taper": False,
         },
     )

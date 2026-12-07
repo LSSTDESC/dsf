@@ -226,7 +226,10 @@ class HankelTransform:
             pk1: First spectrum values or callable spectrum.
             pk2: Second spectrum values or callable spectrum.
             order: Bessel order to use.
-            **kwargs: Extra arguments passed to callable spectra.
+            **kwargs: Additional backend options, including ``r_bins``
+                for analytical annular averaging with Bessel order 0 or 2
+                in the matrix backends, and arguments passed to callable
+                spectra.
 
         Returns:
             Radial grid, in inverse units of ``k_pk``,

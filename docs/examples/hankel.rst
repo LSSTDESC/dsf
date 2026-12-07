@@ -13,8 +13,8 @@ DSF provides three numerical backends through the ``HankelTransform``
 class: ``fftlog``, ``matrix_zeros``, and ``matrix_direct``.
 
 The examples below demonstrate projected and spherical correlation
-functions, interpolation onto user-defined radial grids, and backend
-selection. Mathematical conventions and derivations are covered
+functions, interpolation onto user-defined radial grids, projected
+covariance in radial bins, and backend selection. Mathematical conventions and derivations are covered
 separately in :doc:`../theory/hankel`.
 
 
@@ -260,6 +260,103 @@ measure.
 For a power spectrum in units of :math:`\mathrm{Mpc}^3` and wavenumbers
 in :math:`\mathrm{Mpc}^{-1}`, the resulting correlation function is
 dimensionless.
+
+
+Projected covariance in radial bins
+-----------------------------------
+
+The matrix backends support direct covariance projections
+into finite radial annuli.
+
+For Bessel orders zero and two, supplying radial bin edges
+through ``r_bins`` enables analytical annular averaging.
+
+The following example uses a Gaussian spectrum in arbitrary
+units and projects its covariance into logarithmically spaced
+radial bins.
+
+.. plot::
+   :include-source:
+   :context: close-figs
+
+   import matplotlib.pyplot as plt
+   import numpy as np
+
+   from dsf import HankelTransform, cmap, style
+
+   k = np.geomspace(1.0e-3, 1.0e2, 512)
+   spectrum = np.exp(-k**2)
+
+   r_bins = np.geomspace(0.2, 10.0, 21)
+
+   hankel = HankelTransform(
+       backend="matrix_direct",
+       k_min=1.0e-3,
+       k_max=1.0e2,
+       r_min=0.1,
+       r_max=12.0,
+       n_k=2000,
+       n_r=200,
+       orders=(2,),
+   )
+
+   r, covariance = hankel.projected_covariance(
+       k_pk=k,
+       pk1=spectrum,
+       pk2=spectrum,
+       order=2,
+       r_bins=r_bins,
+   )
+
+   style.apply()
+
+   fig, ax = plt.subplots()
+
+   image = ax.pcolormesh(
+       r_bins,
+       r_bins,
+       covariance,
+       cmap=cmap,
+       shading="flat",
+   )
+
+   ax.set_xscale("log")
+   ax.set_yscale("log")
+   ax.set_xlabel(r"$R$")
+   ax.set_ylabel(r"$R'$")
+
+   fig.colorbar(image, ax=ax, label="Projected covariance")
+
+   fig.tight_layout()
+   plt.show()
+
+The returned radial coordinates correspond to the bin
+centres, and the covariance matrix has one row and column
+per radial bin.
+
+The radial integration is analytical, while the Fourier
+integration remains numerical.
+
+Omitting ``r_bins`` returns the covariance on the internal
+radial grid instead.
+
+Numerical radial-grid averaging remains available through
+``bin_radial_matrix``.
+
+Direct annular projection avoids constructing the
+intermediate pointwise covariance matrix.
+The pointwise Bessel kernels are constructed only when
+required, and annular kernels are cached for repeated
+projections using the same radial bins.
+
+The low-level Hankel projection integrates spectral products
+over the configured finite wavenumber range.
+The exact integration of constant pure-noise contributions
+is handled separately by ``Covariance``.
+
+See :doc:`../theory/hankel` for the analytical kernel
+derivations and :doc:`covariance` for the physical
+covariance calculation.
 
 
 Choosing a backend

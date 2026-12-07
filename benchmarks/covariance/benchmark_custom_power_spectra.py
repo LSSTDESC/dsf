@@ -71,6 +71,8 @@ def build_hankel_config():
         "verbose": False,
         "max_iterations": 1000,
         "radial_weight_method": "gradient",
+        "analytical_binning": False,
+        "analytical_noise": False,
         "taper": False,
     }
 
@@ -204,7 +206,7 @@ def plot_correlation_matrices(reference, modified):
         (difference, "Difference"),
     )
 
-    for ax, (matrix, title) in zip(axes, panels):
+    for ax, (matrix, title) in zip(axes, panels, strict=True):
         if title == "Difference":
             vmax = np.max(np.abs(matrix))
             vmax = max(vmax, 1e-12)
@@ -280,7 +282,7 @@ def main():
     start = time.perf_counter()
 
     equivalent_builder = Covariance(
-        **(builder_inputs | {"hankel": default_builder.hankel}),
+        **builder_inputs,
         pk_gg=GALAXY_BIAS**2 * pk_mm,
         pk_gm=GALAXY_BIAS * pk_mm,
     )
@@ -299,7 +301,7 @@ def main():
     start = time.perf_counter()
 
     modified_builder = Covariance(
-        **(builder_inputs | {"hankel": default_builder.hankel}),
+        **builder_inputs,
         pk_gg=pk_gg_modified,
         pk_gm=pk_gm_modified,
     )

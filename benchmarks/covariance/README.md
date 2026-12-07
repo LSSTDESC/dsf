@@ -74,3 +74,142 @@ and radial discretization, particularly at small separations.
 They do not establish absolute numerical convergence.
 
 Further investigation is tracked separately.
+
+## Analytical annular covariance convergence
+
+The covariance implementation supports direct analytical
+annular Bessel kernels for orders zero and two.
+
+Constant pure-noise contributions are separated from the
+scale-dependent spectral products and integrated exactly over
+the full, untapered Fourier domain.
+
+Both improvements are enabled by default for supported
+covariance projections.
+
+### Reproducing the convergence benchmarks
+
+Run the standard convergence benchmark from the repository root:
+
+    python benchmarks/covariance/benchmark_covariance_convergence.py
+
+Include additional Fourier sampling and lower-boundary tests:
+
+    python benchmarks/covariance/benchmark_covariance_convergence.py --extended
+
+Reuse saved covariance matrices:
+
+    python benchmarks/covariance/benchmark_covariance_convergence.py --reuse
+
+The benchmark uses DESI LRG lenses and the highest-redshift
+LSST Year 1 source bin, with 19 projected radial bins spanning
+1 to 100 Mpc/h.
+
+### Fourier-boundary convergence
+
+Increasing k_max from 30 to 60 h/Mpc gives the following
+maximum relative changes in diagonal uncertainties:
+
+| Method | GM | GG |
+|---|---:|---:|
+| Numerical gradient averaging | 7.155% | 6.739% |
+| Numerical Voronoi averaging | 3.030% | 2.922% |
+| Analytical annular averaging | 2.482% | 2.388% |
+| Analytical averaging and exact noise | 0.001516% | 0.002395% |
+
+Analytical annular averaging removes the radial discretization
+error, while exact pure-noise integration removes the slow
+Fourier-boundary convergence of constant noise contributions.
+
+All tested covariance configurations are finite, symmetric,
+and positive definite.
+
+### Combined numerical convergence
+
+The efficient configuration uses:
+
+- k_min = 1e-3 h/Mpc
+- k_max = 30 h/Mpc
+- 5000 input power-spectrum samples
+
+The higher-resolution reference uses:
+
+- k_min = 3e-4 h/Mpc
+- k_max = 100 h/Mpc
+- 20000 input power-spectrum samples
+
+The maximum relative differences in diagonal uncertainties
+are 0.001601% for GM and 0.002528% for GG.
+
+The relative Frobenius difference of the joint covariance
+matrix is 4.40e-5.
+
+These results demonstrate numerical convergence relative to
+the higher-resolution reference for the tested survey
+configuration and physical model.
+
+They do not establish universal Fourier boundaries for
+arbitrary power spectra, tomography, or radial bins.
+
+### Performance
+
+Run the independent-process performance benchmark:
+
+    python benchmarks/covariance/benchmark_covariance_performance.py \
+        --runs 3 --repeats 3
+
+The benchmark compares numerical gradient and Voronoi
+averaging, analytical annular averaging, and analytical
+annular averaging with exact pure-noise integration.
+
+The following results are median measurements from three runs
+with single-threaded BLAS settings.
+
+| Metric | Gradient | Voronoi | Annular | Analytical |
+|---|---:|---:|---:|---:|
+| Initialization (s) | 0.264 | 0.264 | 0.264 | 0.263 |
+| Cold covariance (s) | 10.701 | 10.698 | 1.105 | 1.105 |
+| Warm covariance (s) | 2.571 | 2.566 | 0.191 | 0.192 |
+| Total cold runtime (s) | 10.968 | 10.962 | 1.368 | 1.369 |
+| Peak RSS (MiB) | 1093.81 | 1094.05 | 321.77 | 322.86 |
+| Pointwise kernel storage (MiB) | 392.63 | 392.63 | 0 | 0 |
+| Annular kernel storage (MiB) | 0 | 0 | 7.13 | 7.13 |
+
+Relative to numerical Voronoi averaging, the analytical
+implementation achieves approximately:
+
+- 8 times faster total cold execution.
+- 13 times faster repeated covariance evaluations.
+- 70% lower peak process memory.
+- 98% lower Bessel kernel storage.
+
+The performance measurements are hardware-dependent and
+compare the numerical and analytical paths within the same
+implementation.
+
+### Numerical compatibility
+
+The previous numerical radial averaging and finite-wavenumber
+noise integration remain available through the covariance
+Hankel configuration:
+
+    hankel_config = {
+        "analytical_binning": False,
+        "analytical_noise": False,
+        "radial_weight_method": "voronoi",
+    }
+
+Analytical annular averaging can also be used independently
+of exact noise integration by setting analytical_noise=False.
+
+Exact pure-noise integration is not applied to explicitly
+tapered noise projections.
+
+### Saved results
+
+The covariance matrices, convergence diagnostics, and
+performance measurements are stored in figures/convergence/.
+
+The numerical convergence results should be interpreted
+separately from the physical approximations of the Gaussian
+covariance model.

@@ -1282,3 +1282,56 @@ def test_covariance_pair_noise_cache(
     assert builder._pair_noise_cache == {
         (0, 0): first["shape_noise_amplitude"],
     }
+
+
+def test_covariance_analytical_defaults(covariance_builder_inputs):
+    """Tests that analytical binning and noise are enabled by default."""
+    builder = Covariance(**covariance_builder_inputs)
+
+    assert builder.analytical_binning is True
+    assert builder.analytical_noise is True
+    assert builder.taper is False
+
+
+@pytest.mark.parametrize("analytical_binning", [True, False])
+@pytest.mark.parametrize("analytical_noise", [True, False])
+def test_covariance_analytical_configuration(
+    covariance_builder_inputs,
+    monkeypatch,
+    analytical_binning,
+    analytical_noise,
+):
+    """Tests that analytical options are consumed by the covariance builder."""
+    backend_config = {}
+
+    def capture_config(self, config):
+        backend_config.update(config)
+
+    monkeypatch.setattr(
+        Covariance,
+        "hankel_transform",
+        capture_config,
+    )
+
+    config = {
+        "backend": "matrix_direct",
+        "analytical_binning": analytical_binning,
+        "analytical_noise": analytical_noise,
+        "radial_weight_method": "gradient",
+    }
+
+    inputs = dict(covariance_builder_inputs)
+    inputs["hankel"] = config
+
+    builder = Covariance(**inputs)
+
+    assert builder.analytical_binning is analytical_binning
+    assert builder.analytical_noise is analytical_noise
+
+    assert backend_config == {
+        "backend": "matrix_direct",
+        "radial_weight_method": "gradient",
+    }
+
+    assert config["analytical_binning"] is analytical_binning
+    assert config["analytical_noise"] is analytical_noise

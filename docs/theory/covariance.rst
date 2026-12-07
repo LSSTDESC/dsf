@@ -456,9 +456,15 @@ excess-surface-density-like covariance blocks is
 DSF evaluates this projection numerically using
 its Hankel-transform infrastructure.
 
-The numerical calculation uses a finite wavenumber
-range and can apply smooth Fourier-space tapering
-to reduce ringing from abrupt spectral cutoffs.
+The scale-dependent contributions are evaluated over
+a finite wavenumber range.
+Constant pure-noise contributions can be integrated
+analytically over the full Fourier domain when
+finite radial annuli are requested.
+
+Smooth Fourier-space tapering can optionally be
+applied to reduce ringing from abrupt spectral
+cutoffs.
 
 The transform settings and numerical methods are
 described in :doc:`hankel`.
@@ -696,8 +702,12 @@ where :math:`N_l` is the total number of lenses.
 
 This expression describes the continuous,
 untapered limit.
-The finite-wavenumber Hankel projection used by DSF
-approximates this limit numerically.
+DSF evaluates this contribution analytically by
+default for supported annular covariance projections.
+
+For explicitly tapered or pointwise projections,
+the noise contribution is instead evaluated
+numerically over the finite wavenumber range.
 
 The optional correction is not a complete
 pair-weighted Gaussian covariance.
@@ -729,15 +739,132 @@ covariance projection is
    \overline{J}_{\nu,b}(k)
    F(k).
 
-DSF first evaluates the covariance on the
-Hankel radial grid and then numerically averages
-the resulting matrix into the requested annuli.
+For Bessel orders :math:`\nu=0` and :math:`\nu=2`,
+DSF evaluates the annular Bessel kernels analytically
+and projects the covariance directly into the
+requested radial bins.
 
-The continuous radial-bin expression therefore
-describes the target of the numerical binning.
+This avoids constructing and subsequently averaging
+a covariance matrix on the internal Hankel radial
+grid.
+
+Analytical radial-bin averaging is enabled by default
+for the matrix-based Hankel backends.
+Numerical radial-grid averaging remains available
+through ``analytical_binning=False`` in the Hankel
+configuration.
 
 The covariance can also be returned directly
 on the Hankel radial grid.
+
+Analytical pure-noise integration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The Gaussian covariance contains scale-dependent
+spectral products and, in the auto-covariance blocks,
+constant pure-noise contributions.
+
+The galaxy-matter pure-noise amplitude is
+
+.. math::
+
+   F_{0,gm}
+   =
+   N_gN_{\rm shape},
+
+or :math:`N_gN_{\rm pair}` when the optional
+pair-weighted noise correction is enabled.
+
+The galaxy-galaxy spectral product can be decomposed as
+
+.. math::
+
+   (P_g+N_g)^2
+   =
+   P_g(P_g+2N_g)+N_g^2.
+
+Its pure-noise amplitude is therefore
+
+.. math::
+
+   F_{0,gg}=N_g^2.
+
+The galaxy-matter and galaxy-galaxy cross-covariance
+contains no constant pure-noise product.
+
+The Bessel completeness relation is
+
+.. math::
+
+   \int_0^\infty
+   \mathrm{d}k\,k
+   J_\nu(kR)J_\nu(kR')
+   =
+   \frac{\delta_{\rm D}(R-R')}{R}.
+
+Applying this relation to the area-weighted annular
+kernels gives, for non-overlapping radial bins,
+
+.. math::
+
+   \overline{\mathcal{H}}_{\nu,ab}[F_0]
+   =
+   \frac{F_0}{A_a}\delta_{ab},
+
+where
+
+.. math::
+
+   A_a
+   =
+   \pi\left[(R_a^+)^2-(R_a^-)^2\right].
+
+The pure-noise contributions to the physical
+covariance blocks are consequently
+
+.. math::
+
+   C_{gm,gm,ab}^{\rm noise}
+   =
+   \frac{N_gN_{\rm shape}}{VA_a}\delta_{ab},
+
+and
+
+.. math::
+
+   C_{gg,gg,ab}^{\rm noise}
+   =
+   \frac{2L_{gg}\rho_{\rm crit,0}^2N_g^2}
+        {VA_a}\delta_{ab}.
+
+For the pair-weighted galaxy-matter covariance,
+:math:`N_{\rm shape}` is replaced by
+:math:`N_{\rm pair}` in the pure-noise contribution.
+
+DSF separates these constant contributions from the
+scale-dependent spectral products and evaluates
+them analytically by default.
+
+The remaining scale-dependent contributions are
+projected numerically using the annular Bessel
+kernels.
+
+This separation removes the dependence of the
+pure-noise contribution on Fourier sampling and
+finite wavenumber boundaries.
+
+Analytical pure-noise integration corresponds to
+the full, untapered Fourier domain.
+It is not equivalent to integrating a constant
+spectrum over a finite wavenumber interval.
+
+The finite-wavenumber numerical treatment remains
+available through ``analytical_noise=False``.
+It is also retained when analytical radial-bin
+averaging is disabled, when the relevant noise
+projection is explicitly tapered, or when the
+requested projection does not support analytical
+annular kernels.
 
 Joint covariance
 ----------------

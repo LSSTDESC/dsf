@@ -20,9 +20,11 @@ from dsf.hankel.hankel_utils import (
     RadialWeightMethod,
     _validate_radial_weight_method,
     bessel_zeros,
+    bin_averaged_bessel,
     compute_bin_radial_matrix,
     compute_correlation_matrix,
     compute_diagonal_error,
+    radial_bin_centers,
 )
 from dsf.utils.interpolators import interpolate_linear, interpolate_loglog
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
@@ -108,6 +110,9 @@ class HankelMatrixZeros(HankelBase):
         self.k: dict[float | int, FloatArray] = {}
         self.r: dict[float | int, FloatArray] = {}
         self.j: dict[float | int, FloatArray] = {}
+        self._annular_kernels: dict[
+            float | int, tuple[FloatArray, FloatArray]
+        ] = {}
         self.j_next_at_zeros: dict[float | int, FloatArray] = {}
         self.inverse_j_next_squared: dict[float | int, FloatArray] = {}
         self.zeros: dict[float | int, FloatArray] = {}
@@ -206,14 +211,14 @@ class HankelMatrixZeros(HankelBase):
         r_selected = np.unique(r_selected)
 
         # Convention: int k dk / (2 pi) P(k) J_n(k r) with weights 1 / J_{n+1}(zero)^2
-        # Construct Bessel grids over the full k and zero ranges that were just selected
-        j_matrix = np.asarray(jv(order, np.outer(r_selected, k)), dtype=float)
         j_next = np.asarray(jv(order + 1, zeros), dtype=float)
         norm = (2.0 * k_max**2 / zeros[-1] ** 2) / (2.0 * np.pi)
 
+        self.j.pop(order, None)
+        self._annular_kernels.pop(order, None)
+
         self.k[order] = k
         self.r[order] = r_selected
-        self.j[order] = j_matrix
         self.j_next_at_zeros[order] = j_next
         self.inverse_j_next_squared[order] = 1.0 / j_next**2
         self.zeros[order] = zeros
@@ -418,6 +423,21 @@ class HankelMatrixZeros(HankelBase):
 
         return values
 
+    def _get_pointwise_kernel(
+        self,
+        order: float | int,
+    ) -> FloatArray:
+        """Return the pointwise Bessel matrix, constructing it on demand."""
+        self._check_order(order)
+
+        if order not in self.j:
+            self.j[order] = np.asarray(
+                jv(order, np.outer(self.r[order], self.k[order])),
+                dtype=float,
+            )
+
+        return self.j[order]
+
     def _project_spectra_to_radial(
         self,
         spectra: list[FloatArray],
@@ -448,7 +468,7 @@ class HankelMatrixZeros(HankelBase):
             product *= spectrum
 
         weighted = product * self.inverse_j_next_squared[order]
-        j_matrix = self.j[order]
+        j_matrix = self._get_pointwise_kernel(order)
         norm = self.normalization[order]
         ndim = len(spectra)
 
@@ -518,6 +538,77 @@ class HankelMatrixZeros(HankelBase):
 
         return self._project_spectra_to_radial([spectrum_eval], order)
 
+    def _covariance_fourier_weights(
+        self,
+        order: float | int,
+    ) -> FloatArray:
+        """Return Fourier quadrature weights for covariance projection."""
+        return (
+            self.normalization[order]
+            * self.inverse_j_next_squared[order]
+        )
+
+    def _get_annular_kernel(
+        self,
+        order: float | int,
+        r_bins: FloatArray,
+    ) -> FloatArray:
+        """Return the cached annular kernel for the requested radial bins."""
+        cached = self._annular_kernels.get(order)
+
+        if cached is not None:
+            cached_bins, kernels = cached
+
+            if np.array_equal(cached_bins, r_bins):
+                return kernels
+
+        kernels = bin_averaged_bessel(
+            self.k[order],
+            r_bins,
+            order=order,
+        )
+
+        self._annular_kernels[order] = (r_bins.copy(), kernels)
+
+        return kernels
+
+    def _project_spectra_to_bins(
+        self,
+        pk1: FloatArray,
+        pk2: FloatArray,
+        order: float | int,
+        r_bins: ArrayLike,
+    ) -> tuple[FloatArray, FloatArray]:
+        """Project two evaluated spectra directly into radial annuli.
+
+        Args:
+            pk1: First spectrum evaluated on the internal k grid.
+            pk2: Second spectrum evaluated on the internal k grid.
+            order: Bessel order.
+            r_bins: Radial bin edges.
+
+        Returns:
+            Geometric radial bin centers and annulus-averaged covariance.
+        """
+        self._check_order(order)
+
+        r_bins = as_1d_float_array(r_bins, "r_bins")
+        centers = radial_bin_centers(r_bins)
+
+        validate_interpolation_within_bounds(
+            r_bins, self.r[order], "r_bins"
+        )
+
+        kernels = self._get_annular_kernel(order, r_bins)
+
+        weighted = (
+            pk1 * pk2 * self._covariance_fourier_weights(order)
+        )
+
+        covariance = (kernels * weighted) @ kernels.T
+
+        return centers, covariance
+
     def projected_covariance(
         self,
         k_pk: ArrayLike | None = None,
@@ -526,6 +617,7 @@ class HankelMatrixZeros(HankelBase):
         order: float | int = 0,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
+        r_bins: ArrayLike | None = None,
         **kwargs,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a projected covariance matrix from two spectra.
@@ -534,9 +626,11 @@ class HankelMatrixZeros(HankelBase):
             k_pk: Wavenumber grid for tabulated spectra (units of inverse distance).
             pk1: First spectrum values or callable spectrum.
             pk2: Second spectrum values or callable spectrum.
-            order: Bessel order to use (default is 2 for tangential shear).
+            order: Bessel order to use (default is 0).
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
+            r_bins: Optional radial bin edges for direct analytical
+                annular averaging with Bessel order 0 or 2.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -562,6 +656,11 @@ class HankelMatrixZeros(HankelBase):
             taper_kwargs=taper_kwargs,
             **kwargs,
         )
+
+        if r_bins is not None:
+            return self._project_spectra_to_bins(
+                pk1_eval, pk2_eval, order, r_bins
+            )
 
         return self._project_spectra_to_radial([pk1_eval, pk2_eval], order)
 

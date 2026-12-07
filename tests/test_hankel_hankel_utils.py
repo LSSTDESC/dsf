@@ -4,11 +4,13 @@ import itertools
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
 from scipy.special import jv
 
 from dsf.hankel.hankel_utils import (
     apply_taper_spectrum,
     bessel_zeros,
+    bin_averaged_bessel,
     compute_bin_radial_matrix,
     compute_correlation_matrix,
     compute_diagonal_error,
@@ -381,3 +383,110 @@ def test_default_taper_is_invariant_under_wavenumber_rescaling():
         rtol=1.0e-12,
         atol=1.0e-15,
     )
+
+
+@pytest.mark.parametrize("order", [0, 2])
+def test_bin_averaged_bessel_matches_quadrature(order):
+    """Tests that analytical bin averages match independent quadrature."""
+    r_bins = np.geomspace(1.0, 100.0, 20)
+    k = np.concatenate(([0.0], np.geomspace(1.0e-6, 100.0, 17)))
+
+    actual = bin_averaged_bessel(k, r_bins, order=order)
+    expected = np.empty_like(actual)
+
+    for i, (a, b) in enumerate(zip(r_bins[:-1], r_bins[1:], strict=True)):
+        for j, kval in enumerate(k):
+            integral, _ = quad(
+                lambda r, k_value: r * jv(order, k_value * r),
+                a,
+                b,
+                args=(kval,),
+                epsabs=1.0e-12,
+                epsrel=1.0e-10,
+                limit=1000,
+            )
+            expected[i, j] = 2.0 * integral / (b**2 - a**2)
+
+    np.testing.assert_allclose(
+        actual,
+        expected,
+        rtol=1.0e-8,
+        atol=1.0e-12,
+    )
+
+
+@pytest.mark.parametrize("order, expected", [(0, 1.0), (2, 0.0)])
+def test_bin_averaged_bessel_zero_wavenumber(order, expected):
+    """Tests that zero wavenumber returns the exact Bessel limit."""
+    actual = bin_averaged_bessel(
+        np.array([0.0]),
+        np.array([1.0, 2.0, 4.0]),
+        order=order,
+    )
+
+    np.testing.assert_array_equal(
+        actual,
+        np.full((2, 1), expected),
+    )
+
+
+@pytest.mark.parametrize("order", [0, 2])
+def test_bin_averaged_bessel_shape(order):
+    """Tests that the kernel shape matches the radial and Fourier grids."""
+    k = np.geomspace(1.0e-3, 30.0, 100)
+    r_bins = np.geomspace(1.0, 100.0, 20)
+
+    actual = bin_averaged_bessel(k, r_bins, order=order)
+
+    assert actual.shape == (19, 100)
+    assert np.all(np.isfinite(actual))
+
+
+@pytest.mark.parametrize("order", [0, 2])
+def test_bin_averaged_bessel_narrow_bin_limit(order):
+    """Tests that narrow annuli approach the pointwise Bessel kernel."""
+    k = np.geomspace(1.0e-5, 10.0, 50)
+    r_bins = np.array([2.0 - 1.0e-5, 2.0 + 1.0e-5])
+
+    actual = bin_averaged_bessel(k, r_bins, order=order)
+
+    np.testing.assert_allclose(
+        actual[0],
+        jv(order, 2.0 * k),
+        rtol=1.0e-7,
+        atol=1.0e-10,
+    )
+
+
+@pytest.mark.parametrize("order", [-1, 1, 3, 4, 0.5])
+def test_bin_averaged_bessel_rejects_unsupported_order(order):
+    """Tests that unsupported Bessel orders raise an error."""
+    with pytest.raises(ValueError, match="support orders 0 and 2"):
+        bin_averaged_bessel(
+            np.array([1.0]),
+            np.array([1.0, 2.0]),
+            order=order,
+        )
+
+
+@pytest.mark.parametrize("k", [[-1.0], [np.nan], [np.inf]])
+def test_bin_averaged_bessel_rejects_invalid_wavenumbers(k):
+    """Tests that invalid wavenumbers raise an error."""
+    with pytest.raises(ValueError):
+        bin_averaged_bessel(
+            np.asarray(k),
+            np.array([1.0, 2.0]),
+        )
+
+
+@pytest.mark.parametrize(
+    "r_bins",
+    [[1.0], [0.0, 1.0], [2.0, 1.0], [1.0, 1.0], [1.0, np.inf]],
+)
+def test_bin_averaged_bessel_rejects_invalid_radial_bins(r_bins):
+    """Tests that invalid radial bin edges raise an error."""
+    with pytest.raises(ValueError):
+        bin_averaged_bessel(
+            np.array([1.0]),
+            np.asarray(r_bins),
+        )

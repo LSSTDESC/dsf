@@ -32,6 +32,7 @@ from dsf.utils.validators import (
 
 __all__ = [
     "bessel_zeros",
+    "bin_averaged_bessel",
     "apply_taper_spectrum",
     "compute_bin_radial_matrix",
     "compute_correlation_matrix",
@@ -91,6 +92,89 @@ def bessel_zeros(order: float | int, n_zeros: int) -> FloatArray:
         roots[i] = brentq(bessel_order_value, lower, upper)
 
     return roots
+
+
+def bin_averaged_bessel(
+    k: FloatArray,
+    r_bins: FloatArray,
+    order: float | int = 2,
+) -> FloatArray:
+    """Return annulus-averaged Bessel kernels.
+
+    Args:
+        k: Non-negative wavenumbers.
+        r_bins: Positive, strictly increasing radial bin edges.
+        order: Bessel order, either 0 or 2.
+
+    Returns:
+        Bin-averaged kernels of shape (n_bins, n_k).
+    """
+    if order not in (0, 2):
+        raise ValueError("Bin-averaged Bessel kernels support orders 0 and 2.")
+
+    k = as_1d_float_array(k, "k")
+    r_bins = validate_positive_strictly_increasing_1d_array(
+        r_bins, "r_bins"
+    )
+
+    if np.any(~np.isfinite(k)) or np.any(k < 0.0):
+        raise ValueError("k must contain finite, non-negative values.")
+    if r_bins.size < 2:
+        raise ValueError("r_bins must contain at least two edges.")
+
+    a = r_bins[:-1, None]
+    b = r_bins[1:, None]
+
+    xa = a * k[None, :]
+    xb = b * k[None, :]
+
+    small = xb < (0.1 if order == 0 else 0.5)
+    regular = ~small
+
+    result = np.empty_like(xb)
+
+    x = xa[regular]
+    y = xb[regular]
+    delta = (y - x) * (y + x)
+
+    if order == 0:
+        result[regular] = (
+            2.0 * (y * jv(1, y) - x * jv(1, x)) / delta
+        )
+    else:
+        fa = -2.0 * jv(0, x) - x * jv(1, x)
+        fb = -2.0 * jv(0, y) - y * jv(1, y)
+        result[regular] = 2.0 * (fb - fa) / delta
+
+    u = xa[small] ** 2
+    v = xb[small] ** 2
+
+    s1 = u + v
+    s2 = u**2 + u * v + v**2
+    s3 = u**3 + u**2 * v + u * v**2 + v**3
+    s4 = u**4 + u**3 * v + u**2 * v**2 + u * v**3 + v**4
+
+    if order == 0:
+        result[small] = (
+            1.0
+            - s1 / 8.0
+            + s2 / 192.0
+            - s3 / 9216.0
+            + s4 / 737280.0
+        )
+    else:
+        s5 = u * s4 + v**5
+        s6 = u * s5 + v**6
+        result[small] = (
+            s1 / 16.0
+            - s2 / 288.0
+            + s3 / 12288.0
+            - s4 / 921600.0
+            + s5 / 106168320.0
+            - s6 / 17340825600.0
+        )
+
+    return result
 
 
 def compute_correlation_matrix(covariance: FloatArray) -> FloatArray:

@@ -223,10 +223,12 @@ def test_delta_sigma_gm_covariance_matches_expected_block(
     assert hankel.calls[1]["order"] == 2
 
 
+@pytest.mark.parametrize("rp_bin_edges", [None, [1.0, 2.0, 3.0]])
 def test_delta_sigma_gm_covariance_rejects_mismatched_radial_grids(
     monkeypatch,
     hankel,
     power_spectrum_inputs,
+    rp_bin_edges,
 ):
     """Tests that gm covariance rejects inconsistent Hankel radial grids."""
     k, pk = power_spectrum_inputs
@@ -268,6 +270,8 @@ def test_delta_sigma_gm_covariance_rejects_mismatched_radial_grids(
             shape_noise=0.1,
             shot_noise=0.2,
             volume=10.0,
+            rp_bin_edges=rp_bin_edges,
+            analytical_binning=False,
         )
 
 

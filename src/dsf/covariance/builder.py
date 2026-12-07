@@ -131,7 +131,11 @@ class Covariance:
                 ``pi`` (grid in ``Mpc / h``) and ``gm_window`` (galaxy-matter
                 line-of-sight window).
             hankel: Optional Hankel configuration mapping or precomputed
-                HankelTransform instance.
+                HankelTransform instance. The mapping supports
+                ``analytical_binning`` and ``analytical_noise``, both
+                enabled by default. Analytical noise integrates constant
+                pure-noise contributions over the full Fourier domain
+                for supported, untapered annular projections.
             pair_weighted_noise: Whether to use the pair-weighted shape-noise
                 normalization. Defaults to False, preserving the original
                 effective-distance and critical-surface-density approximation.
@@ -234,6 +238,13 @@ class Covariance:
 
         hankel_config = (
             {} if isinstance(hankel, HankelTransform) else ({} if hankel is None else dict(hankel))
+        )
+
+        self.analytical_binning = bool(
+            hankel_config.pop("analytical_binning", True)
+        )
+        self.analytical_noise = bool(
+            hankel_config.pop("analytical_noise", True)
         )
 
         self.taper = bool(hankel_config.pop("taper", False))
@@ -358,6 +369,8 @@ class Covariance:
             order=self.order_gm,
             taper=self.taper,
             taper_kwargs=self.taper_kwargs,
+            analytical_binning=self.analytical_binning,
+            analytical_noise=self.analytical_noise,
         )
 
         return {
@@ -402,6 +415,8 @@ class Covariance:
             order=self.order_gg,
             taper=self.taper,
             taper_kwargs=self.taper_kwargs,
+            analytical_binning=self.analytical_binning,
+            analytical_noise=self.analytical_noise,
         )
 
         return {
@@ -448,6 +463,7 @@ class Covariance:
             order=self.order_cross,
             taper=self.taper,
             taper_kwargs=self.taper_kwargs,
+            analytical_binning=self.analytical_binning,
         )
 
         return {

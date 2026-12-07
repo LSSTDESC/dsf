@@ -375,7 +375,86 @@ the comoving survey volumes.
 The ellipticity dispersion can be supplied as a shared scalar
 or separately for each source bin.
 
+Radial averaging and noise integration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+By default, DSF evaluates the covariance directly in the
+requested radial annuli using analytical Bessel kernels
+for orders zero and two.
+
+Constant pure-noise contributions are integrated exactly
+over the full, untapered Fourier domain.
+The remaining scale-dependent contributions are evaluated
+numerically over the configured wavenumber range.
+
+These defaults reduce sensitivity to Fourier boundaries
+and avoid constructing an intermediate covariance matrix
+on the internal Hankel radial grid.
+
+To retain analytical radial averaging but integrate all
+noise contributions numerically, use
+
+.. code-block:: python
+
+   finite_noise_config = {
+       **hankel_config,
+       "analytical_noise": False,
+   }
+
+To recover numerical radial-grid averaging and
+finite-wavenumber noise integration, use
+
+.. code-block:: python
+
+   numerical_hankel_config = {
+       **hankel_config,
+       "analytical_binning": False,
+       "analytical_noise": False,
+       "radial_weight_method": "voronoi",
+   }
+
+These configurations can be supplied through the
+``hankel`` argument of ``Covariance``.
+
+The available covariance-specific Hankel settings are:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Setting
+     - Default
+     - Description
+   * - ``analytical_binning``
+     - ``True``
+     - Direct analytical annular averaging for supported
+       Bessel orders and matrix backends.
+   * - ``analytical_noise``
+     - ``True``
+     - Exact integration of constant pure-noise terms
+       for supported untapered annular projections.
+   * - ``radial_weight_method``
+     - ``"voronoi"``
+     - Weighting method used for numerical radial-grid
+       averaging.
+   * - ``taper``
+     - ``False``
+     - Apply Fourier-space tapering to the input spectra.
+
+Explicitly selecting a radial weighting method does not
+disable analytical binning.
+Set ``analytical_binning=False`` to use numerical
+radial-grid averaging.
+
+Analytical pure-noise integration is not applied to
+explicitly tapered noise projections.
+
+Numerical convergence should still be checked for the
+scale-dependent covariance contributions.
+
 For numerical transform settings, see :doc:`hankel`.
+For the analytical noise derivation, see
+:doc:`../theory/covariance`.
 
 Assumptions and limitations
 ---------------------------

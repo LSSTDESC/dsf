@@ -20,3 +20,9 @@ notebooks/logs/
 docs/_generated/
 /.coverage
 benchmarks/covariance/optimization_regression/*.npz
+
+# Exploratory data-vector and inference benchmark outputs
+benchmarks/covariance/figures/convergence/data_vector_annular_convergence.npz
+benchmarks/covariance/figures/convergence/derivative_default.npz
+benchmarks/covariance/figures/convergence/fisher_covariance_comparison.npz
+benchmarks/covariance/figures/convergence/dali_second_order.npz

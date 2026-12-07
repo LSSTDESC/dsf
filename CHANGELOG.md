@@ -4,6 +4,26 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+### Added
+- Analytical annular Bessel kernels for orders zero and two.
+- Exact integration of constant pure-noise covariance contributions.
+- Configurable analytical radial averaging and noise integration.
+- Covariance convergence and performance benchmarks.
+- Independent scientific regression tests for analytical covariance projections.
+
+### Changed
+- Enabled analytical annular averaging and exact pure-noise integration
+  by default for supported covariance projections.
+- Constructed pointwise Bessel kernels lazily to reduce memory consumption.
+- Cached analytical annular kernels for repeated covariance calculations.
+- Retained numerical radial averaging and finite-range noise integration
+  for compatibility.
+- Expanded covariance and Hankel-transform theory and examples.
+
+### Fixed
+- Small-scale covariance sensitivity to Fourier truncation and numerical
+  radial discretization (#98).
+
 ## [1.1.1] - 2026-12-07
 
 ### Fixed

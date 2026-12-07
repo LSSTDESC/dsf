@@ -228,7 +228,188 @@ over radial bin :math:`a` is
        \mathrm{d}R\,R
    }.
 
-The matrix backends support numerical averaging of radial
+Analytical annular kernels
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For a radial bin bounded by :math:`R_a^-` and
+:math:`R_a^+`, define the area-weighted Bessel kernel
+
+.. math::
+
+   \overline{J}_{n,a}(k)
+   =
+   \frac{2}{(R_a^+)^2-(R_a^-)^2}
+   \int_{R_a^-}^{R_a^+}
+   \mathrm{d}R\,R J_n(kR).
+
+Introduce the dimensionless variables
+
+.. math::
+
+   x_a=kR_a^-,
+   \qquad
+   y_a=kR_a^+.
+
+For Bessel order zero, the identity
+
+.. math::
+
+   \frac{\mathrm{d}}{\mathrm{d}x}
+   \left[xJ_1(x)\right]
+   =
+   xJ_0(x)
+
+gives the analytical annular kernel
+
+.. math::
+
+   \overline{J}_{0,a}(k)
+   =
+   \frac{
+       2\left[y_aJ_1(y_a)-x_aJ_1(x_a)\right]
+   }{
+       y_a^2-x_a^2
+   }.
+
+For Bessel order two, the recurrence relation
+
+.. math::
+
+   J_2(x)
+   =
+   \frac{2J_1(x)}{x}-J_0(x)
+
+gives
+
+.. math::
+
+   \int \mathrm{d}x\,xJ_2(x)
+   =
+   -2J_0(x)-xJ_1(x).
+
+Defining
+
+.. math::
+
+   F_2(x)=-2J_0(x)-xJ_1(x),
+
+the corresponding annular kernel is
+
+.. math::
+
+   \overline{J}_{2,a}(k)
+   =
+   \frac{
+       2\left[F_2(y_a)-F_2(x_a)\right]
+   }{
+       y_a^2-x_a^2
+   }.
+
+Small-argument stabilization
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Direct evaluation of these expressions can suffer from
+numerical cancellation at small arguments.
+
+DSF uses Taylor expansions in this regime.
+The leading terms for order zero are
+
+.. math::
+
+   \overline{J}_{0,a}(k)
+   =
+   1
+   -\frac{x_a^2+y_a^2}{8}
+   +\frac{x_a^4+x_a^2y_a^2+y_a^4}{192}
+   +\mathcal{O}(y_a^6).
+
+For order two,
+
+.. math::
+
+   \overline{J}_{2,a}(k)
+   =
+   \frac{x_a^2+y_a^2}{16}
+   -\frac{x_a^4+x_a^2y_a^2+y_a^4}{288}
+   +\mathcal{O}(y_a^6).
+
+The numerical implementation retains additional
+higher-order terms.
+
+The kernels satisfy the limiting relations
+
+.. math::
+
+   \overline{J}_{0,a}(0)=1,
+   \qquad
+   \overline{J}_{2,a}(0)=0.
+
+Direct annular covariance projection
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The matrix covariance transformation can be evaluated
+directly in the requested radial bins,
+
+.. math::
+
+   \overline{\mathbf{K}}
+   =
+   \overline{\mathbf{J}}
+   \operatorname{diag}
+   \left(
+       \mathbf{w}\odot\mathbf{P}_1\odot\mathbf{P}_2
+   \right)
+   \overline{\mathbf{J}}^{\mathsf{T}},
+
+where
+
+.. math::
+
+   \overline{J}_{ai}
+   =
+   \overline{J}_{n,a}(k_i).
+
+Both matrix backends support this transformation for
+Bessel orders zero and two.
+
+The radial integration is analytical, while the
+Fourier integration uses the numerical quadrature
+weights of the selected backend.
+
+This approach avoids constructing an intermediate
+covariance matrix on the internal radial grid.
+
+For :math:`N_R` internal radial samples,
+:math:`N_b` requested radial bins, and
+:math:`N_k` Fourier samples, the Bessel kernel
+storage is reduced from
+
+.. math::
+
+   \mathcal{O}(N_RN_k)
+
+to
+
+.. math::
+
+   \mathcal{O}(N_bN_k).
+
+The pointwise Bessel matrices are constructed lazily
+when required by a pointwise transformation.
+
+For repeated annular covariance projections, each
+matrix backend caches the most recently requested
+annular kernel for each Bessel order.
+
+The exact integration of constant pure-noise
+contributions is performed separately by the
+physical covariance calculation described in
+:doc:`covariance`.
+
+Numerical radial-grid averaging
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The matrix backends also support numerical averaging of radial
 vectors, matrices, and higher-dimensional tensors.
 
 For a covariance matrix, averaging is applied independently
@@ -252,8 +433,9 @@ Three radial weighting methods are available:
 * ``polynomial``: estimates radial sample spacing using
   local polynomial regression through DerivKit.
 
-The default Voronoi method assigns a piecewise-constant
-value to each radial cell.
+Within numerical radial-grid averaging, the default
+Voronoi method assigns a piecewise-constant value to
+each radial cell.
 
 For the intersection of radial cell :math:`i` with
 annulus :math:`a`, the weight is

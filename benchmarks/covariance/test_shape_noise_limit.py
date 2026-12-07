@@ -61,6 +61,8 @@ def test_shape_noise_limit(k_max, pair_noise_scale):
         shot_noise=shot_noise,
         volume=volume,
         rp_bin_edges=edges,
+        analytical_binning=False,
+        analytical_noise=False,
         taper=False,
         gkgk_taper=False,
         pair_shape_noise_amplitude=pair_amplitude,

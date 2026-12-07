@@ -164,16 +164,15 @@ def main():
 
     FIGURES.mkdir(parents=True, exist_ok=True)
 
-    for extension in ("pdf", "png"):
-        output = FIGURES / f"halo_matter_comparison.{extension}"
+    output = FIGURES / "halo_matter_comparison.png"
 
-        fig.savefig(
-            output,
-            dpi=300,
-            bbox_inches="tight",
-        )
+    fig.savefig(
+        output,
+        dpi=300,
+        bbox_inches="tight",
+    )
 
-        print("Saved:", output)
+    print("Saved:", output)
 
     plt.close(fig)
 

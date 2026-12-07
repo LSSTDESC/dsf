@@ -55,10 +55,9 @@ for dataset in (ANALYTICAL, DSF):
 
 def save(fig, name):
     """Save a benchmark figure."""
-    for extension in ("pdf", "png"):
-        filename = OUTPUT / f"{name}.{extension}"
-        fig.savefig(filename, bbox_inches="tight")
-        print("Saved:", filename)
+    filename = OUTPUT / f"{name}.png"
+    fig.savefig(filename, bbox_inches="tight")
+    print("Saved:", filename)
 
     plt.close(fig)
 

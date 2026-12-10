@@ -430,6 +430,28 @@ def test_bin_averaged_bessel_zero_wavenumber(order, expected):
     )
 
 
+@pytest.mark.parametrize("order, threshold", [(0, 0.1), (2, 0.5)])
+def test_bin_averaged_bessel_series_transition_matches_quadrature(order, threshold):
+    """Test both branches near the series cutoff, including narrow annuli."""
+    r_bins = np.array([1.0, 1.0001, 2.0])
+    # Unsorted, repeated wavenumbers also exercise elementwise branch selection.
+    k = threshold * np.array([1.001, 0.0, 0.999, 1.0, 0.5, 0.499, 0.501, 1.0])
+    actual = bin_averaged_bessel(k, r_bins, order=order)
+    expected = np.empty_like(actual)
+    for i, (a, b) in enumerate(zip(r_bins[:-1], r_bins[1:], strict=True)):
+        for j, kval in enumerate(k):
+            integral, _ = quad(
+                lambda r, k_value: r * jv(order, k_value * r),
+                a,
+                b,
+                args=(kval,),
+                epsabs=1.0e-14,
+            )
+            expected[i, j] = 2.0 * integral / ((b - a) * (b + a))
+
+    np.testing.assert_allclose(actual, expected, rtol=1.0e-9, atol=1.0e-11)
+
+
 @pytest.mark.parametrize("order", [0, 2])
 def test_bin_averaged_bessel_shape(order):
     """Tests that the kernel shape matches the radial and Fourier grids."""

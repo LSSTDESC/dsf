@@ -197,11 +197,17 @@ def _sigma_crit_inverse_grid(
 
     dl = ccl.angular_diameter_distance(cosmo, a_lens)
     ds = ccl.angular_diameter_distance(cosmo, a_source)
-    dls = ccl.angular_diameter_distance(
-        cosmo,
-        a_lens[lens_indices],
-        a_source[source_indices],
-    )
+
+    if cosmo.omega_x(1, "curvature") == 0:
+        dls = ds[source_indices] - (
+            a_source[source_indices] / a_lens[lens_indices] * dl[lens_indices]
+        )
+    else:
+        dls = ccl.angular_diameter_distance(
+            cosmo,
+            a_lens[lens_indices],
+            a_source[source_indices],
+        )
 
     constants = ccl.physical_constants
     prefactor = (

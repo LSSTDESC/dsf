@@ -13,7 +13,7 @@ from derivkit.derivatives.local_polynomial_derivative.fit import (
     centered_polyfit_least_squares,
 )
 from scipy.optimize import brentq
-from scipy.special import jn_zeros, jv
+from scipy.special import j0, j1, jn_zeros, jv
 
 from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
@@ -104,8 +104,9 @@ def bin_averaged_bessel(
     r"""Return analytical annular averages of Bessel kernels.
 
     The average uses the radial measure :math:`r\,\mathrm{d}r`.
-    Series expansions are used for small arguments to avoid
-    numerical cancellation.
+    Specialized order-zero and order-one Bessel functions are evaluated
+    once per bin edge. Series expansions are used for small arguments
+    to avoid numerical cancellation.
 
     Args:
         k: Non-negative wavenumbers.
@@ -126,27 +127,24 @@ def bin_averaged_bessel(
     if r_bins.size < 2:
         raise ValueError("r_bins must contain at least two edges.")
 
-    a = r_bins[:-1, None]
-    b = r_bins[1:, None]
-
-    xa = a * k[None, :]
-    xb = b * k[None, :]
+    x_edges = r_bins[:, None] * k[None, :]
+    xa = x_edges[:-1]
+    xb = x_edges[1:]
 
     small = xb < (0.1 if order == 0 else 0.5)
     regular = ~small
 
-    result = np.empty_like(xb)
+    # Neighboring annuli share edges, so reuse their antiderivative values.
+    primitive = j1(x_edges)
+    primitive *= x_edges
+    if order == 2:
+        primitive *= -1.0
+        primitive -= 2.0 * j0(x_edges)
 
-    x = xa[regular]
-    y = xb[regular]
-    delta = (y - x) * (y + x)
-
-    if order == 0:
-        result[regular] = 2.0 * (y * jv(1, y) - x * jv(1, x)) / delta
-    else:
-        fa = -2.0 * jv(0, x) - x * jv(1, x)
-        fb = -2.0 * jv(0, y) - y * jv(1, y)
-        result[regular] = 2.0 * (fb - fa) / delta
+    result = np.diff(primitive, axis=0)
+    result *= 2.0
+    delta = (xb - xa) * (xb + xa)
+    np.divide(result, delta, out=result, where=regular)
 
     u = xa[small] ** 2
     v = xb[small] ** 2

@@ -45,6 +45,7 @@ from typing import Any, Literal
 import numpy as np
 
 from dsf.hankel.fftlog import HankelFFTLog
+from dsf.hankel.levin import HankelLevin
 from dsf.hankel.matrix_direct import (
     HankelMatrixDirect,
 )
@@ -54,11 +55,12 @@ from dsf.hankel.matrix_zeros import (
 from dsf.utils.interpolators import interpolate_linear, interpolate_loglog
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 
-HankelBackend = Literal["fftlog", "matrix_zeros", "matrix_direct"]
+HankelBackend = Literal["fftlog", "matrix_zeros", "matrix_direct", "levin"]
 _BACKENDS = {
     "fftlog": HankelFFTLog,
     "matrix_zeros": HankelMatrixZeros,
     "matrix_direct": HankelMatrixDirect,
+    "levin": HankelLevin,
 }
 
 

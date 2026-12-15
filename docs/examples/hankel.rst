@@ -9,8 +9,8 @@
 A Hankel transform converts a Fourier-space power spectrum into a
 real-space correlation statistic.
 
-DSF provides three numerical backends through the ``HankelTransform``
-class: ``fftlog``, ``matrix_zeros``, and ``matrix_direct``.
+DSF provides four numerical backends through the ``HankelTransform``
+class: ``fftlog``, ``matrix_zeros``, ``matrix_direct``, and ``levin``.
 
 The examples below demonstrate projected and spherical correlation
 functions, interpolation onto user-defined radial grids, projected
@@ -33,7 +33,6 @@ The ``backend`` argument selects the numerical implementation:
    * - ``fftlog``
      - Projected and spherical correlation functions
      - Efficient for one-dimensional transformations.
-       Particularly useful for repeated evaluations.
    * - ``matrix_zeros``
      - Projected correlation functions and covariance matrices
      - Uses a Bessel-zero-based integration grid.
@@ -42,6 +41,10 @@ The ``backend`` argument selects the numerical implementation:
      - Projected correlation functions and covariance matrices
      - Uses a direct matrix operator.
        Requires suitable wavenumber and radial sampling.
+   * - ``levin``
+     - Projected correlation functions and projected covariance matrices
+     - Uses Levin integration implemented through the pylevin package.
+       Particularly useful for repeated evaluations.
 
 All three backends are accessed through the same public class:
 
@@ -265,8 +268,8 @@ dimensionless.
 Projected covariance in radial bins
 -----------------------------------
 
-The matrix backends support direct covariance projections
-into finite radial annuli.
+The ``matrix_zeros``, ``matrix_direct`` and ``levin`` backends
+support covariance projections into finite radial annuli.
 
 For Bessel orders zero and two, supplying radial bin edges
 through ``r_bins`` enables analytical annular averaging.
@@ -363,8 +366,53 @@ Choosing a backend
 ------------------
 
 FFTLog is generally the preferred choice for one-dimensional correlation
-functions. The matrix backends additionally support projected covariance
-calculations, with different numerical sampling requirements.
+functions. Levin may provide a speedup for repeated evaluations on the
+same Fourier grid (though this will vary depending on the specific
+settings being used). Levin, and the matrix backends, additionally support
+projected covariance calculations, with different numerical sampling requirements.
+
+When modeling the :doc:`data_vector` and :doc:`covariance`, it is easy to
+enable different backends using the API:
+
+.. code-block:: python
+
+   import numpy as np
+   from dsf import DataVector, Covariance, Model, Tomography
+   from dsf.modelling import make_ccl_cosmology
+
+   cosmo = make_ccl_cosmology(
+       transfer_function="eisenstein_hu",
+       matter_power_spectrum="halofit",
+   )
+
+   model = Model(
+       k_array=np.geomspace(1e-4, 1e2, 256),
+       a_array=np.linspace(0.3, 1.0, 32),
+   )
+
+   tomography = Tomography(
+       overlap_threshold=1.0,
+       source_behind_lens=True,
+   )
+   inputs = tomography.prepare_bins()
+   model = Model(
+       k_array=np.geomspace(1e-6, 1e6, 256),
+       a_array=np.linspace(0.3, 1.0, 16),
+   )
+   spectra = model.power_spectra(cosmo)
+
+   calculator = DataVector(model=model, hankel={"backend": "fftlog"})
+   covariance = Covariance(
+       cosmo=cosmo,
+       tomography=inputs,
+       rp_bin_edges=np.geomspace(2.0, 20.0, 6),
+       area_deg2=5000.0,
+       sigma_e=0.26,
+       pk_gg=spectra["pk_gg"],
+       pk_gm=spectra["pk_gm"],
+       k=np.geomspace(1e-3, 30.0, 5000),
+       hankel={"backend": "levin"},
+   )
 
 For supported backends, covariance-related methods include
 ``projected_covariance``, ``bin_radial_matrix``,

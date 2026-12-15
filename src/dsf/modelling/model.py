@@ -509,6 +509,8 @@ class Model:
         *,
         h_ref: float | None = None,
         unit_ia: bool = False,
+        compute_gm: bool = True,
+        compute_gg: bool = True,
         **parameters: Any,
     ) -> dict[str, ccl.Pk2D]:
         r"""Construct the configured three-dimensional power spectra.
@@ -519,6 +521,8 @@ class Model:
                 wavenumber and mass conventions.
                 If None, use the cosmology's h.
             unit_ia: Use unit intrinsic alignment amplitude.
+            compute_gm: If True, compute the galaxy-matter spectrum.
+            compute_gg: If True, compute the galaxy-galaxy spectrum.
             **parameters: Parameter overrides for enabled components.
                 Magnification overrides do not modify these spectra.
 
@@ -577,6 +581,8 @@ class Model:
                 matter_profile=self.matter_profile,
                 galaxy_profile=self.galaxy_profile,
                 galaxy_2pt=self.galaxy_2pt,
+                compute_gm=compute_gm,
+                compute_gg=compute_gg,
             )
 
         if "h_ref" in self._galaxy_parameters:
@@ -603,6 +609,8 @@ class Model:
             cosmo,
             **grids,
             **components,
+            compute_gm=compute_gm,
+            compute_gg=compute_gg,
         )
 
         if ia is None:

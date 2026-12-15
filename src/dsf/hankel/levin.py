@@ -6,28 +6,36 @@ Hankel transforms.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from threading import Lock
+from typing import Any, Literal
 
 import numpy as np
 import pylevin as levin
 from numpy.polynomial.legendre import leggauss
+from scipy.integrate import quad_vec
+from scipy.interpolate import CubicSpline
 
-from dsf.hankel.hankel_utils import radial_bin_centers
-
-# from dsf.hankel.base import HankelBase
-from dsf.hankel.matrix_zeros import HankelMatrixZeros
+from dsf.hankel.base import HankelBase
+from dsf.hankel.hankel_utils import (
+    _ANNULAR_BESSEL_ORDERS,
+    RadialWeightMethod,
+    _validate_radial_weight_method,
+    bin_averaged_bessel,
+    radial_bin_centers,
+)
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 from dsf.utils.validators import (
     as_1d_float_array,
     is_positive_integer,
+    validate_positive_strictly_increasing_1d_array,
 )
 
 
 @dataclass
-class _LevinGeometry:
-    """Spectrum-independent arrays for one integration configuration."""
+class _LevinCacheEntry:
+    """Basic geometry and Levin calculator for one configuration."""
 
     signature: tuple[bytes, bytes | None, int | None]
     radii: FloatArray
@@ -41,14 +49,59 @@ class _LevinGeometry:
     r1: FloatArray | None = None
     r2: FloatArray | None = None
     radial_weights: FloatArray | None = None
+    calculator: levin.pylevin | None = None
 
 
-class HankelLevin(HankelMatrixZeros):
-    """Projected and spherical correlations using pylevin.
+@dataclass
+class _AnnularLevinCacheEntry:
+    """Analytical edge geometry and Levin calculator for one configuration.
+    Only supports projected double integrals."""
 
-    Requires positive, logarithmically spaced Fourier grids.
-    Spherical transforms support order zero only.
+    signature: tuple[bytes, bytes]
+    edges: FloatArray
+    coefficients: FloatArray
+    split: float
+    ii: np.ndarray
+    jj: np.ndarray
+    r1: FloatArray
+    r2: FloatArray
+    orders1: np.ndarray
+    orders2: np.ndarray
+    integrands: np.ndarray
+    lower: FloatArray
+    upper: FloatArray
+    calculator: levin.pylevin | None = None
+
+
+class HankelLevin(HankelBase):
+    """Project Fourier-space spectra into radial statistics.
+
+    Uses the Levin method implemented by pylevin for Hankel transforms.
+    Supports projected correlations from one spectrum and covariance
+    projections from two spectra.
+
+    See the pylevin API for more information on the arguments.
+
+    Args:
+        logx: Interpolate in logarithmic k space.
+        logy: Interpolate in logarithmic f(k) space.
+        n_thread: Number of threads to use for parallelization.
+        n_col: Number of collocation points for the Levin method.
+        n_bisec_max: Maximum number of bisections for the Levin method.
+        rel_acc: Relative accuracy for the Levin method.
+        super_accurate: Use pylevin's super accurate mode (boost vs GSL).
+
+        r_min: Matrix grid setting accepted for covariance builder compatibility.
+        r_max: Matrix grid setting accepted for covariance builder compatibility.
+        k_min: Matrix grid setting accepted for covariance builder compatibility.
+        k_max: Matrix grid setting accepted for covariance builder compatibility.
+        orders: Matrix grid setting accepted for covariance builder compatibility.
+            Levin evaluates orders zero and two on the supplied Fourier grid.
+        radial_weight_method: Radial bin weights: ``voronoi`` (default),
+            ``gradient``, or ``polynomial``.
     """
+
+    _supports_covariance_postprocessing = True
 
     def __init__(
         self,
@@ -59,8 +112,14 @@ class HankelLevin(HankelMatrixZeros):
         n_bisec_max: int = 32,
         rel_acc: float = 1e-5,
         super_accurate: bool = False,
+        r_min: float | None = None,
+        r_max: float | None = None,
+        k_min: float | None = None,
+        k_max: float | None = None,
+        radial_weight_method: RadialWeightMethod | None = None,
+        orders: Iterable[float | int] | None = None,
     ) -> None:
-        """Initialize the levin Hankel transform."""
+        """Initialize the Levin Hankel transform."""
         self.logx = logx
         self.logy = logy
         self.n_thread = n_thread
@@ -68,27 +127,165 @@ class HankelLevin(HankelMatrixZeros):
         self.n_bisec_max = n_bisec_max
         self.rel_acc = rel_acc
         self.super_accurate = super_accurate
-        self.k_arr = None
-        self.r_arr = None
+        if radial_weight_method is not None:
+            _validate_radial_weight_method(radial_weight_method)
+            self.radial_weight_method = radial_weight_method
 
-        # pylevin calculator cache
-        self._lp_cache = {}
-        # Retain only the latest geometry per transform type, order and bin mode.
-        self._geometry_cache: dict[tuple[int, float | int, bool], _LevinGeometry] = {}
+        # Updating an integrand and integrating it must happen under the same lock.
+        self._calculator_lock = Lock()
 
-    def _get_geometry(
+        self._cache: dict[
+            tuple[int, float | int, str], _LevinCacheEntry | _AnnularLevinCacheEntry
+        ] = {}
+
+    def supports_analytical_binning(self, order: float | int) -> bool:
+        """Return whether Levin can project covariance into annuli for this order."""
+        return order in _ANNULAR_BESSEL_ORDERS
+
+    def _get_annular_cache_entry(
+        self, k: FloatArray, edges: FloatArray, order: float | int
+    ) -> _AnnularLevinCacheEntry:
+        """Reuse or build an analytical-annulus binned cache entry.
+
+        Args:
+            k: Wavenumber grid.
+            edges: Radial bin edges.
+            order: Bessel order.
+
+        Returns:
+            Annular geometry object.
+        """
+        if order not in (0, 2):
+            raise ValueError(f"Unsupported order: {order}. Must be 0 or 2.")
+        signature = (k.tobytes(), edges.tobytes())
+        key = (3, order, "analytical")
+        cached = self._cache.get(key)
+        if cached is not None and cached.signature == signature:
+            return cached
+
+        n_edges = edges.size
+        incidence = np.diff(np.eye(n_edges), axis=0)
+        area = (edges[1:] - edges[:-1]) * (edges[1:] + edges[:-1])
+        coefficients = 2.0 * incidence * edges / area[:, None]
+        radii = edges.copy()
+        orders = np.ones(n_edges, dtype=np.int64)
+        powers = np.ones(n_edges, dtype=np.int64)
+        if order == 2:
+            coefficients = np.concatenate((-coefficients, -4.0 * incidence / area[:, None]), axis=1)
+            radii = np.tile(edges, 2)
+            orders = np.concatenate((orders, np.zeros(n_edges, dtype=np.int64)))
+            powers = np.concatenate((powers, 2 * powers))
+
+        ii, jj = np.triu_indices(radii.size)
+        # Below this bound, evaluate the complete kernel to avoid cancellations.
+        split = float(np.clip(1.0 / np.min(np.diff(edges)), k[0], k[-1]))
+        geometry = _AnnularLevinCacheEntry(
+            signature=signature,
+            edges=edges.copy(),
+            coefficients=coefficients,
+            split=split,
+            ii=ii,
+            jj=jj,
+            r1=radii[ii],
+            r2=radii[jj],
+            orders1=orders[ii],
+            orders2=orders[jj],
+            integrands=powers[ii] + powers[jj] - 2,
+            lower=np.full(ii.size, split),
+            upper=np.full(ii.size, k[-1]),
+        )
+        self._cache[key] = geometry
+        return geometry
+
+    def _project_annular_covariance(
+        self,
+        k: FloatArray,
+        pk1: FloatArray,
+        pk2: FloatArray,
+        edges: FloatArray,
+        order: float | int,
+    ) -> tuple[FloatArray, FloatArray]:
+        """Integrate exact annular kernels using stable low-k quadrature and Levin."""
+        geometry = self._get_annular_cache_entry(k, edges, order)
+        centers = radial_bin_centers(edges)
+        covariance = np.zeros((centers.size, centers.size))
+        product = pk1 * pk2 / (2.0 * np.pi)
+
+        # Low-k regime.
+        if geometry.split > k[0]:
+            smooth = k * product
+            log_values = self.logy and np.all(smooth > 0.0)
+            spline = CubicSpline(
+                np.log(k) if self.logx else k,
+                np.log(smooth) if log_values else smooth,
+            )
+
+            def low_k_integrand(log_k: float) -> FloatArray:
+                kval = np.exp(log_k)
+                value = spline(log_k if self.logx else kval)
+                if log_values:
+                    value = np.exp(value)
+                kernels = bin_averaged_bessel(np.array([kval]), edges, order)[:, 0]
+                return (kval * value) * np.outer(kernels, kernels)
+
+            covariance, _ = quad_vec(
+                low_k_integrand,
+                np.log(k[0]),
+                np.log(geometry.split),
+                epsabs=1.0e-200,
+                epsrel=self.rel_acc,
+            )
+
+        # High-k regime.
+        if geometry.split < k[-1]:
+            integrands = product[:, None] * k[:, None] ** (-np.arange(1, 4))
+            if order == 0:
+                integrands = integrands[:, :1]
+            calculator = self._get_levin_object(3, k, integrands, geometry=geometry, diagonal=True)
+            result = np.empty(geometry.ii.size)
+            calculator.levin_integrate_bessel_double(
+                geometry.lower,
+                geometry.upper,
+                geometry.r1,
+                geometry.r2,
+                geometry.orders1,
+                geometry.orders2,
+                result,
+                geometry.integrands,
+            )
+            n_terms = geometry.coefficients.shape[1]
+            edge_integrals = np.empty((n_terms, n_terms))
+            edge_integrals[geometry.ii, geometry.jj] = result
+            edge_integrals[geometry.jj, geometry.ii] = result
+            covariance += geometry.coefficients @ edge_integrals @ geometry.coefficients.T
+
+        return centers, 0.5 * (covariance + covariance.T)
+
+    def _get_cache_entry(
         self,
         hankel_type: int,
         order: float | int,
         radial_input: FloatArray,
         r_bins: ArrayLike | None = None,
         n_radial_nodes: int = 32,
-    ) -> _LevinGeometry:
-        """Reuse integration arrays while the Fourier and radial geometry agree.
+    ) -> _LevinCacheEntry:
+        """Reuse or build a cache entry for a Hankel transform configuration.
+        If r_bins is provided, the entry will include numerical annular averaging
+        using Gauss-Legendre quadrature.
 
-        Content snapshots detect in-place input changes without retaining caller
-        arrays. Solver settings and spectrum values do not affect this cache.
+        Args:
+            hankel_type: Type of Hankel transform (see pylevin API for details).
+            order: Bessel order.
+            radial_input: Positive Fourier grid.
+            r_bins: Optional radial bin edges for annular averaging.
+            n_radial_nodes: Number of quadrature nodes per bin.
+
+        Returns:
+            Radial geometry, prefactors, integration bounds and a lazily
+            initialized calculator for the given configuration.
         """
+        if hankel_type not in [0, 1, 2, 3]:
+            raise ValueError(f"Unsupported hankel_type: {hankel_type}. Must be 0, 1, 2, or 3.")
         if order not in (0, 2):
             raise ValueError(f"Unsupported order: {order}. Must be 0 or 2.")
         edges = None
@@ -97,13 +294,13 @@ class HankelLevin(HankelMatrixZeros):
             if not is_positive_integer(n_radial_nodes):
                 raise ValueError("n_radial_nodes must be a positive integer.")
             n_radial_nodes = int(n_radial_nodes)
-        key = (hankel_type, order, edges is not None)
+        key = (hankel_type, order, "quadrature" if edges is not None else "pointwise")
         signature = (
             radial_input.tobytes(),
             None if edges is None else edges.tobytes(),
             None if edges is None else n_radial_nodes,
         )
-        cached = self._geometry_cache.get(key)
+        cached = self._cache.get(key)
         if cached is not None and cached.signature == signature:
             return cached
 
@@ -116,7 +313,6 @@ class HankelLevin(HankelMatrixZeros):
             nodes, weights = leggauss(n_radial_nodes)
             lower_edges, upper_edges = edges[:-1, None], edges[1:, None]
             radial_nodes = lower_edges + 0.5 * (upper_edges - lower_edges) * (nodes + 1.0)
-            # Normalized annular measure: 2 r dr / (r_hi² - r_lo²).
             radial_weights = radial_nodes / (lower_edges + upper_edges) * weights
             evaluation_radii = radial_nodes.ravel()
 
@@ -129,7 +325,7 @@ class HankelLevin(HankelMatrixZeros):
         prefactor = (
             radial_input**2 / (2.0 * np.pi**2) if hankel_type == 0 else radial_input / (2.0 * np.pi)
         )
-        geometry = _LevinGeometry(
+        geometry = _LevinCacheEntry(
             signature=signature,
             radii=radii,
             evaluation_radii=evaluation_radii,
@@ -143,7 +339,7 @@ class HankelLevin(HankelMatrixZeros):
             r2=r2,
             radial_weights=radial_weights,
         )
-        self._geometry_cache[key] = geometry
+        self._cache[key] = geometry
         return geometry
 
     def update_levin_settings(
@@ -158,131 +354,76 @@ class HankelLevin(HankelMatrixZeros):
     ) -> None:
         """Update the levin settings for the Hankel transform."""
 
-        if logx is not None:
-            self.logx = logx
-        if logy is not None:
-            self.logy = logy
-        if n_thread is not None:
-            self.n_thread = n_thread
-        if n_col is not None:
-            self.n_col = n_col
-        if n_bisec_max is not None:
-            self.n_bisec_max = n_bisec_max
-        if rel_acc is not None:
-            self.rel_acc = rel_acc
-        if super_accurate is not None:
-            self.super_accurate = super_accurate
+        with self._calculator_lock:
+            if logx is not None:
+                self.logx = logx
+            if logy is not None:
+                self.logy = logy
+            if n_thread is not None:
+                self.n_thread = n_thread
+            if n_col is not None:
+                self.n_col = n_col
+            if n_bisec_max is not None:
+                self.n_bisec_max = n_bisec_max
+            if rel_acc is not None:
+                self.rel_acc = rel_acc
+            if super_accurate is not None:
+                self.super_accurate = super_accurate
 
-        if n_thread is not None:
-            # If this is updated, we need to reset the pylevin calculators.
-            self._lp_cache.clear()
-
-        for _, calculator in self._lp_cache.values():
-            calculator.set_levin(
-                n_col_in=self.n_col,
-                maximum_number_bisections_in=self.n_bisec_max,
-                relative_accuracy_in=self.rel_acc,
-                super_accurate=self.super_accurate,
-            )
-
-    def _evaluate_spectrum(
-        self,
-        spectrum: SpectrumInput,
-        order: float | int = 0,
-        radial_input: ArrayLike | None = None,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> FloatArray:
-        """Evaluate a spectrum on a supplied wavenumber grid.
-
-        Args:
-            spectrum: Tabulated spectrum values or callable spectrum.
-            order: Bessel order retained for backend interface compatibility.
-            radial_input: Radial grid for tabulated spectra (k or ell).
-            taper: Whether to suppress low-k and high-k edge power.
-            taper_kwargs: Optional settings for the spectrum taper.
-            **kwargs: Extra arguments passed to callable spectra.
-
-        Returns:
-            Spectrum evaluated on the supplied wavenumber grid.
-        """
-        if radial_input is None:
-            raise ValueError("radial_input must be supplied.")
-
-        if callable(spectrum):
-            values = np.asarray(spectrum(radial_input, **kwargs), dtype=float)
-        else:
-            values = as_1d_float_array(spectrum, "spectrum", min_size=2)
-
-        if taper:
-            taper_kwargs = {} if taper_kwargs is None else taper_kwargs
-            values = self.taper_spectrum(
-                radial_input,
-                values,
-                **taper_kwargs,
-            )
-
-        if np.any(~np.isfinite(values)):
-            raise ValueError("Evaluated spectrum must contain only finite values.")
-
-        return values
+            for entry in self._cache.values():
+                if n_thread is not None:
+                    # Retain geometry, but recreate calculators with the new thread count.
+                    entry.calculator = None
+                elif entry.calculator is not None:
+                    entry.calculator.set_levin(
+                        n_col_in=self.n_col,
+                        maximum_number_bisections_in=self.n_bisec_max,
+                        relative_accuracy_in=self.rel_acc,
+                        super_accurate=self.super_accurate,
+                    )
 
     def _get_levin_object(
         self,
-        hankel_type: float | int,
-        order: float | int,
+        hankel_type: int,
         radial_input: FloatArray,
         integrand: FloatArray,
-        *,
-        geometry: _LevinGeometry,
+        geometry: _LevinCacheEntry | _AnnularLevinCacheEntry,
+        diagonal: bool = False,
     ) -> levin.pylevin:
-        """Get the pylevin projected object for the given type and radial input.
+        """Initialize or update a pylevin calculator given a configuration.
 
         Args:
-            hankel_type: Type of Hankel transform (see pylevin API for details).
-            order: Bessel order.
-            radial_input: Positive Fourier grid.
-            integrand: The integrand for the Hankel transform.
-            geometry: Cached integration geometry, including binning if used.
+            hankel_type: Type of Hankel transform.
+            radial_input: Radial grid for the transform.
+            integrand: Integrand for the transform.
+            geometry: Cached geometry object.
+            diagonal: Whether the integrand is diagonal (for double Bessel transforms).
 
         Returns:
-            A pylevin object initialized for the given type and radial input.
+            The initialized or updated pylevin calculator.
         """
-        integrand_pylevin = integrand[:, None]  # pylevin expects a 2D array
-
-        if hankel_type not in [0, 1, 2, 3]:
-            raise ValueError(f"Unsupported hankel_type: {hankel_type}. Must be 0, 1, 2, or 3.")
-
-        if order not in [0, 2]:
-            raise ValueError(f"Unsupported order: {order}. Must be 0 or 2.")
-
-        # Point radii are derived from the Fourier grid. Annular radii also
-        # depend on the bin edges and the number of quadrature nodes per bin.
-        key = (hankel_type, order, geometry.radial_weights is not None)
-        cached_geometry, levin_cache = self._lp_cache.get(key, (None, None))
-
-        if cached_geometry != geometry.signature:
-            levin_cache = levin.pylevin(
+        integrand_pylevin = integrand[:, None] if integrand.ndim == 1 else integrand
+        if geometry.calculator is None:
+            geometry.calculator = levin.pylevin(
                 hankel_type,
                 radial_input,
                 integrand_pylevin,
                 self.logx,
                 self.logy,
                 self.n_thread,
+                diagonal=diagonal,
             )
-            levin_cache.set_levin(
+            geometry.calculator.set_levin(
                 n_col_in=self.n_col,
                 maximum_number_bisections_in=self.n_bisec_max,
                 relative_accuracy_in=self.rel_acc,
                 super_accurate=self.super_accurate,
             )
         else:
-            levin_cache.update_integrand(radial_input, integrand_pylevin, self.logx, self.logy)
-
-        self._lp_cache[key] = (geometry.signature, levin_cache)
-
-        return levin_cache
+            geometry.calculator.update_integrand(
+                radial_input, integrand_pylevin, self.logx, self.logy
+            )
+        return geometry.calculator
 
     def projected_correlation(
         self,
@@ -291,7 +432,6 @@ class HankelLevin(HankelMatrixZeros):
         order: float | int = 2,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        use_offset: bool = False,
         **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a projected radial statistic from one spectrum.
@@ -302,7 +442,6 @@ class HankelLevin(HankelMatrixZeros):
             order: Cylindrical Bessel order; use two for tangential shear.
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
-            use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -314,9 +453,9 @@ class HankelLevin(HankelMatrixZeros):
         if spectrum is None:
             raise ValueError("spectrum must be supplied.")
 
-        radial_input_arr = as_1d_float_array(radial_input, "radial_input", min_size=2)
-        geometry = self._get_geometry(1, order, radial_input_arr)
-
+        radial_input_arr = validate_positive_strictly_increasing_1d_array(
+            radial_input, "radial_input", min_size=5
+        )
         spectrum_eval = self._evaluate_spectrum(
             spectrum,
             order=order,
@@ -325,25 +464,7 @@ class HankelLevin(HankelMatrixZeros):
             taper_kwargs=taper_kwargs,
             **kwargs,
         )
-
-        lp = self._get_levin_object(
-            hankel_type=1,  # Type 1 for projected correlation
-            order=order,
-            radial_input=radial_input_arr,
-            integrand=geometry.prefactor * spectrum_eval,
-            geometry=geometry,
-        )
-
-        result = np.zeros((geometry.radii.size, 1), dtype=np.float64)
-        lp.levin_integrate_bessel_single(
-            geometry.lower,
-            geometry.upper,
-            geometry.radii,
-            geometry.orders,
-            result,
-        )
-
-        return geometry.radii.copy(), result[:, 0]
+        return self._project_correlation(1, order, radial_input_arr, spectrum_eval)
 
     def spherical_correlation(
         self,
@@ -352,7 +473,6 @@ class HankelLevin(HankelMatrixZeros):
         order: float | int = 0,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
-        use_offset: bool = False,
         **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Compute a spherical radial statistic from one spectrum.
@@ -360,10 +480,9 @@ class HankelLevin(HankelMatrixZeros):
         Args:
             k_pk: Positive wavenumber grid.
             pk: Spectrum values or callable spectrum.
-            order: Spherical Bessel order. Only zero is supported.
+            order: Spherical Bessel order, zero or two.
             taper: Whether to suppress low-k and high-k edge power.
             taper_kwargs: Optional settings for the spectrum taper.
-            use_offset: Use the low-ringing FFTLog offset calculated by SciPy.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -375,9 +494,7 @@ class HankelLevin(HankelMatrixZeros):
         if pk is None:
             raise ValueError("pk must be supplied.")
 
-        k_pk_arr = as_1d_float_array(k_pk, "k_pk", min_size=2)
-        geometry = self._get_geometry(0, order, k_pk_arr)
-
+        k_pk_arr = validate_positive_strictly_increasing_1d_array(k_pk, "k_pk", min_size=5)
         pk_eval = self._evaluate_spectrum(
             pk,
             order=order,
@@ -386,23 +503,32 @@ class HankelLevin(HankelMatrixZeros):
             taper_kwargs=taper_kwargs,
             **kwargs,
         )
+        return self._project_correlation(0, order, k_pk_arr, pk_eval)
 
-        lp = self._get_levin_object(
-            hankel_type=0,  # Type 0 for spherical correlation
-            order=order,
-            radial_input=k_pk_arr,
-            integrand=geometry.prefactor * pk_eval,
-            geometry=geometry,
-        )
+    def _project_correlation(
+        self,
+        hankel_type: int,
+        order: float | int,
+        k: FloatArray,
+        spectrum: FloatArray,
+    ) -> tuple[FloatArray, FloatArray]:
+        """Integrate an evaluated spectrum against a single Bessel kernel."""
+        if spectrum.shape != k.shape:
+            raise ValueError("The evaluated spectrum must have the same shape as its Fourier grid.")
 
-        result = np.zeros((geometry.radii.size, 1), dtype=np.float64)
-        lp.levin_integrate_bessel_single(
-            geometry.lower,
-            geometry.upper,
-            geometry.radii,
-            geometry.orders,
-            result,
-        )
+        with self._calculator_lock:
+            geometry = self._get_cache_entry(hankel_type, order, k)
+            calculator = self._get_levin_object(
+                hankel_type, k, geometry.prefactor * spectrum, geometry
+            )
+            result = np.zeros((geometry.radii.size, 1), dtype=np.float64)
+            calculator.levin_integrate_bessel_single(
+                geometry.lower,
+                geometry.upper,
+                geometry.radii,
+                geometry.orders,
+                result,
+            )
 
         return geometry.radii.copy(), result[:, 0]
 
@@ -415,8 +541,8 @@ class HankelLevin(HankelMatrixZeros):
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
         r_bins: ArrayLike | None = None,
-        *,
         n_radial_nodes: int = 32,
+        binning_method: Literal["analytical", "quadrature"] = "analytical",
         **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
         """Project two spectra into a radial covariance kernel.
@@ -426,13 +552,12 @@ class HankelLevin(HankelMatrixZeros):
             pk1: First spectrum values or callable spectrum.
             pk2: Second spectrum values or callable spectrum.
             order: Cylindrical Bessel order.
-            taper: Whether to taper tabulated spectra before interpolation.
+            taper: Whether to taper the evaluated spectra before integration.
             taper_kwargs: Optional settings for the spectrum taper.
-            r_bins: Optional positive, increasing radial bin edges.
-                When provided, average both axes with the measure r dr.
-            n_radial_nodes: Gauss-Legendre nodes per bin. Increase this
-                and check convergence for wide bins or appreciable power
-                at wavenumbers that oscillate rapidly across a bin.
+            r_bins: Positive, increasing radial bin edges.
+            n_radial_nodes: Gauss-Legendre nodes per bin for ``binning_method="quadrature"``.
+            binning_method: ``analytical`` uses exact annular kernels; ``quadrature``
+                uses numerical radial averaging.
             **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
@@ -444,18 +569,12 @@ class HankelLevin(HankelMatrixZeros):
         if pk1 is None or pk2 is None:
             raise ValueError("pk1 and pk2 must both be supplied.")
 
-        k_pk_arr = as_1d_float_array(k_pk, "k_pk", min_size=2)
-        geometry = self._get_geometry(3, order, k_pk_arr, r_bins, n_radial_nodes)
+        k_pk_arr = validate_positive_strictly_increasing_1d_array(k_pk, "k_pk", min_size=5)
+        if binning_method not in ("analytical", "quadrature"):
+            raise ValueError("binning_method must be 'analytical' or 'quadrature'.")
 
-        pk1_eval = self._evaluate_spectrum(
+        pk1_eval, pk2_eval = self._evaluate_covariance_spectra(
             pk1,
-            order=order,
-            radial_input=k_pk_arr,
-            taper=taper,
-            taper_kwargs=taper_kwargs,
-            **kwargs,
-        )
-        pk2_eval = self._evaluate_spectrum(
             pk2,
             order=order,
             radial_input=k_pk_arr,
@@ -464,24 +583,32 @@ class HankelLevin(HankelMatrixZeros):
             **kwargs,
         )
 
-        lp = self._get_levin_object(
-            hankel_type=3,  # Two cylindrical Bessel functions
-            order=order,
-            radial_input=k_pk_arr,
-            integrand=geometry.prefactor * pk1_eval * pk2_eval,
-            geometry=geometry,
-        )
+        if pk1_eval.shape != k_pk_arr.shape or pk2_eval.shape != k_pk_arr.shape:
+            raise ValueError("Each spectrum must have the same shape as k_pk.")
+        with self._calculator_lock:
+            if r_bins is not None and binning_method == "analytical":
+                edges = validate_positive_strictly_increasing_1d_array(r_bins, "r_bins")
+                return self._project_annular_covariance(k_pk_arr, pk1_eval, pk2_eval, edges, order)
 
-        result = np.empty((geometry.orders.size, 1), dtype=np.float64)
-        lp.levin_integrate_bessel_double(
-            geometry.lower,
-            geometry.upper,
-            geometry.r1,
-            geometry.r2,
-            geometry.orders,
-            geometry.orders,
-            result,
-        )
+            geometry = self._get_cache_entry(3, order, k_pk_arr, r_bins, n_radial_nodes)
+
+            lp = self._get_levin_object(
+                hankel_type=3,  # Two cylindrical Bessel functions
+                radial_input=k_pk_arr,
+                integrand=geometry.prefactor * pk1_eval * pk2_eval,
+                geometry=geometry,
+            )
+
+            result = np.empty((geometry.orders.size, 1), dtype=np.float64)
+            lp.levin_integrate_bessel_double(
+                geometry.lower,
+                geometry.upper,
+                geometry.r1,
+                geometry.r2,
+                geometry.orders,
+                geometry.orders,
+                result,
+            )
 
         size = geometry.evaluation_radii.size
         covariance = np.empty((size, size))

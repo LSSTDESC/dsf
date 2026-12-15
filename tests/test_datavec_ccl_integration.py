@@ -45,6 +45,8 @@ def test_delta_sigma_uses_fftlog_backend():
         ("matrix_direct", {"k_min": 1e-4, "k_max": 20.0, "orders": (0, 2)}, False),
         ("matrix_direct", {"k_min": 1e-4, "k_max": 20.0}, True),
         ("matrix_zeros", {"r_min": 0.25, "r_max": 4.0, "k_max": 30.0}, False),
+        ("levin", {}, False),
+        ("levin", {}, True),
     ],
 )
 def test_radial_projections_use_configured_hankel_backend(backend, settings, prebuilt):
@@ -55,9 +57,10 @@ def test_radial_projections_use_configured_hankel_backend(backend, settings, pre
     projection = Projection(pk2d=DummyPk2D(), k=k, hankel=hankel)
 
     assert projection.hankel.backend_name == backend
-    assert projection.hankel.backend.available_orders() == settings.get(
-        "orders", (0, 2) if prebuilt else (2,)
-    )
+    if backend.startswith("matrix_"):
+        assert projection.hankel.backend.available_orders() == settings.get(
+            "orders", (0, 2) if prebuilt else (2,)
+        )
     if prebuilt:
         assert projection.hankel is hankel
     else:

@@ -7,6 +7,8 @@ The available backends are:
   using quadrature based on Bessel function zeros.
 - ``matrix_direct``: Projected correlations and covariance matrices
   using direct quadrature on logarithmic grids.
+- ``levin``: Projected and spherical correlations and projected covariance
+  matrices using adaptive Levin integration.
 
 The projected transform follows the convention
 
@@ -16,7 +18,7 @@ The projected transform follows the convention
     \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
     P(k)J_\nu(kr).
 
-The spherical transform, supported by FFTLog for order zero, is
+For spherical correlations of order zero, the transform is
 
 .. math::
 
@@ -67,7 +69,8 @@ _BACKENDS = {
 class HankelTransform:
     """Perform Hankel transforms using a selected numerical backend.
 
-    FFTLog supports projected and spherical correlations.
+    FFTLog and Levin support projected and spherical correlations.
+    Levin also supports covariance projections and radial averaging.
     The matrix backends support projected correlations, covariance
     projections, and radial averaging.
     """
@@ -124,7 +127,7 @@ class HankelTransform:
         order: float | int = 0,
         **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a spherical correlation using FFTLog.
+        """Compute a spherical correlation.
 
         Args:
             k_pk: Wavenumber grid for tabulated spectra.
@@ -200,7 +203,7 @@ class HankelTransform:
     ) -> tuple[FloatArray, FloatArray]:
         """Evaluate a spherical correlation at requested radial coordinates.
 
-        Interpolates the FFTLog result onto the supplied coordinates.
+        Interpolates the backend result onto the supplied coordinates.
 
         Args:
             r: Requested radial coordinates in reciprocal units of k_pk.
@@ -255,7 +258,7 @@ class HankelTransform:
             order: Bessel order to use.
             **kwargs: Additional backend options, including ``r_bins``
                 for analytical annular averaging with Bessel order 0 or 2
-                in the matrix backends, and arguments passed to callable
+                in the zeros, direct and Levin backends, and arguments passed to callable
                 spectra.
 
         Returns:

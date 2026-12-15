@@ -145,6 +145,8 @@ class DataVector:
                 cosmo,
                 h_ref=h_ref,
                 **parameters,
+                compute_gm=True,
+                compute_gg=False,
             )["pk_deltasigma"]
 
         if self.pk2d is not None:
@@ -618,6 +620,8 @@ class DataVector:
                     h_ref=h_ref,
                     unit_ia=ia is not None,
                     **parameters,
+                    compute_gm=True,
+                    compute_gg=False,
                 )
             pk2d = spectra["pk_deltasigma"]
             pk_gi = spectra.get("pk_gi")

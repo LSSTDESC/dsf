@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 from scipy.special import jv
@@ -30,6 +30,7 @@ class _MatrixHankelBase(HankelBase):
     """Shared methods to project spectra using matrix operations."""
 
     _supports_covariance_postprocessing = True
+    _covariance_grid_defaults: ClassVar[Mapping[str, Any]] = {}
 
     def __init__(
         self,
@@ -52,6 +53,37 @@ class _MatrixHankelBase(HankelBase):
         self._validate_init_inputs()
         self._init_cache()
         self._build_all_grids()
+
+    @classmethod
+    def _covariance_options(
+        cls,
+        k: FloatArray,
+        orders: tuple[float | int, ...],
+        options: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Supply the covariance grid bounds and precompute its Bessel orders."""
+        return {
+            **cls._covariance_grid_defaults,
+            "r_min": 0.6,
+            "r_max": 110.0,
+            "k_min": float(k[0]),
+            "k_max": float(k[-1]),
+            **options,
+            "orders": orders,
+        }
+
+    def prepare_covariance_grid(
+        self, k: FloatArray, *, orders: tuple[float | int, ...]
+    ) -> FloatArray:
+        """Extend the sampling range to cover the precomputed matrix grids."""
+        for order in orders:
+            self._check_order(order)
+
+        k_min = min(grid[0] for grid in self.k.values())
+        k_max = max(grid[-1] for grid in self.k.values())
+        if k[0] > k_min or k[-1] < k_max:
+            return np.unique(np.concatenate((k, [k_min, k_max])))
+        return k
 
     def supports_analytical_binning(self, order: float | int) -> bool:
         """Return whether the precomputed order supports annular averaging."""

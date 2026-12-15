@@ -32,6 +32,22 @@ class HankelBase:
     _supports_covariance_postprocessing = False
     radial_weight_method: RadialWeightMethod = "voronoi"
 
+    @classmethod
+    def _covariance_options(
+        cls,
+        k: FloatArray,
+        orders: tuple[float | int, ...],
+        options: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Resolve constructor options for covariance projections."""
+        return dict(options)
+
+    def prepare_covariance_grid(
+        self, k: FloatArray, *, orders: tuple[float | int, ...]
+    ) -> FloatArray:
+        """Return the Fourier sampling grid required for covariance projections."""
+        return k
+
     def supports_analytical_binning(self, order: float | int) -> bool:
         """Return whether covariance can be projected into annuli for this order."""
         return False

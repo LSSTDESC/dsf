@@ -9,6 +9,7 @@ from binny.tomography.core import build_tomography
 from scipy.integrate import trapezoid
 
 from dsf.covariance.builder import Covariance
+from dsf.hankel.transform import HankelTransform
 from dsf.lensing.pair_weights import tomographic_source_moments
 from dsf.utils.converters import arcmin2_per_steradian
 
@@ -314,13 +315,8 @@ def test_pair_ingredients_accepts_selected_pair(monkeypatch):
 
 
 @pytest.fixture
-def covariance_builder_inputs(monkeypatch):
-    """Minimal constructor inputs that avoid computing a Hankel transform."""
-    monkeypatch.setattr(
-        Covariance,
-        "hankel_transform",
-        lambda self, config: None,
-    )
+def covariance_inputs():
+    """Minimal inputs for constructing a covariance builder."""
     metadata = {
         "bins": {
             "bin_edges": [0.1, 0.3],
@@ -347,6 +343,13 @@ def covariance_builder_inputs(monkeypatch):
         "area_deg2": 100.0,
         "sigma_e": 0.26,
     }
+
+
+@pytest.fixture
+def covariance_builder_inputs(covariance_inputs, monkeypatch):
+    """Minimal constructor inputs that avoid computing a Hankel transform."""
+    monkeypatch.setattr(Covariance, "hankel_transform", lambda self, config: None)
+    return covariance_inputs
 
 
 @pytest.mark.parametrize("supply_galaxy_spectra", [False, True])
@@ -578,27 +581,115 @@ def test_custom_galaxy_spectra_change_lens_ingredients(covariance_builder_inputs
     assert not np.allclose(low["pk_gg"], high["pk_gg"])
 
 
-def test_covariance_k_grid_covers_hankel_grid(covariance_builder_inputs, monkeypatch):
+def test_covariance_k_grid_covers_hankel_grid(covariance_inputs):
     """Tests that the covariance spectrum grid covers the Hankel matrix grid."""
-    from types import SimpleNamespace
-
-    from dsf.hankel.transform import HankelTransform
-
     k = np.geomspace(1e-4, 30.0, 100)
-    matrix_k = np.array([0.9e-4, 1e-3, 30.1])
-
-    hankel = object.__new__(HankelTransform)
-    hankel.backend = SimpleNamespace(k={2: matrix_k})
-
-    builder = Covariance(
-        **covariance_builder_inputs,
-        k=k,
-        hankel=hankel,
+    hankel = HankelTransform(
+        backend="matrix_direct", k_min=0.9e-4, k_max=30.1, n_k=8, n_r=8, orders=(2,)
     )
+    builder = Covariance(**covariance_inputs, k=k, hankel=hankel)
 
+    assert builder.hankel is hankel
     np.testing.assert_array_equal(builder.k[1:-1], k)
-    assert builder.k[0] == matrix_k[0]
-    assert builder.k[-1] == matrix_k[-1]
+    np.testing.assert_array_equal(builder.k[[0, -1]], hankel.backend.k[2][[0, -1]])
+
+
+@pytest.mark.parametrize(
+    ("config", "backend_name", "resolution"),
+    [
+        (None, "matrix_zeros", {"n_zeros": 28000, "n_zeros_step": 1000, "max_iterations": 1000}),
+        ({"backend": "matrix_direct"}, "matrix_direct", {"n_r": 3000, "n_k": 3000}),
+    ],
+)
+def test_covariance_matrix_defaults(covariance_inputs, config, backend_name, resolution):
+    """The covariance factory retains the existing defaults for each matrix backend."""
+    k = np.geomspace(0.05, 15.0, 64)
+    builder = Covariance(**covariance_inputs, k=k, hankel=config)
+
+    assert builder.hankel.backend_name == backend_name
+    backend = builder.hankel.backend
+    assert (backend.r_min, backend.r_max) == (0.6, 110.0)
+    assert (backend.k_min, backend.k_max) == (k[0], k[-1])
+    assert backend.available_orders() == (2,)
+    assert backend.radial_weight_method == "voronoi"
+    assert {name: getattr(backend, name) for name in resolution} == resolution
+
+
+def test_covariance_matrix_overrides_match_prebuilt_transform(covariance_inputs):
+    """Explicit matrix options and block orders yield the same grids and covariance."""
+    k = np.geomspace(0.05, 15.0, 64)
+    options = {
+        "backend": "matrix_direct",
+        "r_min": 0.5,
+        "r_max": 4.0,
+        "k_min": 0.025,
+        "k_max": 20.0,
+        "n_r": 16,
+        "n_k": 32,
+        "radial_weight_method": "gradient",
+    }
+    config = {**options, "orders": {"gg": 0, "cross": 0}}
+    builder = Covariance(**covariance_inputs, k=k, hankel=config)
+    expected = HankelTransform(**options, orders=(0, 2))
+
+    assert builder.hankel.backend.available_orders() == (0, 2)
+    assert builder.hankel.backend.radial_weight_method == "gradient"
+    np.testing.assert_array_equal(builder.k[[0, -1]], expected.backend.k[2][[0, -1]])
+    pk = np.exp(-(builder.k**2))
+    for order in (0, 2):
+        actual_projection = builder.hankel.projected_covariance(
+            builder.k, pk, pk, order=order, r_bins=builder.rp_bin_edges
+        )
+        expected_projection = expected.projected_covariance(
+            builder.k, pk, pk, order=order, r_bins=builder.rp_bin_edges
+        )
+        np.testing.assert_array_equal(actual_projection[0], expected_projection[0])
+        np.testing.assert_array_equal(actual_projection[1], expected_projection[1])
+    assert config == {**options, "orders": {"gg": 0, "cross": 0}}
+
+
+@pytest.mark.parametrize("prebuilt", [False, True])
+def test_covariance_levin_uses_supplied_grid(covariance_inputs, prebuilt):
+    """Levin accepts solver options and uses the builder's sampling grid."""
+    k = np.geomspace(0.005, 12.0, 64)
+    config = {"backend": "levin", "rel_acc": 1e-6, "radial_weight_method": "gradient"}
+    hankel = HankelTransform(**config) if prebuilt else config
+    builder = Covariance(**covariance_inputs, k=k, hankel=hankel)
+
+    if prebuilt:
+        assert builder.hankel is hankel
+    assert builder.hankel.backend_name == "levin"
+    assert builder.hankel.backend.rel_acc == 1e-6
+    assert builder.hankel.backend.radial_weight_method == "gradient"
+    np.testing.assert_array_equal(builder.k, k)
+    result = builder.gg_covariance_for_pair(
+        0,
+        0,
+        ingredients={
+            "pk_gg": np.exp(-(k**2)),
+            "delta_pi_gg": 10.0,
+            "shot_noise": 0.1,
+            "volume": 1000.0,
+        },
+    )
+    np.testing.assert_allclose(result["r_gg"], [np.sqrt(2.0)])
+    covariance = result["cov_gg_gg"]
+    assert covariance.shape == (1, 1)
+    assert np.isfinite(covariance[0, 0]) and covariance[0, 0] > 0.0
+
+
+def test_covariance_rejects_prebuilt_matrix_missing_order(covariance_inputs):
+    """A prebuilt matrix transform must cover the requested covariance orders."""
+    hankel = HankelTransform(backend="matrix_direct", n_k=8, n_r=8, orders=(0,))
+
+    with pytest.raises(ValueError, match="Order 2 was not precomputed"):
+        Covariance(**covariance_inputs, hankel=hankel)
+
+
+def test_covariance_rejects_invalid_levin_option(covariance_inputs):
+    """Constructor errors expose invalid backend options."""
+    with pytest.raises(TypeError, match="rel_ac"):
+        Covariance(**covariance_inputs, hankel={"backend": "levin", "rel_ac": 1e-6})
 
 
 @pytest.mark.parametrize("density", [1e-4, 3e-4, 5e-4])

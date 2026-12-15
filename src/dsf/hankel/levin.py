@@ -6,7 +6,7 @@ Hankel transforms.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Literal
@@ -78,7 +78,8 @@ class HankelLevin(HankelBase):
 
     Uses the Levin method implemented by pylevin for Hankel transforms.
     Supports projected correlations from one spectrum and covariance
-    projections from two spectra.
+    projections from two spectra. Levin evaluates orders zero and two
+    on the supplied Fourier grid.
 
     See the pylevin API for more information on the arguments.
 
@@ -91,12 +92,6 @@ class HankelLevin(HankelBase):
         rel_acc: Relative accuracy for the Levin method.
         super_accurate: Use pylevin's super accurate mode (boost vs GSL).
 
-        r_min: Matrix grid setting accepted for covariance builder compatibility.
-        r_max: Matrix grid setting accepted for covariance builder compatibility.
-        k_min: Matrix grid setting accepted for covariance builder compatibility.
-        k_max: Matrix grid setting accepted for covariance builder compatibility.
-        orders: Matrix grid setting accepted for covariance builder compatibility.
-            Levin evaluates orders zero and two on the supplied Fourier grid.
         radial_weight_method: Radial bin weights: ``voronoi`` (default),
             ``gradient``, or ``polynomial``.
     """
@@ -112,12 +107,7 @@ class HankelLevin(HankelBase):
         n_bisec_max: int = 32,
         rel_acc: float = 1e-5,
         super_accurate: bool = False,
-        r_min: float | None = None,
-        r_max: float | None = None,
-        k_min: float | None = None,
-        k_max: float | None = None,
         radial_weight_method: RadialWeightMethod | None = None,
-        orders: Iterable[float | int] | None = None,
     ) -> None:
         """Initialize the Levin Hankel transform."""
         self.logx = logx

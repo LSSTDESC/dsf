@@ -38,6 +38,8 @@ class HankelMatrixDirect(_MatrixHankelBase):
             ``gradient``, or ``polynomial``.
     """
 
+    _covariance_grid_defaults = {"n_r": 3000, "n_k": 3000}
+
     def __init__(
         self,
         r_min: float = 0.1,

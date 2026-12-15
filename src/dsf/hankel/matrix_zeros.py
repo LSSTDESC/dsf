@@ -50,6 +50,12 @@ class HankelMatrixZeros(_MatrixHankelBase):
             ``gradient``, or ``polynomial``.
     """
 
+    _covariance_grid_defaults = {
+        "n_zeros": 28000,
+        "n_zeros_step": 1000,
+        "max_iterations": 1000,
+    }
+
     def __init__(
         self,
         r_min: float = 0.1,

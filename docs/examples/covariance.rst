@@ -98,6 +98,10 @@ The numerical Hankel configuration is restricted to the radial
 range required by this example.
 Numerical convergence should be checked for the intended analysis.
 
+The default backend is ``matrix_zeros``. To use direct matrix
+integration, pass ``hankel={"backend": "matrix_direct"}``. To
+use Levin integration, pass ``hankel={"backend": "levin"}``.
+
 Tomographic covariance
 ----------------------
 

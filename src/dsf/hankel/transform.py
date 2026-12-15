@@ -46,6 +46,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from dsf.hankel.base import HankelBase
 from dsf.hankel.fftlog import HankelFFTLog
 from dsf.hankel.levin import HankelLevin
 from dsf.hankel.matrix_direct import (
@@ -64,6 +65,15 @@ _BACKENDS = {
     "matrix_direct": HankelMatrixDirect,
     "levin": HankelLevin,
 }
+
+
+def _get_backend_class(backend: HankelBackend) -> type[HankelBase]:
+    """Resolve a registered backend or report the available names."""
+    try:
+        return _BACKENDS[backend]
+    except KeyError as e:
+        valid = "', '".join(_BACKENDS)
+        raise ValueError(f"Unsupported backend '{backend}'. Use one of: '{valid}'.") from e
 
 
 class HankelTransform:
@@ -85,14 +95,34 @@ class HankelTransform:
         Raises:
             ValueError: If the backend is unsupported.
         """
-        try:
-            backend_class = _BACKENDS[backend]
-        except KeyError as e:
-            valid = "', '".join(_BACKENDS)
-            raise ValueError(f"Unsupported backend '{backend}'. Use one of: '{valid}'.") from e
-
         self.backend_name = backend
-        self.backend = backend_class(**kwargs)
+        self.backend = _get_backend_class(backend)(**kwargs)
+
+    @classmethod
+    def for_covariance(
+        cls,
+        *,
+        k: FloatArray,
+        orders: tuple[float | int, ...],
+        backend: HankelBackend = "matrix_zeros",
+        **kwargs: Any,
+    ) -> HankelTransform:
+        """Construct a transform using the backend's covariance defaults.
+
+        Args:
+            k: Fourier sampling grid for the covariance spectra.
+            orders: Bessel orders required by the covariance projections.
+            backend: Numerical transform backend.
+            **kwargs: Backend constructor options overriding its defaults.
+        """
+        options = _get_backend_class(backend)._covariance_options(k, orders, kwargs)
+        return cls(backend=backend, **options)
+
+    def prepare_covariance_grid(
+        self, k: FloatArray, *, orders: tuple[float | int, ...]
+    ) -> FloatArray:
+        """Return the Fourier sampling grid required by the configured backend."""
+        return self.backend.prepare_covariance_grid(k, orders=orders)
 
     def projected_correlation(
         self,

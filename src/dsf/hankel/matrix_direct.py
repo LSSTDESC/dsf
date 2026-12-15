@@ -1,8 +1,7 @@
 """Direct matrix Hankel transforms for projected radial statistics.
 
 Uses logarithmically spaced Fourier and radial grids with trapezoidal
-quadrature in log wavenumber. Inherits the matrix projection interface
-from HankelMatrixZeros.
+quadrature in log wavenumber.
 """
 
 from __future__ import annotations
@@ -11,22 +10,13 @@ from collections.abc import Iterable
 
 import numpy as np
 
-from dsf.hankel.hankel_utils import (
-    RadialWeightMethod,
-    _validate_radial_weight_method,
-)
-from dsf.hankel.matrix_zeros import (
-    HankelMatrixZeros,
-)
+from dsf.hankel._matrix_base import _MatrixHankelBase
+from dsf.hankel.hankel_utils import RadialWeightMethod
 from dsf.utils.types import FloatArray
-from dsf.utils.validators import (
-    is_positive_integer,
-    validate_nonnegative_scalar,
-    validate_positive_scalar,
-)
+from dsf.utils.validators import is_positive_integer, validate_nonnegative_scalar
 
 
-class HankelMatrixDirect(HankelMatrixZeros):
+class HankelMatrixDirect(_MatrixHankelBase):
     r"""Project Fourier-space spectra into radial statistics.
 
     Uses logarithmic Fourier and radial grids with trapezoidal quadrature.
@@ -60,41 +50,26 @@ class HankelMatrixDirect(HankelMatrixZeros):
         radial_weight_method: RadialWeightMethod = "voronoi",
     ) -> None:
         """Initialize the direct matrix transform and precompute its grids."""
-        self.r_min = float(r_min)
-        self.r_max = float(r_max)
-        self.k_min = float(k_min)
-        self.k_max = float(k_max)
         self.n_r = n_r
         self.n_k = n_k
-
-        self.orders = tuple(orders)
-        _validate_radial_weight_method(radial_weight_method)
-        self.radial_weight_method = radial_weight_method
-
-        self._validate_init_inputs()
-        self._init_cache()
-        self._build_all_grids()
+        super().__init__(
+            r_min=r_min,
+            r_max=r_max,
+            k_min=k_min,
+            k_max=k_max,
+            orders=orders,
+            radial_weight_method=radial_weight_method,
+        )
 
     def _init_cache(self) -> None:
         """Initialize storage for precomputed Hankel grids."""
-        self.k: dict[float | int, FloatArray] = {}
-        self.r: dict[float | int, FloatArray] = {}
-        self.j: dict[float | int, FloatArray] = {}
-        self._annular_kernels: dict[float | int, tuple[FloatArray, FloatArray]] = {}
+        super()._init_cache()
         self.j_t: dict[float | int, FloatArray] = {}
         self.weights: dict[float | int, FloatArray] = {}
 
     def _validate_init_inputs(self) -> None:
         """Validate the radial and Fourier ranges used by the transform."""
-        validate_positive_scalar(self.r_min, "r_min")
-        validate_positive_scalar(self.r_max, "r_max")
-        validate_positive_scalar(self.k_min, "k_min")
-        validate_positive_scalar(self.k_max, "k_max")
-
-        if self.r_max <= self.r_min:
-            raise ValueError("r_max must be larger than r_min.")
-        if self.k_max <= self.k_min:
-            raise ValueError("k_max must be larger than k_min.")
+        self._validate_grid_ranges()
         if self.n_r < 2:
             raise ValueError("n_r must be at least 2.")
         if not is_positive_integer(self.n_r):
@@ -125,12 +100,8 @@ class HankelMatrixDirect(HankelMatrixZeros):
         weight = k**2 * dlnk / (2.0 * np.pi)
 
         r = np.geomspace(self.r_min, self.r_max, self.n_r)
-        self.j.pop(order, None)
         self.j_t.pop(order, None)
-        self._annular_kernels.pop(order, None)
-
-        self.k[order] = k
-        self.r[order] = r
+        self._set_grid(order, k, r)
         self.weights[order] = weight
 
     def _covariance_fourier_weights(
@@ -159,13 +130,7 @@ class HankelMatrixDirect(HankelMatrixZeros):
             ValueError: If the spectra have incompatible shapes or their
                 number is not one or two.
         """
-        self._check_order(order)
-
-        product = np.ones_like(self.k[order])
-        for spectrum in spectra:
-            if spectrum.shape != self.k[order].shape:
-                raise ValueError("Each spectrum must be evaluated on the internal k grid.")
-            product *= spectrum
+        product = self._multiply_spectra(spectra, order)
 
         weight = self.weights[order]
         j = self._get_pointwise_kernel(order)

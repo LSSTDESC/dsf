@@ -11,7 +11,6 @@ from typing import Any
 
 import numpy as np
 
-from dsf.hankel.matrix_zeros import HankelMatrixZeros
 from dsf.hankel.transform import HankelTransform
 from dsf.utils.types import ArrayLike, FloatArray
 from dsf.utils.validators import (
@@ -111,15 +110,14 @@ def _use_analytical_binning(
         analytical_binning: Whether analytical binning is requested.
 
     Returns:
-        Whether the matrix zeros backend can perform analytical
-        annular projection for the requested Bessel order.
+        Whether the backend can perform analytical annular projection
+        for the requested Bessel order.
     """
-    return (
-        analytical_binning
-        and rp_bin_edges is not None
-        and order in (0, 2)
-        and isinstance(hankel.backend, HankelMatrixZeros)
-    )
+    if not analytical_binning or rp_bin_edges is None:
+        return False
+
+    supports_binning = getattr(hankel.backend, "supports_analytical_binning", None)
+    return supports_binning is not None and supports_binning(order)
 
 
 def _project_covariance(

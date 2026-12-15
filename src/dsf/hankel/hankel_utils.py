@@ -15,14 +15,18 @@ from derivkit.derivatives.local_polynomial_derivative.fit import (
 from scipy.optimize import brentq
 from scipy.special import j0, j1, jn_zeros, jv
 
-from dsf.utils.types import FloatArray
+from dsf.utils.types import ArrayLike, FloatArray
 from dsf.utils.validators import (
     as_1d_float_array,
     is_non_negative_integer,
     is_positive_integer,
+    validate_interpolation_within_bounds,
     validate_nonnegative_scalar,
     validate_positive_strictly_increasing_1d_array,
+    validate_strictly_increasing,
 )
+
+_ANNULAR_BESSEL_ORDERS = (0, 2)
 
 __all__ = [
     "bessel_zeros",
@@ -116,7 +120,7 @@ def bin_averaged_bessel(
     Returns:
         Annular kernels of shape (n_bins, n_k).
     """
-    if order not in (0, 2):
+    if order not in _ANNULAR_BESSEL_ORDERS:
         raise ValueError("Bin-averaged Bessel kernels support orders 0 and 2.")
 
     k = as_1d_float_array(k, "k")
@@ -340,6 +344,41 @@ def _outer_product(values: FloatArray, ndim: int) -> FloatArray:
         result = np.multiply.outer(result, values)
 
     return result
+
+
+def _bin_radial_matrix(
+    r: ArrayLike,
+    matrix: FloatArray,
+    r_bins: ArrayLike,
+    *,
+    radial_weight_method: RadialWeightMethod,
+) -> tuple[FloatArray, FloatArray]:
+    """Validate sampled radial data and average it in annular bins."""
+    r_arr = as_1d_float_array(r, "r")
+    r_bins_arr = as_1d_float_array(r_bins, "r_bins")
+    matrix_arr = np.asarray(matrix, dtype=float)
+
+    validate_strictly_increasing(r_arr, "r")
+    validate_strictly_increasing(r_bins_arr, "r_bins")
+    validate_interpolation_within_bounds(r_bins_arr, r_arr, "r_bins")
+
+    if np.any(r_bins_arr <= 0.0):
+        raise ValueError("r_bins must contain only positive values.")
+    if matrix_arr.ndim == 0:
+        raise ValueError("matrix must have at least one dimension.")
+    if np.any(~np.isfinite(matrix_arr)):
+        raise ValueError("matrix must contain only finite values.")
+
+    expected_shape = tuple([r_arr.size] * matrix_arr.ndim)
+    if matrix_arr.shape != expected_shape:
+        raise ValueError(f"matrix shape must be {expected_shape}. Got {matrix_arr.shape}.")
+
+    return compute_bin_radial_matrix(
+        r_arr,
+        matrix_arr,
+        r_bins_arr,
+        radial_weight_method=radial_weight_method,
+    )
 
 
 def compute_bin_radial_matrix(

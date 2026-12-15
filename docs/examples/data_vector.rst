@@ -658,6 +658,22 @@ direct access to the projected gravitational profile.
 
 The projection uses a second-order Hankel transform.
 A custom projection wavenumber grid can be supplied through ``k``.
+Both ``Projection`` and ``DataVector`` use ``fftlog`` by default. To use
+direct matrix quadrature, pass a backend configuration to either constructor.
+
+.. code-block:: python
+
+   hankel = {
+       "backend": "matrix_direct",
+       "r_min": 0.1,
+       "r_max": 100.0,
+       "n_r": 512,
+       "n_k": 1024,
+   }
+   calculator = DataVector(pk2d=spectra["pk_deltasigma"], hankel=hankel)
+
+Set the matrix backend's radial bounds to cover the requested radii.
+You can also pass an existing ``HankelTransform`` configured for order two.
 
 See :doc:`hankel` for numerical transform methods and
 :doc:`../theory/data_vector` for the theoretical formulation.

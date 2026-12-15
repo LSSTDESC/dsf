@@ -374,8 +374,8 @@ def gm_lensing_window(
     chi_lens = chi_lens[active]
     lens_weights = lens_weights[active]
 
-    source_average = np.zeros_like(z_interp)
     batch_size = 256
+    h_ref = resolve_h(cosmo, h_ref)
 
     if cosmo.omega_x(1, "curvature") == 0:
         source_average = _sigma_crit_inv_avg_flat_cosmology(
@@ -385,7 +385,7 @@ def gm_lensing_window(
             source_weights,
             chi_source,
             chi_interp,
-            h_ref=resolve_h(cosmo, h_ref),
+            h_ref=h_ref,
         )
     else:
         source_average = _sigma_crit_inv_avg_general_cosmology(
@@ -393,7 +393,7 @@ def gm_lensing_window(
             z_interp,
             z_source_arr,
             source_weights,
-            h_ref=resolve_h(cosmo, h_ref),
+            h_ref=h_ref,
             batch_size=batch_size,
         )
 

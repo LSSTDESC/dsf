@@ -428,8 +428,7 @@ def _sigma_crit_inv_avg_general_cosmology(
     h_ref: float,
     batch_size: int = 256,
 ) -> FloatArray:
-    """Compute the source-averaged inverse critical surface density
-    for a general cosmology.
+    """Compute source-averaged inverse critical surface density.
 
     Args:
         cosmo: CCL cosmology.
@@ -469,8 +468,7 @@ def _sigma_crit_inv_avg_flat_cosmology(
     chi_interp: FloatArray,
     h_ref: float,
 ) -> FloatArray:
-    """Compute the source-averaged inverse critical surface density
-    for a flat cosmology.
+    """Compute flat cosmology source-averaged inverse critical surface density.
 
     Args:
         cosmo: CCL cosmology.

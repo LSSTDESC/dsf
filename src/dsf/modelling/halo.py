@@ -26,6 +26,8 @@ def halo_power_spectra(
     matter_profile: ccl.halos.HaloProfile,
     galaxy_2pt: ccl.halos.Profile2pt,
     p_of_k_a: ccl.Pk2D | str | None = None,
+    compute_gm: bool = True,
+    compute_gg: bool = True,
 ) -> dict[str, ccl.Pk2D]:
     """Compute galaxy-matter and galaxy-galaxy halo model spectra.
 
@@ -39,6 +41,8 @@ def halo_power_spectra(
         galaxy_2pt: Galaxy two-point occupation model.
         p_of_k_a: Matter spectrum for the two-halo term.
             If None, use the CCL default.
+        compute_gm: If True, compute the galaxy-matter spectrum.
+        compute_gg: If True, compute the galaxy-galaxy spectrum.
 
     Returns:
         Spectra indexed by:
@@ -53,30 +57,38 @@ def halo_power_spectra(
     """
     k_arr, a_arr = validate_pk2d_grids(k_array, a_array)
 
-    pk_gm = ccl.halos.halomod_Pk2D(
-        cosmo,
-        hmc,
-        galaxy_profile,
-        prof2=matter_profile,
-        lk_arr=np.log(k_arr),
-        a_arr=a_arr,
-        p_of_k_a=p_of_k_a,
-    )
+    if compute_gm:
+        pk_gm = ccl.halos.halomod_Pk2D(
+            cosmo,
+            hmc,
+            galaxy_profile,
+            prof2=matter_profile,
+            lk_arr=np.log(k_arr),
+            a_arr=a_arr,
+            p_of_k_a=p_of_k_a,
+        )
 
-    pk_gg = ccl.halos.halomod_Pk2D(
-        cosmo,
-        hmc,
-        galaxy_profile,
-        prof_2pt=galaxy_2pt,
-        lk_arr=np.log(k_arr),
-        a_arr=a_arr,
-        p_of_k_a=p_of_k_a,
-    )
+        rho_m = cosmo.rho_x(1.0, "matter", is_comoving=True)
+        pk_deltasigma = rho_m * pk_gm
+    else:
+        pk_gm = None
+        pk_deltasigma = None
 
-    rho_m = cosmo.rho_x(1.0, "matter", is_comoving=True)
+    if compute_gg:
+        pk_gg = ccl.halos.halomod_Pk2D(
+            cosmo,
+            hmc,
+            galaxy_profile,
+            prof_2pt=galaxy_2pt,
+            lk_arr=np.log(k_arr),
+            a_arr=a_arr,
+            p_of_k_a=p_of_k_a,
+        )
+    else:
+        pk_gg = None
 
     return {
-        "pk_deltasigma": rho_m * pk_gm,
+        "pk_deltasigma": pk_deltasigma,
         "pk_gm": pk_gm,
         "pk_gg": pk_gg,
     }

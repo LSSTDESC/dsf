@@ -13,12 +13,14 @@ dimensionless Hubble parameter, :math:`h_{\rm ref}`.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from threading import Lock
 from typing import Any
 
 import numpy as np
 import pyccl as ccl
 from numpy.typing import NDArray
 
+from dsf.hankel.transform import HankelTransform
 from dsf.lensing.pair_weights import (
     lens_pair_geometry,
     pair_weighted_delta_sigma,
@@ -65,6 +67,8 @@ class DataVector:
     intrinsic alignments, and lens magnification when configured.
     """
 
+    _hankel_init_lock = Lock()
+
     def __init__(
         self,
         pk2d_func: Callable[..., ccl.Pk2D] | None = None,
@@ -74,6 +78,7 @@ class DataVector:
         pk_gi: ccl.Pk2D | None = None,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
+        hankel: Mapping[str, Any] | HankelTransform | None = None,
     ) -> None:
         r"""Initialize the data vector calculator.
 
@@ -90,6 +95,12 @@ class DataVector:
             taper: Whether to taper spectra before radial projection.
             taper_kwargs: Spectrum taper settings, with wavenumber
                 limits in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+            hankel: Backend configuration or an existing Hankel transform
+                for gravitational and galaxy-intrinsic projections.
+                The transform is resolved on the first projection and
+                reused across calls. Defaults to ``fftlog``.
+                Omitted ``matrix_direct`` bounds come from the first
+                projection's ``k``.
 
         Raises:
             ValueError: If the modelling inputs are incompatible.
@@ -102,6 +113,7 @@ class DataVector:
 
         self.taper = taper
         self.taper_kwargs = dict(taper_kwargs or {})
+        self.hankel = dict(hankel) if isinstance(hankel, Mapping) else hankel
         self.pk_gi = pk_gi
         self.model = model
         self.pk2d = pk2d
@@ -133,6 +145,8 @@ class DataVector:
                 cosmo,
                 h_ref=h_ref,
                 **parameters,
+                compute_gm=True,
+                compute_gg=False,
             )["pk_deltasigma"]
 
         if self.pk2d is not None:
@@ -141,6 +155,18 @@ class DataVector:
             return self.pk2d
 
         return self.pk2d_func(cosmo=cosmo, **parameters)
+
+    def _make_projection(self, pk2d: ccl.Pk2D, k: NDArray[np.float64] | None) -> Projection:
+        """Build a spectrum projection and reuse the first projection's transform."""
+        options = dict(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
+        if isinstance(self.hankel, HankelTransform):
+            return Projection(hankel=self.hankel, **options)
+
+        # Concurrent first calls must share the same transform and default bounds.
+        with self._hankel_init_lock:
+            projection = Projection(hankel=self.hankel, **options)
+            self.hankel = projection.hankel
+        return projection
 
     def _delta_sigma_from_profile(
         self,
@@ -231,7 +257,7 @@ class DataVector:
             parameters = {**pk2d_kwargs, **parameters}
 
         pk2d = self._power_spectrum(cosmo, h_ref=h_ref, **parameters)
-        profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
+        profile = self._make_projection(pk2d, k)
 
         return self._delta_sigma_from_profile(
             profile=profile,
@@ -324,7 +350,7 @@ class DataVector:
 
         if profile is None:
             pk2d = self._power_spectrum(cosmo, h_ref=h_ref, **parameters)
-            profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
+            profile = self._make_projection(pk2d, k)
 
         delta_sigma_arr = np.zeros((z_use.size, r_arr.size), dtype=float)
 
@@ -594,6 +620,8 @@ class DataVector:
                     h_ref=h_ref,
                     unit_ia=ia is not None,
                     **parameters,
+                    compute_gm=True,
+                    compute_gg=False,
                 )
             pk2d = spectra["pk_deltasigma"]
             pk_gi = spectra.get("pk_gi")
@@ -610,7 +638,7 @@ class DataVector:
             )
             pk_gi = self.pk_gi
 
-        profile = Projection(pk2d=pk2d, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs)
+        profile = self._make_projection(pk2d, k)
 
         profiles = np.zeros(
             (lens_z.size, r_arr.size),
@@ -657,9 +685,7 @@ class DataVector:
             )
 
             if np.any(intrinsic_active):
-                ia_profile = Projection(
-                    pk2d=pk_gi, k=k, taper=self.taper, taper_kwargs=self.taper_kwargs
-                )
+                ia_profile = self._make_projection(pk_gi, k)
 
                 a_ia = redshift_to_scale_factor(lens_z[intrinsic_active])
 

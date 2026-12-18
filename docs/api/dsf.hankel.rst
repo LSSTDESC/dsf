@@ -10,6 +10,7 @@ Submodules
    dsf.hankel.base
    dsf.hankel.fftlog
    dsf.hankel.hankel_utils
+   dsf.hankel.levin
    dsf.hankel.matrix_direct
    dsf.hankel.matrix_zeros
    dsf.hankel.transform

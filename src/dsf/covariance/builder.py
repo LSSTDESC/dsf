@@ -108,7 +108,8 @@ class Covariance:
             hankel: Hankel configuration or an existing transform instance.
                 Configuration options include ``orders``, ``taper``,
                 ``taper_kwargs``, ``analytical_binning``, and
-                ``analytical_noise``.
+                ``analytical_noise``. Other options select and configure
+                the backend.
             pair_weighted_noise: Use pair weighting for the independent-pair
                 shape noise contribution instead of the effective distance
                 and critical surface density approximation.
@@ -233,13 +234,7 @@ class Covariance:
         )
 
         if isinstance(self.hankel, HankelTransform):
-            backend = self.hankel.backend
-            if hasattr(backend, "k") and isinstance(backend.k, dict):
-                k_min = min(float(grid[0]) for grid in backend.k.values())
-                k_max = max(float(grid[-1]) for grid in backend.k.values())
-
-                if self.k[0] > k_min or self.k[-1] < k_max:
-                    self.k = np.unique(np.concatenate((self.k, [k_min, k_max])))
+            self.k = self.hankel.prepare_covariance_grid(self.k, orders=self._hankel_orders)
 
     def covariance_for_pair(
         self,
@@ -934,6 +929,11 @@ class Covariance:
             "z_center": lens["z_center"],
         }
 
+    @property
+    def _hankel_orders(self) -> tuple[int, ...]:
+        """Return the distinct Bessel orders used by the covariance blocks."""
+        return tuple(sorted({self.order_gm, self.order_gg, self.order_cross}))
+
     def hankel_transform(
         self,
         hankel_kwargs: Mapping[str, Any] | None = None,
@@ -947,25 +947,8 @@ class Covariance:
             Transform configured for the required covariance Bessel orders.
         """
         kwargs = {} if hankel_kwargs is None else dict(hankel_kwargs)
-
-        kwargs.setdefault("backend", "matrix_zeros")
-        kwargs.setdefault("r_min", 0.6)
-        kwargs.setdefault("r_max", 110.0)
-        kwargs.setdefault("k_min", float(self.k[0]))
-        kwargs.setdefault("k_max", float(self.k[-1]))
-        kwargs.setdefault("radial_weight_method", "voronoi")
-        kwargs["orders"] = tuple(sorted({self.order_gm, self.order_gg, self.order_cross}))
-        if kwargs["backend"] == "matrix_direct":
-            kwargs.setdefault("n_r", 3000)
-            kwargs.setdefault("n_k", 3000)
-        elif kwargs["backend"] == "matrix_zeros":
-            kwargs.setdefault("n_zeros", 28000)
-            kwargs.setdefault("n_zeros_step", 1000)
-            kwargs.setdefault("prune_r", 0)
-            kwargs.setdefault("verbose", False)
-            kwargs.setdefault("max_iterations", 1000)
-
-        return HankelTransform(**kwargs)
+        kwargs.pop("orders", None)
+        return HankelTransform.for_covariance(k=self.k, orders=self._hankel_orders, **kwargs)
 
     def selected_pairs(
         self,

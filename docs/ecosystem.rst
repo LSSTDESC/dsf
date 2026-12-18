@@ -35,6 +35,15 @@ Cosmological modelling
    halo-model calculations, and other cosmological quantities
    used in DSF predictions.
 
+Numerical integration
+~~~~~~~~~~~~~~~~~~~~~~
+
+`pylevin <https://github.com/rreischke/levin_bessel>`_
+   A Python package for numerical integration of oscillatory
+   functions using the Levin method. DSF includes a pylevin
+   backend for its 1D and 2D Hankel transforms. See
+   :cite:t:`Reischke2025` for more details.
+
 Survey tomography
 ~~~~~~~~~~~~~~~~~
 

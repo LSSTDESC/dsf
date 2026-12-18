@@ -8,6 +8,29 @@ from dsf.hankel.transform import HankelTransform
 from dsf.utils.integrators import trapezoid_integral
 
 
+def _direct_projected_correlation(ell, c_ell, theta):
+    """Integrate the order-two projected correlation on the supplied Fourier grid."""
+    bessel_kernel = jv(2, ell[:, None] * theta[None, :])
+    return trapezoid_integral(
+        (ell * c_ell)[:, None] * bessel_kernel,
+        ell,
+        axis=0,
+    ) / (2 * np.pi)
+
+
+def _direct_projected_covariance(ell, c_ell, r):
+    """Integrate the product of two order-two Bessel kernels."""
+    bessel_kernel = jv(2, ell[:, None] * r[None, :])
+    covariance = np.empty((r.size, r.size))
+    for i in range(r.size):
+        covariance[i] = trapezoid_integral(
+            (ell * c_ell**2 * bessel_kernel[:, i])[:, None] * bessel_kernel,
+            ell,
+            axis=0,
+        ) / (2 * np.pi)
+    return covariance
+
+
 def test_hankel_spherical_fftlog_matches_ccl():
     """Tests that fftlog hankel_spherical agrees with the CCL transform."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -28,6 +51,25 @@ def test_hankel_spherical_fftlog_matches_ccl():
     assert np.allclose(xi_dsf, xi_ccl, rtol=0.005, atol=0)
 
 
+def test_hankel_spherical_levin_matches_ccl():
+    """Tests that the pylevin spherical correlation agrees with the CCL transform."""
+    cosmo = ccl.cosmology.CosmologyVanillaLCDM()
+
+    k_arr = np.geomspace(1.0e-5, 1.0e5, 1000)
+    r_arr = np.geomspace(0.1, 100, 100)
+    a = 1 / (1 + 0.3)
+
+    ht_levin = HankelTransform(backend="levin")
+    _, xi_dsf = ht_levin.spherical_correlation_interpolated(
+        r_arr,
+        k_pk=k_arr,
+        pk=cosmo.nonlin_matter_power(k_arr, a),
+    )
+    xi_ccl = ccl.correlation_3d(cosmo, r=r_arr, a=a, p_of_k_a=cosmo.get_nonlin_power())
+
+    np.testing.assert_allclose(xi_dsf, xi_ccl, rtol=0.005, atol=0)
+
+
 def test_hankel_projected_fftlog_matches_direct_integration():
     """Tests that fftlog hankel_projected agrees with direct Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -36,12 +78,7 @@ def test_hankel_projected_fftlog_matches_direct_integration():
     theta_arr = np.radians(np.geomspace(0.1, 100, 100))
     c_ell_arr = cosmo.nonlin_power(ell_arr, 1)
 
-    bessel_kernel = jv(2, ell_arr[:, None] * theta_arr[None, :]) * ell_arr[:, None]
-    direct_integ_result = trapezoid_integral(
-        bessel_kernel * c_ell_arr[:, None],
-        ell_arr,
-        axis=0,
-    ) / (2 * np.pi)
+    direct_integ_result = _direct_projected_correlation(ell_arr, c_ell_arr, theta_arr)
 
     ht_fft = HankelTransform(backend="fftlog")
     _, dsf_result = ht_fft.projected_correlation_interpolated(
@@ -55,6 +92,57 @@ def test_hankel_projected_fftlog_matches_direct_integration():
     assert np.allclose(dsf_result, direct_integ_result, rtol=0.005, atol=0)
 
 
+def test_hankel_projected_levin_matches_direct_integration():
+    """Tests that the pylevin projected correlation agrees with direct Bessel integration."""
+    cosmo = ccl.cosmology.CosmologyVanillaLCDM()
+
+    ell_arr = np.geomspace(1e-6, 1e6, 30000)
+    theta_arr = np.radians(np.geomspace(0.1, 100, 100))
+    c_ell_arr = cosmo.nonlin_power(ell_arr, 1)
+    direct_integ_result = _direct_projected_correlation(ell_arr, c_ell_arr, theta_arr)
+
+    # Levin's native output grid has one radius per input multipole.
+    ell_levin = np.geomspace(ell_arr[0], ell_arr[-1], 1000)
+    ht_levin = HankelTransform(backend="levin")
+    _, dsf_result = ht_levin.projected_correlation_interpolated(
+        theta_arr,
+        radial_input=ell_levin,
+        spectrum=cosmo.nonlin_power(ell_levin, 1),
+        order=2,
+    )
+
+    np.testing.assert_allclose(dsf_result, direct_integ_result, rtol=0.005, atol=0)
+
+
+def test_hankel_projected_covariance_levin_matches_direct_integration():
+    """Tests that the pylevin covariance agrees with direct 2D Bessel integration."""
+    cosmo = ccl.cosmology.CosmologyVanillaLCDM()
+
+    ell_arr = np.geomspace(1e-6, 1e6, 30000)
+    c_ell_arr = cosmo.nonlin_power(ell_arr, 1)
+    theta_min, theta_max = np.radians([3, 100])
+
+    # The pointwise matrix grows quadratically with the input grid size.
+    ell_levin = np.geomspace(8e-2, 1e3, 100)
+    c_ell_levin = cosmo.nonlin_power(ell_levin, 1)
+    ht_levin = HankelTransform(backend="levin")
+    r, dsf_result = ht_levin.projected_covariance(
+        k_pk=ell_levin,
+        pk1=c_ell_levin,
+        pk2=c_ell_levin,
+        order=2,
+    )
+
+    # Compare at native radii in the same angular range as the matrix benchmarks.
+    indices = np.flatnonzero((r >= theta_min) & (r <= theta_max))
+    assert indices.size > 1
+    direct_integ_result = _direct_projected_covariance(ell_arr, c_ell_arr, r[indices])
+
+    np.testing.assert_allclose(
+        dsf_result[np.ix_(indices, indices)], direct_integ_result, rtol=0.005, atol=0
+    )
+
+
 def test_hankel_projected_matrix_zeros_matches_direct_integration():
     """Tests that matrix_zeros hankel_projected agrees with direct Bessel integration."""
     cosmo = ccl.cosmology.CosmologyVanillaLCDM()
@@ -63,12 +151,7 @@ def test_hankel_projected_matrix_zeros_matches_direct_integration():
     theta_arr = np.radians(np.geomspace(3, 100, 100))
     c_ell_arr = cosmo.nonlin_power(ell_arr, 1)
 
-    bessel_kernel = jv(2, ell_arr[:, None] * theta_arr[None, :]) * ell_arr[:, None]
-    direct_integ_result = trapezoid_integral(
-        bessel_kernel * c_ell_arr[:, None],
-        ell_arr,
-        axis=0,
-    ) / (2 * np.pi)
+    direct_integ_result = _direct_projected_correlation(ell_arr, c_ell_arr, theta_arr)
 
     ht_matz = HankelTransform(
         backend="matrix_zeros",
@@ -126,15 +209,7 @@ def test_hankel_projected_covariance_matrix_zeros_matches_direct_integration():
 
     # Sample the native grid to avoid interpolation and keep the reference small.
     indices = np.unique(np.geomspace(1, r.size, 30).astype(int) - 1)
-    bessel_kernel = jv(2, ell_arr[:, None] * r[indices][None, :])
-    direct_integ_result = np.empty((indices.size, indices.size))
-    for i in range(indices.size):
-        # Cov(r_i, r_j) = integral ell d ell C_ell^2 J_2(ell r_i) J_2(ell r_j) / (2 pi).
-        direct_integ_result[i] = trapezoid_integral(
-            (ell_arr * c_ell_arr**2 * bessel_kernel[:, i])[:, None] * bessel_kernel,
-            ell_arr,
-            axis=0,
-        ) / (2 * np.pi)
+    direct_integ_result = _direct_projected_covariance(ell_arr, c_ell_arr, r[indices])
 
     assert np.allclose(
         dsf_result[np.ix_(indices, indices)], direct_integ_result, rtol=0.005, atol=0
@@ -149,12 +224,7 @@ def test_hankel_projected_matrix_direct_matches_direct_integration():
     theta_arr = np.radians(np.geomspace(3, 100, 100))
     c_ell_arr = cosmo.nonlin_power(ell_arr, 1)
 
-    bessel_kernel = jv(2, ell_arr[:, None] * theta_arr[None, :]) * ell_arr[:, None]
-    direct_integ_result = trapezoid_integral(
-        bessel_kernel * c_ell_arr[:, None],
-        ell_arr,
-        axis=0,
-    ) / (2 * np.pi)
+    direct_integ_result = _direct_projected_correlation(ell_arr, c_ell_arr, theta_arr)
 
     ht_matd = HankelTransform(
         backend="matrix_direct",
@@ -206,15 +276,7 @@ def test_hankel_projected_covariance_matrix_direct_matches_direct_integration():
 
     # Sample the native grid to avoid interpolation and keep the reference small.
     indices = np.unique(np.geomspace(1, r.size, 30).astype(int) - 1)
-    bessel_kernel = jv(2, ell_arr[:, None] * r[indices][None, :])
-    direct_integ_result = np.empty((indices.size, indices.size))
-    for i in range(indices.size):
-        # Cov(r_i, r_j) = integral ell d ell C_ell^2 J_2(ell r_i) J_2(ell r_j) / (2 pi).
-        direct_integ_result[i] = trapezoid_integral(
-            (ell_arr * c_ell_arr**2 * bessel_kernel[:, i])[:, None] * bessel_kernel,
-            ell_arr,
-            axis=0,
-        ) / (2 * np.pi)
+    direct_integ_result = _direct_projected_covariance(ell_arr, c_ell_arr, r[indices])
 
     assert np.allclose(
         dsf_result[np.ix_(indices, indices)], direct_integ_result, rtol=0.005, atol=0

@@ -10,6 +10,7 @@ from dsf.data_vector.calculator import (
     DataVector,
     stellar_point_mass_delta_sigma,
 )
+from dsf.hankel import levin
 from dsf.lensing.sigma_crit import _sigma_crit_inverse_grid
 
 
@@ -19,6 +20,7 @@ class DummyProfile:
     def __init__(self, pk2d, **kwargs):
         """Store the projection inputs."""
         self.pk2d = pk2d
+        self.hankel = kwargs.get("hankel")
         self.kwargs = kwargs
         self.calls = []
 
@@ -453,6 +455,33 @@ def test_delta_sigma_rebuilds_projection_between_calls(patch_delta_sigma):
         {"cosmo": {"h": 1.0}, "model": "first"},
         {"cosmo": {"h": 1.0}, "model": "second"},
     ]
+
+
+def test_delta_sigma_reuses_pylevin_calculator(monkeypatch):
+    """Reuse one pylevin calculator while evaluating different spectra on the same grid."""
+    pylevin_factory = levin.levin.pylevin
+    calculators = []
+
+    def record_calculator(*args, **kwargs):
+        """Record each pylevin calculator created by the backend."""
+        instance = pylevin_factory(*args, **kwargs)
+        calculators.append(instance)
+        return instance
+
+    def spectrum(k, a):
+        """Return a density-weighted Gaussian with scale-factor-dependent amplitude."""
+        return 1e12 * a * np.exp(-(k**2))
+
+    monkeypatch.setattr(levin.levin, "pylevin", record_calculator)
+    calc = DataVector(pk2d=spectrum, hankel={"backend": "levin"})
+    k = np.geomspace(1e-3, 15.0, 128)
+    r = np.array([0.5, 1.0, 2.0])
+
+    first = calc.delta_sigma(r, 0.5, {"h": 1.0}, k=k)
+    second = calc.delta_sigma(r, 1.0, {"h": 1.0}, k=k.copy())
+
+    assert len(calculators) == 1
+    np.testing.assert_allclose(second, 2.0 * first)
 
 
 def test_delta_sigma_lens_bin_builds_projection_once(patch_delta_sigma):
@@ -903,6 +932,8 @@ def test_datavector_uses_configured_model(patch_delta_sigma):
         cosmo,
         h_ref=1.0,
         log10Mmin_0=12.5,
+        compute_gm=True,
+        compute_gg=False,
     )
 
     np.testing.assert_allclose(result, np.ones(2))
@@ -1006,6 +1037,8 @@ def test_datavector_stacked_model_evaluated_once(
         stacking_cosmo,
         h_ref=stacking_cosmo["h"],
         unit_ia=False,
+        compute_gm=True,
+        compute_gg=False,
         f_c=0.8,
     )
 
@@ -1056,6 +1089,8 @@ def test_datavector_forwards_reference_h_to_model(
         cosmo,
         h_ref=h_ref,
         log10Mmin_0=12.5,
+        compute_gm=True,
+        compute_gg=False,
     )
 
     np.testing.assert_allclose(

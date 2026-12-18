@@ -4,6 +4,8 @@ import numpy as np
 import pytest
 
 from dsf.covariance.ingredients.geometry import (
+    _sigma_crit_inv_avg_flat_cosmology,
+    _sigma_crit_inv_avg_general_cosmology,
     delta_pi_from_window,
     delta_pi_gg_from_edges,
     delta_pi_gm_factors,
@@ -42,6 +44,102 @@ def redshift_distribution():
     nz = np.asarray([0.5, 1.0, 0.5], dtype=float)
 
     return z, nz
+
+
+@pytest.mark.parametrize("h_ref", [0.67, 1.0])
+@pytest.mark.parametrize("batch_size", [1, 4, 256])
+def test_sigma_crit_inv_avg_flat_matches_general(h_ref, batch_size):
+    """Tests agreement on irregular grids, including source-plane boundaries."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM()
+    z_source = np.array([0.0, 0.4, 0.9, 1.7])
+    z_interp = np.array([0.0, 0.1, 0.4, 0.6, 0.9, 1.2, 1.7, 2.0, 3.0])
+    weights = np.array([0.1, 0.2, 0.4, 0.3])
+    chi_source = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_source)) * h_ref
+    chi_interp = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_interp)) * h_ref
+
+    actual = _sigma_crit_inv_avg_flat_cosmology(
+        cosmo, z_interp, z_source, weights, chi_source, chi_interp, h_ref=h_ref
+    )
+    expected = _sigma_crit_inv_avg_general_cosmology(
+        cosmo, z_interp, z_source, weights, h_ref=h_ref, batch_size=batch_size
+    )
+
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-15)
+
+
+@pytest.mark.parametrize("omega_k", [-0.05, 0.05])
+def test_sigma_crit_inv_avg_flat_rejects_curved_cosmology(omega_k):
+    """Tests rejection of both open and closed cosmologies."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(Omega_k=omega_k)
+    z_interp = np.array([0.0, 0.3, 1.0])
+    z_source = np.array([0.0, 0.6, 1.0])
+    chi_source = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_source))
+    chi_interp = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_interp))
+
+    with pytest.raises(ValueError, match="only valid for a flat cosmology"):
+        _sigma_crit_inv_avg_flat_cosmology(
+            cosmo,
+            z_interp,
+            z_source,
+            np.ones(3) / 3.0,
+            chi_source,
+            chi_interp,
+            h_ref=1.0,
+        )
+
+
+@pytest.mark.parametrize(
+    ("helper", "omega_k"),
+    [
+        (_sigma_crit_inv_avg_flat_cosmology, 0.0),
+        (_sigma_crit_inv_avg_general_cosmology, 0.0),
+        (_sigma_crit_inv_avg_general_cosmology, -0.05),
+        (_sigma_crit_inv_avg_general_cosmology, 0.05),
+    ],
+)
+def test_sigma_crit_inv_avg_physical_outputs_and_preserves_inputs(helper, omega_k):
+    """Tests shape, support, units, and a single-plane CCL reference."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(Omega_k=omega_k)
+    h_ref = 0.8
+    z_interp = np.array([0.0, 0.2, 0.7, 1.0, 1.5])
+    z_source = np.array([0.0, 0.7, 1.0])
+    weights = np.array([0.0, 1.0, 0.0])
+    chi_source = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_source)) * h_ref
+    chi_interp = ccl.comoving_radial_distance(cosmo, 1.0 / (1.0 + z_interp)) * h_ref
+    arrays = (z_interp, z_source, weights, chi_source, chi_interp)
+    originals = tuple(array.copy() for array in arrays)
+    kwargs = {"h_ref": h_ref}
+    if helper is _sigma_crit_inv_avg_flat_cosmology:
+        kwargs.update(chi_source=chi_source, chi_interp=chi_interp)
+    else:
+        kwargs["batch_size"] = 2
+
+    with np.errstate(divide="raise", invalid="raise"):
+        actual = helper(cosmo, z_interp, z_source, weights, **kwargs)
+        zero_weight_average = helper(cosmo, z_interp, z_source, np.zeros(3), **kwargs)
+        scaled_average = helper(cosmo, z_interp, z_source, 2.0 * weights, **kwargs)
+
+    assert actual.shape == z_interp.shape
+    assert np.issubdtype(actual.dtype, np.floating)
+    assert np.all(np.isfinite(actual))
+    assert np.all(actual >= 0.0)
+    np.testing.assert_array_equal(actual[[0, 2, 3, 4]], np.zeros(4))
+    np.testing.assert_array_equal(zero_weight_average, np.zeros_like(z_interp))
+    np.testing.assert_allclose(scaled_average, 2.0 * actual, rtol=1e-12, atol=1e-15)
+
+    a_lens = 1.0 / 1.2
+    expected = (
+        1e12 * h_ref / (a_lens**2 * ccl.sigma_critical(cosmo, a_lens=a_lens, a_source=1.0 / 1.7))
+    )
+    assert actual[1] == pytest.approx(float(expected), rel=1e-12, abs=1e-15)
+    for array, original in zip(arrays, originals, strict=True):
+        np.testing.assert_array_equal(array, original)
 
 
 @pytest.mark.parametrize("omega_k", [-0.1, -0.01, 0.0, 0.01, 0.1])
@@ -865,8 +963,8 @@ def test_gm_lensing_window_automatic_grid_covers_physical_support():
     assert np.all(np.diff(pi) > 0.0)
     assert np.all(np.isfinite(window))
     assert np.all(window >= 0.0)
-    assert window[0] == 0.0
-    assert window[-1] == 0.0
+    assert window[0] == pytest.approx(0.0)
+    assert window[-1] == pytest.approx(0.0)
     assert np.any(window[pi > 0.5 * expected_max] > 0.0)
 
 

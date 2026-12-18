@@ -113,7 +113,7 @@ physical covariance calculation described in
 Numerical backends
 ------------------
 
-DSF provides three numerical backends through the
+DSF provides four numerical backends through the
 :class:`~dsf.hankel.transform.HankelTransform` interface.
 
 .. list-table::
@@ -128,6 +128,10 @@ DSF provides three numerical backends through the
      - Yes
      - Yes
      - No
+   * - ``levin``
+     - Yes
+     - Yes
+     - Yes
    * - ``matrix_zeros``
      - Yes
      - No
@@ -146,6 +150,21 @@ FFT-based transformations.
 It is the default backend of ``HankelTransform`` and
 is suitable for one-dimensional projected and spherical
 correlation calculations.
+
+Levin
+~~~~~~
+
+The ``levin`` backend uses the Levin method, which is a
+special adaptive technique based on FFTLog. We use the
+implementation from the ``pylevin`` package
+:cite:p:`Reischke2025`.
+
+This backend is suitable for one-dimensional projected and spherical
+correlation calculations, and because it precomputes and caches some
+elements of the transformation, it can be particularly useful for
+repeated transforms using the same geometry (e.g., when Monte Carlo
+sampling). The ``levin`` backend is also compatible with the projected
+matrix transformation, which is used for covariance calculations.
 
 Matrix transform using Bessel zeros
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -371,6 +390,14 @@ where
 
 Both matrix backends support this transformation for
 Bessel orders zero and two.
+
+The Levin backend uses the same analytical annular kernels. It expands
+each kernel into edge terms proportional to :math:`J_1(kr)/k` for order
+zero, and :math:`J_1(kr)/k` and :math:`J_0(kr)/k^2` for order two.
+Products of these terms are integrated with the double-Bessel Levin solver
+and combined into the binned covariance. At low wavenumbers the full
+annular kernel is integrated numerically over Fourier space, avoiding
+cancellation between individually divergent edge integrals.
 
 The radial integration is analytical, while the
 Fourier integration uses the numerical quadrature

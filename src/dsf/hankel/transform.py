@@ -7,6 +7,8 @@ The available backends are:
   using quadrature based on Bessel function zeros.
 - ``matrix_direct``: Projected correlations and covariance matrices
   using direct quadrature on logarithmic grids.
+- ``levin``: Projected and spherical correlations and projected covariance
+  matrices using adaptive Levin integration.
 
 The projected transform follows the convention
 
@@ -16,7 +18,7 @@ The projected transform follows the convention
     \int_0^\infty \frac{k\,\mathrm{d}k}{2\pi}
     P(k)J_\nu(kr).
 
-The spherical transform, supported by FFTLog for order zero, is
+For spherical correlations of order zero, the transform is
 
 .. math::
 
@@ -44,7 +46,9 @@ from typing import Any, Literal
 
 import numpy as np
 
+from dsf.hankel.base import HankelBase
 from dsf.hankel.fftlog import HankelFFTLog
+from dsf.hankel.levin import HankelLevin
 from dsf.hankel.matrix_direct import (
     HankelMatrixDirect,
 )
@@ -54,18 +58,29 @@ from dsf.hankel.matrix_zeros import (
 from dsf.utils.interpolators import interpolate_linear, interpolate_loglog
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 
-HankelBackend = Literal["fftlog", "matrix_zeros", "matrix_direct"]
+HankelBackend = Literal["fftlog", "matrix_zeros", "matrix_direct", "levin"]
 _BACKENDS = {
     "fftlog": HankelFFTLog,
     "matrix_zeros": HankelMatrixZeros,
     "matrix_direct": HankelMatrixDirect,
+    "levin": HankelLevin,
 }
+
+
+def _get_backend_class(backend: HankelBackend) -> type[HankelBase]:
+    """Resolve a registered backend or report the available names."""
+    try:
+        return _BACKENDS[backend]
+    except KeyError as e:
+        valid = "', '".join(_BACKENDS)
+        raise ValueError(f"Unsupported backend '{backend}'. Use one of: '{valid}'.") from e
 
 
 class HankelTransform:
     """Perform Hankel transforms using a selected numerical backend.
 
-    FFTLog supports projected and spherical correlations.
+    FFTLog and Levin support projected and spherical correlations.
+    Levin also supports covariance projections and radial averaging.
     The matrix backends support projected correlations, covariance
     projections, and radial averaging.
     """
@@ -80,14 +95,34 @@ class HankelTransform:
         Raises:
             ValueError: If the backend is unsupported.
         """
-        try:
-            backend_class = _BACKENDS[backend]
-        except KeyError as e:
-            valid = "', '".join(_BACKENDS)
-            raise ValueError(f"Unsupported backend '{backend}'. Use one of: '{valid}'.") from e
-
         self.backend_name = backend
-        self.backend = backend_class(**kwargs)
+        self.backend = _get_backend_class(backend)(**kwargs)
+
+    @classmethod
+    def for_covariance(
+        cls,
+        *,
+        k: FloatArray,
+        orders: tuple[float | int, ...],
+        backend: HankelBackend = "matrix_zeros",
+        **kwargs: Any,
+    ) -> HankelTransform:
+        """Construct a transform using the backend's covariance defaults.
+
+        Args:
+            k: Fourier sampling grid for the covariance spectra.
+            orders: Bessel orders required by the covariance projections.
+            backend: Numerical transform backend.
+            **kwargs: Backend constructor options overriding its defaults.
+        """
+        options = _get_backend_class(backend)._covariance_options(k, orders, kwargs)
+        return cls(backend=backend, **options)
+
+    def prepare_covariance_grid(
+        self, k: FloatArray, *, orders: tuple[float | int, ...]
+    ) -> FloatArray:
+        """Return the Fourier sampling grid required by the configured backend."""
+        return self.backend.prepare_covariance_grid(k, orders=orders)
 
     def projected_correlation(
         self,
@@ -122,7 +157,7 @@ class HankelTransform:
         order: float | int = 0,
         **kwargs: Any,
     ) -> tuple[FloatArray, FloatArray]:
-        """Compute a spherical correlation using FFTLog.
+        """Compute a spherical correlation.
 
         Args:
             k_pk: Wavenumber grid for tabulated spectra.
@@ -198,7 +233,7 @@ class HankelTransform:
     ) -> tuple[FloatArray, FloatArray]:
         """Evaluate a spherical correlation at requested radial coordinates.
 
-        Interpolates the FFTLog result onto the supplied coordinates.
+        Interpolates the backend result onto the supplied coordinates.
 
         Args:
             r: Requested radial coordinates in reciprocal units of k_pk.
@@ -253,7 +288,7 @@ class HankelTransform:
             order: Bessel order to use.
             **kwargs: Additional backend options, including ``r_bins``
                 for analytical annular averaging with Bessel order 0 or 2
-                in the matrix backends, and arguments passed to callable
+                in the zeros, direct and Levin backends, and arguments passed to callable
                 spectra.
 
         Returns:

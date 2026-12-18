@@ -7,8 +7,6 @@ from dsf.hankel.matrix_zeros import (
     HankelMatrixZeros,
 )
 
-HANKEL_MODULE = "dsf.hankel.matrix_zeros"
-
 
 def make_fake_transform():
     """Return a HankelMatrixZeros instance with small grids."""
@@ -39,6 +37,14 @@ def test_available_orders_returns_precomputed_orders():
     transform = make_fake_transform()
 
     assert transform.available_orders() == (0,)
+
+
+def test_analytical_binning_requires_precomputed_order():
+    """Report annular capability only for an order available on this instance."""
+    transform = make_fake_transform()
+
+    assert transform.supports_analytical_binning(0)
+    assert not transform.supports_analytical_binning(2)
 
 
 def test_check_order_accepts_available_order():
@@ -291,7 +297,7 @@ def test_bin_radial_matrix_delegates_valid_inputs(monkeypatch):
         return expected_centers, expected_matrix
 
     monkeypatch.setattr(
-        f"{HANKEL_MODULE}.compute_bin_radial_matrix",
+        "dsf.hankel.hankel_utils.compute_bin_radial_matrix",
         fake_compute_bin_radial_matrix,
     )
 
@@ -323,7 +329,7 @@ def test_correlation_matrix_delegates_valid_covariance(monkeypatch):
         return expected
 
     monkeypatch.setattr(
-        f"{HANKEL_MODULE}.compute_correlation_matrix",
+        "dsf.hankel.base.compute_correlation_matrix",
         fake_compute_correlation_matrix,
     )
 
@@ -351,7 +357,7 @@ def test_diagonal_error_delegates_valid_covariance(monkeypatch):
         return expected
 
     monkeypatch.setattr(
-        f"{HANKEL_MODULE}.compute_diagonal_error",
+        "dsf.hankel.base.compute_diagonal_error",
         fake_compute_diagonal_error,
     )
 
@@ -465,7 +471,7 @@ def test_matrix_zeros_bin_radial_matrix_delegates_to_helper(monkeypatch):
         return np.array([1.5, 2.5]), matrix[:2, :2]
 
     monkeypatch.setattr(
-        "dsf.hankel.matrix_zeros.compute_bin_radial_matrix",
+        "dsf.hankel.hankel_utils.compute_bin_radial_matrix",
         fake_compute_bin_radial_matrix,
     )
 
@@ -493,7 +499,7 @@ def test_evaluate_spectrum_rejects_interpolation_outside_grid():
 
     with pytest.raises(
         ValueError,
-        match=("radial values of the spectrum do not cover the full matrix grid."),
+        match=r"interpolation values for matrix k grid lie outside the data grid\.",
     ):
         transform._evaluate_spectrum(
             spectrum=[1.0, 1.0],

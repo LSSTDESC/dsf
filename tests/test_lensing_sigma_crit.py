@@ -1,15 +1,36 @@
 """Unit tests for ``dsf.lensing.sigma_crit``."""
 
+import warnings
+
 import numpy as np
 import pyccl as ccl
 import pytest
 
 from dsf.lensing.sigma_crit import (
+    _sigma_crit_inverse_grid,
     effective_squared_sigma_crit,
     sigma_crit_inverse_comoving,
     sigma_crit_inverse_source_average,
     sigma_crit_squared_inverse_source_average,
 )
+
+
+@pytest.mark.parametrize(
+    ("omega_k", "should_warn"),
+    [(-1e-7, False), (-1e-9, True), (0.0, False), (1e-9, True), (1e-7, False)],
+)
+def test_sigma_crit_inverse_grid_warns_for_near_zero_curvature(omega_k, should_warn):
+    """Tests that only near-zero nonzero curvature triggers a warning."""
+    cosmo = ccl.CosmologyVanillaLCDM(Omega_k=omega_k)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _sigma_crit_inverse_grid(cosmo, np.array([0.2]), np.array([0.6]))
+
+    assert len(caught) == int(should_warn)
+    if should_warn:
+        assert caught[0].category is UserWarning
+        assert "Curvature density is very close to zero" in str(caught[0].message)
 
 
 def test_sigma_crit_inverse_comoving_masks_sources_in_front_of_lens():

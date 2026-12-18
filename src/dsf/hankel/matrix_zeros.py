@@ -6,38 +6,22 @@ correlations and covariance matrices.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from typing import Any
+from collections.abc import Iterable
 
 import numpy as np
 from scipy.special import jv
 
-from dsf.hankel.base import HankelBase
-from dsf.hankel.hankel_utils import (
-    RadialWeightMethod,
-    _validate_radial_weight_method,
-    bessel_zeros,
-    bin_averaged_bessel,
-    compute_bin_radial_matrix,
-    compute_correlation_matrix,
-    compute_diagonal_error,
-    radial_bin_centers,
-)
-from dsf.utils.interpolators import interpolate_linear, interpolate_loglog
-from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
+from dsf.hankel._matrix_base import _MatrixHankelBase
+from dsf.hankel.hankel_utils import RadialWeightMethod, bessel_zeros
+from dsf.utils.types import FloatArray
 from dsf.utils.validators import (
-    as_1d_float_array,
     is_non_negative_integer,
     is_positive_integer,
-    validate_1d_pair,
-    validate_interpolation_within_bounds,
-    validate_positive_scalar,
-    validate_power_spectrum_inputs,
     validate_strictly_increasing,
 )
 
 
-class HankelMatrixZeros(HankelBase):
+class HankelMatrixZeros(_MatrixHankelBase):
     r"""Project Fourier-space spectra into radial statistics.
 
     Uses Fourier and radial grids constructed from Bessel function zeros.
@@ -82,53 +66,32 @@ class HankelMatrixZeros(HankelBase):
         radial_weight_method: RadialWeightMethod = "voronoi",
     ) -> None:
         """Initialize the Bessel zero transform and precompute its grids."""
-        super().__init__()
-
-        self.r_min = float(r_min)
-        self.r_max = float(r_max)
-        self.k_min = float(k_min)
-        self.k_max = float(k_max)
-        self.orders = tuple(orders)
         self.n_zeros = n_zeros
         self.n_zeros_step = n_zeros_step
         self.prune_r = prune_r
         self.prune_log_space = bool(prune_log_space)
         self.verbose = bool(verbose)
         self.max_iterations = max_iterations
-        _validate_radial_weight_method(radial_weight_method)
-        self.radial_weight_method = radial_weight_method
-
-        self._validate_init_inputs()
-        self._init_cache()
-        self._build_all_grids()
+        super().__init__(
+            r_min=r_min,
+            r_max=r_max,
+            k_min=k_min,
+            k_max=k_max,
+            orders=orders,
+            radial_weight_method=radial_weight_method,
+        )
 
     def _init_cache(self) -> None:
         """Initialize storage for precomputed Hankel grids."""
-        self.k: dict[float | int, FloatArray] = {}
-        self.r: dict[float | int, FloatArray] = {}
-        self.j: dict[float | int, FloatArray] = {}
-        self._annular_kernels: dict[float | int, tuple[FloatArray, FloatArray]] = {}
+        super()._init_cache()
         self.j_next_at_zeros: dict[float | int, FloatArray] = {}
         self.inverse_j_next_squared: dict[float | int, FloatArray] = {}
         self.zeros: dict[float | int, FloatArray] = {}
         self.normalization: dict[float | int, float] = {}
 
-    def _build_all_grids(self) -> None:
-        """Build Hankel grids for all requested Bessel orders."""
-        for order in self.orders:
-            self._build_grid(order)
-
     def _validate_init_inputs(self) -> None:
         """Validate the radial and Fourier ranges used by the transform."""
-        validate_positive_scalar(self.r_min, "r_min")
-        validate_positive_scalar(self.r_max, "r_max")
-        validate_positive_scalar(self.k_min, "k_min")
-        validate_positive_scalar(self.k_max, "k_max")
-
-        if self.r_max <= self.r_min:
-            raise ValueError("r_max must be larger than r_min.")
-        if self.k_max <= self.k_min:
-            raise ValueError("k_max must be larger than k_min.")
+        self._validate_grid_ranges()
         if not is_positive_integer(self.n_zeros):
             raise ValueError("n_zeros must be a positive integer.")
         if not is_positive_integer(self.n_zeros_step):
@@ -139,17 +102,6 @@ class HankelMatrixZeros(HankelBase):
             raise ValueError("prune_r must be a non-negative integer.")
 
         self._validate_orders()
-
-    def _validate_orders(self) -> None:
-        """Validate the requested Bessel orders."""
-        if len(self.orders) == 0:
-            raise ValueError("orders must contain at least one Bessel order.")
-
-        for order in self.orders:
-            if not np.isfinite(order):
-                raise ValueError("orders must contain only finite values.")
-            if order < 0:
-                raise ValueError("orders must contain non-negative Bessel orders.")
 
     def _log(self, message: str) -> None:
         """Print grid diagnostics when verbose mode is enabled."""
@@ -209,11 +161,7 @@ class HankelMatrixZeros(HankelBase):
         j_next = np.asarray(jv(order + 1, zeros), dtype=float)
         norm = (2.0 * k_max**2 / zeros[-1] ** 2) / (2.0 * np.pi)
 
-        self.j.pop(order, None)
-        self._annular_kernels.pop(order, None)
-
-        self.k[order] = k
-        self.r[order] = r_selected
+        self._set_grid(order, k, r_selected)
         self.j_next_at_zeros[order] = j_next
         self.inverse_j_next_squared[order] = 1.0 / j_next**2
         self.zeros[order] = zeros
@@ -284,155 +232,6 @@ class HankelMatrixZeros(HankelBase):
 
         return r[indices]
 
-    def available_orders(self) -> tuple[float | int, ...]:
-        """Return the Bessel orders available for projection."""
-        return tuple(self.orders)
-
-    def _check_order(self, order: float | int) -> None:
-        """Validate that a requested Bessel order is available."""
-        if order not in self.k:
-            raise ValueError(
-                f"Order {order} was not precomputed. "
-                f"Available orders are {self.available_orders()}."
-            )
-
-    def _evaluate_tabulated_spectrum(
-        self,
-        radial_input: ArrayLike,
-        spectrum: ArrayLike,
-        order: float | int,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        grid_spacing: str = "linear",
-    ) -> FloatArray:
-        """Evaluate a tabulated spectrum on the internal Hankel grid.
-        The input spectrum must cover the full internal Fourier grid.
-        Tapering, when requested, is applied before interpolation.
-
-        Args:
-            radial_input: Input radial grid (k or ell).
-            spectrum: Spectrum values evaluated on ``radial_input``.
-            order: Bessel order whose grid should be used.
-            taper: Whether to taper tabulated spectra before interpolation.
-            taper_kwargs: Optional settings for the spectrum taper.
-            grid_spacing: Use linear or log-log interpolation.
-
-        Returns:
-            Spectrum evaluated on the internal Hankel wavenumber grid.
-        """
-        if grid_spacing == "linear":
-            interp_func = interpolate_linear
-        elif grid_spacing == "log":
-            interp_func = interpolate_loglog
-        else:
-            raise ValueError("grid_spacing must be 'linear' or 'log'.")
-
-        radial_arr = as_1d_float_array(radial_input, "radial_input")
-        spectrum_arr = as_1d_float_array(spectrum, "spectrum")
-
-        validate_1d_pair(
-            radial_arr,
-            spectrum_arr,
-            x_name="radial_input",
-            y_name="spectrum",
-        )
-        validate_power_spectrum_inputs(
-            radial_arr,
-            spectrum_arr,
-            k_name="radial_input",
-            pk_name="spectrum",
-        )
-
-        try:
-            validate_interpolation_within_bounds(self.k[order], radial_arr, "matrix k grid")
-        except ValueError as e:
-            raise ValueError(
-                "The tabulated radial values of the spectrum do not cover "
-                "the full matrix grid. "
-                f"Need [{self.k[order][0]}, {self.k[order][-1]}], "
-                f"got [{radial_arr[0]}, {radial_arr[-1]}]."
-            ) from e
-
-        if taper:
-            taper_kwargs = {} if taper_kwargs is None else taper_kwargs
-            spectrum_arr = self.taper_spectrum(
-                radial_arr,
-                spectrum_arr,
-                **taper_kwargs,
-            )
-
-        return interp_func(
-            self.k[order],
-            radial_arr,
-            spectrum_arr,
-            x_name="matrix k grid",
-            xp_name="radial_input",
-            fp_name="spectrum",
-        )
-
-    def _evaluate_spectrum(
-        self,
-        spectrum: SpectrumInput,
-        order: float | int = 0,
-        radial_input: ArrayLike | None = None,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> FloatArray:
-        """Evaluate a spectrum on the internal Hankel grid.
-
-        Args:
-            spectrum: Tabulated spectrum values or callable spectrum.
-            order: Bessel order whose grid should be used.
-            radial_input: Radial grid for tabulated spectra (k or ell).
-            taper: Whether to taper tabulated spectra before interpolation.
-            taper_kwargs: Optional settings for the spectrum taper.
-            **kwargs: Extra arguments passed to callable spectra.
-
-        Returns:
-            Spectrum evaluated on the internal Hankel wavenumber grid.
-        """
-        self._check_order(order)
-        target_k = self.k[order]
-
-        if callable(spectrum):
-            values = np.asarray(spectrum(target_k, **kwargs), dtype=float)
-        elif radial_input is None:
-            raise ValueError("radial_input must be supplied for tabulated spectra.")
-        else:
-            values = self._evaluate_tabulated_spectrum(
-                radial_input=radial_input,
-                spectrum=spectrum,
-                order=order,
-                taper=taper,
-                taper_kwargs=taper_kwargs,
-            )
-
-        if values.shape != target_k.shape:
-            raise ValueError(
-                "Evaluated spectrum must match the internal k-grid shape. "
-                f"Got {values.shape}, expected {target_k.shape}."
-            )
-        if np.any(~np.isfinite(values)):
-            raise ValueError("Evaluated spectrum must contain only finite values.")
-
-        return values
-
-    def _get_pointwise_kernel(
-        self,
-        order: float | int,
-    ) -> FloatArray:
-        """Return the pointwise Bessel matrix, constructing it on demand."""
-        self._check_order(order)
-
-        if order not in self.j:
-            self.j[order] = np.asarray(
-                jv(order, np.outer(self.r[order], self.k[order])),
-                dtype=float,
-            )
-
-        return self.j[order]
-
     def _project_spectra_to_radial(
         self,
         spectra: list[FloatArray],
@@ -455,13 +254,7 @@ class HankelMatrixZeros(HankelBase):
             ValueError: If the spectra have incompatible shapes, their number
                 is not one or two, or the chunk size is invalid.
         """
-        self._check_order(order)
-
-        product = np.ones_like(self.k[order])
-        for spectrum in spectra:
-            if spectrum.shape != self.k[order].shape:
-                raise ValueError("Each spectrum must be evaluated on the internal k grid.")
-            product *= spectrum
+        product = self._multiply_spectra(spectra, order)
 
         weighted = product * self.inverse_j_next_squared[order]
         j_matrix = self._get_pointwise_kernel(order)
@@ -497,242 +290,9 @@ class HankelMatrixZeros(HankelBase):
 
         return self.r[order], np.asarray(transformed, dtype=float)
 
-    def projected_correlation(
-        self,
-        radial_input: ArrayLike | None = None,
-        spectrum: SpectrumInput | None = None,
-        order: float | int = 2,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> tuple[FloatArray, FloatArray]:
-        """Compute a projected radial statistic from one spectrum.
-
-        Args:
-            radial_input: Radial input grid for tabulated spectra.
-            spectrum: Spectrum values or callable spectrum.
-            order: Cylindrical Bessel order; use two for tangential shear.
-            taper: Whether to taper tabulated spectra before interpolation.
-            taper_kwargs: Optional settings for the spectrum taper.
-            **kwargs: Extra arguments passed to callable spectra.
-
-        Returns:
-            Radial grid, in inverse units of ``radial_input``, and the projected
-            radial statistic.
-        """
-        if spectrum is None:
-            raise ValueError("spectrum must be supplied.")
-
-        spectrum_eval = self._evaluate_spectrum(
-            spectrum,
-            order=order,
-            radial_input=radial_input,
-            taper=taper,
-            taper_kwargs=taper_kwargs,
-            **kwargs,
-        )
-
-        return self._project_spectra_to_radial([spectrum_eval], order)
-
     def _covariance_fourier_weights(
         self,
         order: float | int,
     ) -> FloatArray:
         """Return Fourier quadrature weights for covariance projection."""
         return self.normalization[order] * self.inverse_j_next_squared[order]
-
-    def _get_annular_kernel(
-        self,
-        order: float | int,
-        r_bins: FloatArray,
-    ) -> FloatArray:
-        """Return or construct the analytical annular Bessel kernel."""
-        cached = self._annular_kernels.get(order)
-
-        if cached is not None:
-            cached_bins, kernels = cached
-
-            if np.array_equal(cached_bins, r_bins):
-                return kernels
-
-        kernels = bin_averaged_bessel(
-            self.k[order],
-            r_bins,
-            order=order,
-        )
-
-        self._annular_kernels[order] = (r_bins.copy(), kernels)
-
-        return kernels
-
-    def _project_spectra_to_bins(
-        self,
-        pk1: FloatArray,
-        pk2: FloatArray,
-        order: float | int,
-        r_bins: ArrayLike,
-    ) -> tuple[FloatArray, FloatArray]:
-        """Project two evaluated spectra directly into radial annuli.
-
-        Args:
-            pk1: First spectrum evaluated on the internal k grid.
-            pk2: Second spectrum evaluated on the internal k grid.
-            order: Bessel order.
-            r_bins: Radial bin edges.
-
-        Returns:
-            Geometric radial bin centers and annulus-averaged covariance.
-        """
-        self._check_order(order)
-
-        r_bins = as_1d_float_array(r_bins, "r_bins")
-        centers = radial_bin_centers(r_bins)
-
-        validate_interpolation_within_bounds(r_bins, self.r[order], "r_bins")
-
-        kernels = self._get_annular_kernel(order, r_bins)
-
-        weighted = pk1 * pk2 * self._covariance_fourier_weights(order)
-
-        covariance = (kernels * weighted) @ kernels.T
-
-        return centers, covariance
-
-    def projected_covariance(
-        self,
-        k_pk: ArrayLike | None = None,
-        pk1: SpectrumInput | None = None,
-        pk2: SpectrumInput | None = None,
-        order: float | int = 0,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        r_bins: ArrayLike | None = None,
-        **kwargs: Any,
-    ) -> tuple[FloatArray, FloatArray]:
-        """Project two spectra into a radial covariance kernel.
-
-        Args:
-            k_pk: Wavenumber grid for tabulated spectra (units of inverse distance).
-            pk1: First spectrum values or callable spectrum.
-            pk2: Second spectrum values or callable spectrum.
-            order: Cylindrical Bessel order.
-            taper: Whether to taper tabulated spectra before interpolation.
-            taper_kwargs: Optional settings for the spectrum taper.
-            r_bins: Optional radial bin edges for direct analytical
-                annular averaging with Bessel order 0 or 2.
-            **kwargs: Extra arguments passed to callable spectra.
-
-        Returns:
-            Radial grid or geometric bin centers, and projected covariance
-            matrix. Radial coordinates have reciprocal Fourier units.
-        """
-        if pk1 is None or pk2 is None:
-            raise ValueError("pk1 and pk2 must both be supplied.")
-
-        pk1_eval = self._evaluate_spectrum(
-            pk1,
-            order=order,
-            radial_input=k_pk,
-            taper=taper,
-            taper_kwargs=taper_kwargs,
-            **kwargs,
-        )
-        pk2_eval = self._evaluate_spectrum(
-            pk2,
-            order=order,
-            radial_input=k_pk,
-            taper=taper,
-            taper_kwargs=taper_kwargs,
-            **kwargs,
-        )
-
-        if r_bins is not None:
-            return self._project_spectra_to_bins(pk1_eval, pk2_eval, order, r_bins)
-
-        return self._project_spectra_to_radial([pk1_eval, pk2_eval], order)
-
-    def bin_radial_matrix(
-        self,
-        r: ArrayLike,
-        matrix: FloatArray,
-        r_bins: ArrayLike,
-    ) -> tuple[FloatArray, FloatArray]:
-        """Average a radial matrix or tensor into radial bins.
-
-        Args:
-            r: Radial grid associated with each axis of ``matrix``.
-            matrix: Radial matrix or tensor to bin.
-            r_bins: Radial bin edges.
-
-        Returns:
-            Radial bin centers and binned matrix or tensor.
-        """
-        r_arr = as_1d_float_array(r, "r")
-        r_bins_arr = as_1d_float_array(r_bins, "r_bins")
-        matrix_arr = np.asarray(matrix, dtype=float)
-
-        validate_strictly_increasing(r_arr, "r")
-        validate_strictly_increasing(r_bins_arr, "r_bins")
-        validate_interpolation_within_bounds(r_bins_arr, r_arr, "r_bins")
-
-        if np.any(r_bins_arr <= 0.0):
-            raise ValueError("r_bins must contain only positive values.")
-        if matrix_arr.ndim == 0:
-            raise ValueError("matrix must have at least one dimension.")
-        if np.any(~np.isfinite(matrix_arr)):
-            raise ValueError("matrix must contain only finite values.")
-
-        expected_shape = tuple([r_arr.size] * matrix_arr.ndim)
-        if matrix_arr.shape != expected_shape:
-            raise ValueError(f"matrix shape must be {expected_shape}. Got {matrix_arr.shape}.")
-
-        return compute_bin_radial_matrix(
-            r_arr,
-            matrix_arr,
-            r_bins_arr,
-            radial_weight_method=self.radial_weight_method,
-        )
-
-    def correlation_matrix(self, covariance: FloatArray) -> FloatArray:
-        """Return the correlation matrix associated with a covariance matrix.
-
-        Args:
-            covariance: Covariance matrix.
-
-        Returns:
-            Dimensionless correlation matrix.
-        """
-        covariance_arr = np.asarray(covariance, dtype=float)
-
-        if covariance_arr.ndim != 2:
-            raise ValueError("covariance must be two-dimensional.")
-        if covariance_arr.shape[0] != covariance_arr.shape[1]:
-            raise ValueError("covariance must be square.")
-        if np.any(~np.isfinite(covariance_arr)):
-            raise ValueError("covariance must contain only finite values.")
-        if np.any(np.diag(covariance_arr) <= 0.0):
-            raise ValueError("covariance diagonal must contain only positive values.")
-
-        return compute_correlation_matrix(covariance_arr)
-
-    def diagonal_error(self, covariance: FloatArray) -> FloatArray:
-        """Return one-sigma errors from a covariance matrix.
-
-        Args:
-            covariance: Covariance matrix.
-
-        Returns:
-            Square root of the covariance diagonal.
-        """
-        covariance_arr = np.asarray(covariance, dtype=float)
-
-        if covariance_arr.ndim != 2:
-            raise ValueError("covariance must be two-dimensional.")
-        if covariance_arr.shape[0] != covariance_arr.shape[1]:
-            raise ValueError("covariance must be square.")
-        if np.any(~np.isfinite(covariance_arr)):
-            raise ValueError("covariance must contain only finite values.")
-        if np.any(np.diag(covariance_arr) <= 0.0):
-            raise ValueError("covariance diagonal must contain only positive values.")
-
-        return compute_diagonal_error(covariance_arr)

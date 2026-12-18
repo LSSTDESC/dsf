@@ -13,16 +13,20 @@ from derivkit.derivatives.local_polynomial_derivative.fit import (
     centered_polyfit_least_squares,
 )
 from scipy.optimize import brentq
-from scipy.special import jn_zeros, jv
+from scipy.special import j0, j1, jn_zeros, jv
 
-from dsf.utils.types import FloatArray
+from dsf.utils.types import ArrayLike, FloatArray
 from dsf.utils.validators import (
     as_1d_float_array,
     is_non_negative_integer,
     is_positive_integer,
+    validate_interpolation_within_bounds,
     validate_nonnegative_scalar,
     validate_positive_strictly_increasing_1d_array,
+    validate_strictly_increasing,
 )
+
+_ANNULAR_BESSEL_ORDERS = (0, 2)
 
 __all__ = [
     "bessel_zeros",
@@ -104,8 +108,9 @@ def bin_averaged_bessel(
     r"""Return analytical annular averages of Bessel kernels.
 
     The average uses the radial measure :math:`r\,\mathrm{d}r`.
-    Series expansions are used for small arguments to avoid
-    numerical cancellation.
+    Specialized order-zero and order-one Bessel functions are evaluated
+    once per bin edge. Series expansions are used for small arguments
+    to avoid numerical cancellation.
 
     Args:
         k: Non-negative wavenumbers.
@@ -115,7 +120,7 @@ def bin_averaged_bessel(
     Returns:
         Annular kernels of shape (n_bins, n_k).
     """
-    if order not in (0, 2):
+    if order not in _ANNULAR_BESSEL_ORDERS:
         raise ValueError("Bin-averaged Bessel kernels support orders 0 and 2.")
 
     k = as_1d_float_array(k, "k")
@@ -126,27 +131,24 @@ def bin_averaged_bessel(
     if r_bins.size < 2:
         raise ValueError("r_bins must contain at least two edges.")
 
-    a = r_bins[:-1, None]
-    b = r_bins[1:, None]
-
-    xa = a * k[None, :]
-    xb = b * k[None, :]
+    x_edges = r_bins[:, None] * k[None, :]
+    xa = x_edges[:-1]
+    xb = x_edges[1:]
 
     small = xb < (0.1 if order == 0 else 0.5)
     regular = ~small
 
-    result = np.empty_like(xb)
+    # Neighboring annuli share edges, so reuse their antiderivative values.
+    primitive = j1(x_edges)
+    primitive *= x_edges
+    if order == 2:
+        primitive *= -1.0
+        primitive -= 2.0 * j0(x_edges)
 
-    x = xa[regular]
-    y = xb[regular]
-    delta = (y - x) * (y + x)
-
-    if order == 0:
-        result[regular] = 2.0 * (y * jv(1, y) - x * jv(1, x)) / delta
-    else:
-        fa = -2.0 * jv(0, x) - x * jv(1, x)
-        fb = -2.0 * jv(0, y) - y * jv(1, y)
-        result[regular] = 2.0 * (fb - fa) / delta
+    result = np.diff(primitive, axis=0)
+    result *= 2.0
+    delta = (xb - xa) * (xb + xa)
+    np.divide(result, delta, out=result, where=regular)
 
     u = xa[small] ** 2
     v = xb[small] ** 2
@@ -342,6 +344,41 @@ def _outer_product(values: FloatArray, ndim: int) -> FloatArray:
         result = np.multiply.outer(result, values)
 
     return result
+
+
+def _bin_radial_matrix(
+    r: ArrayLike,
+    matrix: FloatArray,
+    r_bins: ArrayLike,
+    *,
+    radial_weight_method: RadialWeightMethod,
+) -> tuple[FloatArray, FloatArray]:
+    """Validate sampled radial data and average it in annular bins."""
+    r_arr = as_1d_float_array(r, "r")
+    r_bins_arr = as_1d_float_array(r_bins, "r_bins")
+    matrix_arr = np.asarray(matrix, dtype=float)
+
+    validate_strictly_increasing(r_arr, "r")
+    validate_strictly_increasing(r_bins_arr, "r_bins")
+    validate_interpolation_within_bounds(r_bins_arr, r_arr, "r_bins")
+
+    if np.any(r_bins_arr <= 0.0):
+        raise ValueError("r_bins must contain only positive values.")
+    if matrix_arr.ndim == 0:
+        raise ValueError("matrix must have at least one dimension.")
+    if np.any(~np.isfinite(matrix_arr)):
+        raise ValueError("matrix must contain only finite values.")
+
+    expected_shape = tuple([r_arr.size] * matrix_arr.ndim)
+    if matrix_arr.shape != expected_shape:
+        raise ValueError(f"matrix shape must be {expected_shape}. Got {matrix_arr.shape}.")
+
+    return compute_bin_radial_matrix(
+        r_arr,
+        matrix_arr,
+        r_bins_arr,
+        radial_weight_method=radial_weight_method,
+    )
 
 
 def compute_bin_radial_matrix(

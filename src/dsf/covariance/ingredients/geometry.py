@@ -6,6 +6,8 @@ effective distances and line-of-sight window integrals.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pyccl as ccl
 from scipy.interpolate import PchipInterpolator
@@ -369,20 +371,41 @@ def gm_lensing_window(
     source_weights = _trapezoid_weights(z_source_arr, nz_source_arr)
     lens_weights = _trapezoid_weights(z_lens_arr, nz_lens_arr)
 
-    source_average = np.zeros_like(z_interp)
+    # Ignore lens redshifts with zero weight
+    active = lens_weights != 0.0
+    chi_lens = chi_lens[active]
+    lens_weights = lens_weights[active]
+
     batch_size = 256
+    h_ref = resolve_h(cosmo, h_ref)
 
-    for start in range(0, z_interp.size, batch_size):
-        stop = min(start + batch_size, z_interp.size)
-
-        sigma_inv = _sigma_crit_inverse_grid(
+    curvature_density = cosmo.omega_x(1, "curvature")
+    if curvature_density == 0:
+        source_average = _sigma_crit_inv_avg_flat_cosmology(
             cosmo,
-            z_interp[start:stop],
+            z_interp,
             z_source_arr,
+            source_weights,
+            chi_source,
+            chi_interp,
             h_ref=h_ref,
         )
-
-        source_average[start:stop] = sigma_inv @ source_weights
+    else:
+        if np.isclose(curvature_density, 0.0):
+            warnings.warn(
+                """Curvature density is very close to zero, but does not qualify as a  
+                flat cosmology. Check for floating-point precision in Omega_k.""",
+                UserWarning,
+                stacklevel=2,
+            )
+        source_average = _sigma_crit_inv_avg_general_cosmology(
+            cosmo,
+            z_interp,
+            z_source_arr,
+            source_weights,
+            h_ref=h_ref,
+            batch_size=batch_size,
+        )
 
     interpolator = PchipInterpolator(
         chi_interp,
@@ -405,6 +428,108 @@ def gm_lensing_window(
         window[start:stop] = (displaced_average @ lens_weights) * sigma_crit_average
 
     return pi_arr, window
+
+
+def _sigma_crit_inv_avg_general_cosmology(
+    cosmo: ccl.Cosmology,
+    z_interp: FloatArray,
+    z_source_arr: FloatArray,
+    source_weights: FloatArray,
+    h_ref: float,
+    batch_size: int = 256,
+) -> FloatArray:
+    """Compute source-averaged inverse critical surface density.
+
+    Args:
+        cosmo: CCL cosmology.
+        z_interp: Redshift grid for the interpolation.
+        z_source_arr: Source redshift grid.
+        source_weights: Weights for the source redshifts.
+        h_ref: Reference Hubble parameter defining the units.
+        batch_size: Number of interpolation points to process at once.
+
+    Returns:
+        Source-averaged inverse critical surface density.
+    """
+
+    source_average = np.zeros_like(z_interp)
+
+    for start in range(0, z_interp.size, batch_size):
+        stop = min(start + batch_size, z_interp.size)
+
+        sigma_inv = _sigma_crit_inverse_grid(
+            cosmo,
+            z_interp[start:stop],
+            z_source_arr,
+            h_ref=h_ref,
+        )
+
+        source_average[start:stop] = sigma_inv @ source_weights
+
+    return source_average
+
+
+def _sigma_crit_inv_avg_flat_cosmology(
+    cosmo: ccl.Cosmology,
+    z_interp: FloatArray,
+    z_source_arr: FloatArray,
+    source_weights: FloatArray,
+    chi_source: FloatArray,
+    chi_interp: FloatArray,
+    h_ref: float,
+) -> FloatArray:
+    r"""Compute flat cosmology source-averaged inverse critical surface density.
+
+    This flat-cosmology case avoids a call to `_sigma_crit_inverse_grid()`, allowing
+    for a more efficient vectorized calculation.
+
+    We define the function in the `geometry` module for parity with the general
+    cosmology case, even though it contains cosmology computations.
+
+    Args:
+        cosmo: CCL cosmology.
+        z_interp: Redshift grid for the interpolation.
+        z_source_arr: Source redshift grid.
+        source_weights: Weights for the source redshifts.
+        chi_source: Comoving distances for the source redshifts.
+        chi_interp: Comoving distances for the interpolation redshifts.
+        h_ref: Reference Hubble parameter defining the units.
+
+    Returns:
+        Source-averaged inverse critical surface density.
+    """
+    if cosmo.omega_x(1, "curvature") != 0:
+        raise ValueError("This function is only valid for a flat cosmology.")
+
+    h = resolve_h(cosmo, h_ref)
+
+    a_lens = 1.0 / (1.0 + z_interp)
+    a_source = 1.0 / (1.0 + z_source_arr)
+
+    weighted_inverse_chi = np.divide(
+        source_weights,
+        chi_source,
+        out=np.zeros_like(source_weights),
+        where=chi_source > 0.0,
+    )
+
+    tail_weight = np.r_[np.cumsum(source_weights[::-1])[::-1], 0.0]
+    tail_inverse_chi = np.r_[np.cumsum(weighted_inverse_chi[::-1])[::-1], 0.0]
+
+    first_source = np.searchsorted(-a_source, -a_lens, side="right")
+    efficiency = tail_weight[first_source] - chi_interp * tail_inverse_chi[first_source]
+
+    dl = ccl.angular_diameter_distance(cosmo, a_lens)
+
+    constants = ccl.physical_constants
+    prefactor = (
+        4.0
+        * np.pi
+        * constants.GNEWT
+        * constants.SOLAR_MASS
+        / (constants.CLIGHT**2 * constants.MPC_TO_METER)
+    )
+    return 1.0e12 * prefactor * h * dl / a_lens**2 * efficiency
 
 
 def delta_pi_gm_factors(

@@ -468,7 +468,13 @@ def _sigma_crit_inv_avg_flat_cosmology(
     chi_interp: FloatArray,
     h_ref: float,
 ) -> FloatArray:
-    """Compute flat cosmology source-averaged inverse critical surface density.
+    r"""Compute flat cosmology source-averaged inverse critical surface density.
+
+    This flat-cosmology case avoids a call to `_sigma_crit_inverse_grid()`, allowing
+    for a more efficient vectorized calculation.
+
+    We define the function in the `geometry` module for parity with the general
+    cosmology case, even though it contains cosmology computations.
 
     Args:
         cosmo: CCL cosmology.

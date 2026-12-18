@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pyccl as ccl
 
@@ -197,11 +199,25 @@ def _sigma_crit_inverse_grid(
 
     dl = ccl.angular_diameter_distance(cosmo, a_lens)
     ds = ccl.angular_diameter_distance(cosmo, a_source)
-    dls = ccl.angular_diameter_distance(
-        cosmo,
-        a_lens[lens_indices],
-        a_source[source_indices],
-    )
+
+    curvature_density = cosmo.omega_x(1, "curvature")
+    if curvature_density == 0:
+        dls = ds[source_indices] - (
+            a_source[source_indices] / a_lens[lens_indices] * dl[lens_indices]
+        )
+    else:
+        if np.isclose(curvature_density, 0.0):
+            warnings.warn(
+                """Curvature density is very close to zero, but does not qualify as a  
+                flat cosmology. Check for floating-point precision in Omega_k.""",
+                UserWarning,
+                stacklevel=2,
+            )
+        dls = ccl.angular_diameter_distance(
+            cosmo,
+            a_lens[lens_indices],
+            a_source[source_indices],
+        )
 
     constants = ccl.physical_constants
     prefactor = (

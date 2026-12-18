@@ -6,6 +6,8 @@ effective distances and line-of-sight window integrals.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pyccl as ccl
 from scipy.interpolate import PchipInterpolator
@@ -377,7 +379,8 @@ def gm_lensing_window(
     batch_size = 256
     h_ref = resolve_h(cosmo, h_ref)
 
-    if cosmo.omega_x(1, "curvature") == 0:
+    curvature_density = cosmo.omega_x(1, "curvature")
+    if curvature_density == 0:
         source_average = _sigma_crit_inv_avg_flat_cosmology(
             cosmo,
             z_interp,
@@ -388,6 +391,13 @@ def gm_lensing_window(
             h_ref=h_ref,
         )
     else:
+        if np.isclose(curvature_density, 0.0):
+            warnings.warn(
+                """Curvature density is very close to zero, but does not qualify as a  
+                flat cosmology. Check for floating-point precision in Omega_k.""",
+                UserWarning,
+                stacklevel=2,
+            )
         source_average = _sigma_crit_inv_avg_general_cosmology(
             cosmo,
             z_interp,

@@ -1,5 +1,7 @@
 """Unit tests for ``dsf.covariance.ingredients.geometry``."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -465,6 +467,36 @@ def test_gm_lensing_window_uses_supplied_pi_grid():
     assert np.all(np.isfinite(window))
     assert np.all(window > 0.0)
     assert np.all(np.diff(window) > 0.0)
+
+
+@pytest.mark.parametrize(
+    ("omega_k", "should_warn"),
+    [(-1e-7, False), (-1e-9, True), (0.0, False), (1e-9, True), (1e-7, False)],
+)
+def test_gm_lensing_window_warns_for_near_zero_curvature(omega_k, should_warn):
+    """Tests that only near-zero nonzero curvature triggers a warning."""
+    import pyccl as ccl
+
+    cosmo = ccl.CosmologyVanillaLCDM(Omega_k=omega_k)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        gm_lensing_window(
+            cosmo,
+            z_lens=[0.1, 0.2, 0.3],
+            nz_lens=[0.0, 1.0, 0.0],
+            z_source=[0.5, 0.6, 0.7],
+            nz_source=[0.0, 1.0, 0.0],
+            pi=[-10.0, 0.0, 10.0],
+            n_z_interp=20,
+        )
+
+    # The inverse-grid calls inside the window also emit curvature warnings.
+    window_warnings = [warning for warning in caught if warning.filename == __file__]
+    assert len(window_warnings) == int(should_warn)
+    if should_warn:
+        assert window_warnings[0].category is UserWarning
+        assert "Curvature density is very close to zero" in str(window_warnings[0].message)
 
 
 def test_gm_lensing_window_builds_default_symmetric_pi_grid():

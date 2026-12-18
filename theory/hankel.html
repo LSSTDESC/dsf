@@ -1,0 +1,905 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Forecasting" href="forecasting.html"><link rel="prev" title="Covariance" href="covariance.html">
+        <link rel="canonical" href="https://lsstdesc.org/dsf/theory/hankel.html">
+        <link rel="prefetch" href="../_static/dsf_logo.svg" as="image">
+
+    <link rel="shortcut icon" href="../_static/dsf_logo.svg"><!-- Generated with Sphinx 8.2.3 and Furo 2025.12.19 -->
+        <title>Hankel transforms - DSF</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=917f0717" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">DSF</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/dsf_logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">DSF</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation.html"> Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../public_api.html">Public API</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../examples/index.html"> Examples</a><input aria-label="Toggle navigation of  Examples" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tomography.html"> Tomography</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/modelling.html"> Physical modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/data_vector.html"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/covariance.html"> Analytical covariance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/forecast.html"> End-to-end forecast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/hankel.html"> Hankel transforms</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html"> Theory</a><input aria-label="Toggle navigation of  Theory" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="conventions.html"> Unit conventions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="modelling.html"> Physical modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="data_vector.html"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="covariance.html"> Covariance</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#"> Hankel transforms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="forecasting.html"> Forecasting</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../ecosystem.html"> Ecosystem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html"> Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../team.html"> Team</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">dsf</a><input aria-label="Toggle navigation of dsf" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../api/dsf.html">dsf package</a><input aria-label="Toggle navigation of dsf package" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.covariance.html">dsf.covariance package</a><input aria-label="Toggle navigation of dsf.covariance package" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../api/dsf.covariance.ingredients.html">dsf.covariance.ingredients package</a><input aria-label="Toggle navigation of dsf.covariance.ingredients package" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.cov_blocks.html">dsf.covariance.ingredients.cov_blocks module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.galaxy_bias.html">dsf.covariance.ingredients.galaxy_bias module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.geometry.html">dsf.covariance.ingredients.geometry module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.noise.html">dsf.covariance.ingredients.noise module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.power_spectrum.html">dsf.covariance.ingredients.power_spectrum module</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.covariance.builder.html">dsf.covariance.builder module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.data_vector.html">dsf.data_vector package</a><input aria-label="Toggle navigation of dsf.data_vector package" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.calculator.html">dsf.data_vector.calculator module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.projection.html">dsf.data_vector.projection module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.hankel.html">dsf.hankel package</a><input aria-label="Toggle navigation of dsf.hankel package" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.base.html">dsf.hankel.base module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.fftlog.html">dsf.hankel.fftlog module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.hankel_utils.html">dsf.hankel.hankel_utils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_direct.html">dsf.hankel.matrix_direct module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_zeros.html">dsf.hankel.matrix_zeros module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.transform.html">dsf.hankel.transform module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.lensing.html">dsf.lensing package</a><input aria-label="Toggle navigation of dsf.lensing package" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.pair_weights.html">dsf.lensing.pair_weights module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.sigma_crit.html">dsf.lensing.sigma_crit module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.modelling.html">dsf.modelling package</a><input aria-label="Toggle navigation of dsf.modelling package" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.baryons.html">dsf.modelling.baryons module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.clf_hod.html">dsf.modelling.clf_hod module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.cosmology.html">dsf.modelling.cosmology module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.halo.html">dsf.modelling.halo module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.intrinsic_alignments.html">dsf.modelling.intrinsic_alignments module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.mag_bias.html">dsf.modelling.mag_bias module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.model.html">dsf.modelling.model module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.tomography.html">dsf.tomography package</a><input aria-label="Toggle navigation of dsf.tomography package" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.builder.html">dsf.tomography.builder module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.population.html">dsf.tomography.population module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.utils.html">dsf.utils package</a><input aria-label="Toggle navigation of dsf.utils package" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.converters.html">dsf.utils.converters module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.geometry.html">dsf.utils.geometry module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.integrators.html">dsf.utils.integrators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.interpolators.html">dsf.utils.interpolators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.thread_limits.html">dsf.utils.thread_limits module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.types.html">dsf.utils.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.validators.html">dsf.utils.validators module</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.forecast.html">dsf.forecast module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.style.html">dsf.style module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/blob/main/docs/theory/hankel.rst?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/edit/main/docs/theory/hankel.rst" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="dsflogo-hankel-transforms">
+<h1><a class="inline-dsf-logo reference internal" href="../_images/dsf_logo.svg"><img alt="DSF logo" class="inline-dsf-logo" src="../_images/dsf_logo.svg" style="height: 40px;" /></a> Hankel transforms<a class="headerlink" href="#dsflogo-hankel-transforms" title="Link to this heading">¶</a></h1>
+<p>Hankel transforms relate Fourier-space spectra to real-space
+statistics under radial symmetry.</p>
+<p>DSF uses Hankel transforms to calculate projected correlation
+functions, spherical correlation functions, and projected
+covariance matrices.</p>
+<section id="projected-hankel-transforms">
+<h2>Projected Hankel transforms<a class="headerlink" href="#projected-hankel-transforms" title="Link to this heading">¶</a></h2>
+<p>The projected radial statistic of Bessel order <span class="math notranslate nohighlight">\(n\)</span> is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\xi_n(R)
+=
+\int_0^\infty
+\frac{k\,\mathrm{d}k}{2\pi}
+P(k)J_n(kR),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(P(k)\)</span> is the Fourier-space spectrum and
+<span class="math notranslate nohighlight">\(J_n\)</span> is the Bessel function of the first kind.</p>
+<p>The Bessel order depends on the observable.
+For example, <span class="math notranslate nohighlight">\(J_0\)</span> appears in isotropic projected
+correlations, while <span class="math notranslate nohighlight">\(J_2\)</span> arises in tangential shear
+and excess surface density.</p>
+<p>For angular statistics, the corresponding transformation is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\xi_n(\theta)
+=
+\int_0^\infty
+\frac{\ell\,\mathrm{d}\ell}{2\pi}
+C_\ell J_n(\ell\theta),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\theta\)</span> is expressed in radians.</p>
+</section>
+<section id="spherical-hankel-transforms">
+<h2>Spherical Hankel transforms<a class="headerlink" href="#spherical-hankel-transforms" title="Link to this heading">¶</a></h2>
+<p>The spherical radial statistic is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\xi_n(r)
+=
+\int_0^\infty
+\frac{k^2\,\mathrm{d}k}{2\pi^2}
+P(k)j_n(kr),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(j_n\)</span> is the spherical Bessel function of
+order <span class="math notranslate nohighlight">\(n\)</span>.</p>
+<p>The isotropic three-dimensional correlation function
+corresponds to <span class="math notranslate nohighlight">\(n=0\)</span>.</p>
+</section>
+<section id="covariance-transformations">
+<h2>Covariance transformations<a class="headerlink" href="#covariance-transformations" title="Link to this heading">¶</a></h2>
+<p>The projected covariance transformation used by DSF
+takes the product of two Fourier-space spectra,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[K_n(R,R')
+=
+\int_0^\infty
+\frac{k\,\mathrm{d}k}{2\pi}
+P_1(k)P_2(k)
+J_n(kR)J_n(kR').\]</div>
+</div>
+<p>This is a single wavenumber integral with two radial
+coordinates and a common Bessel order.</p>
+<p>The matrix backends evaluate this transformation as</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mathbf{K}
+=
+\mathbf{J}
+\operatorname{diag}(\mathbf{w}\odot\mathbf{P}_1
+\odot\mathbf{P}_2)
+\mathbf{J}^{\mathsf{T}},\]</div>
+</div>
+<p>where</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[J_{ai}=J_n(k_iR_a),\]</div>
+</div>
+<p>and <span class="math notranslate nohighlight">\(\mathbf{w}\)</span> contains the numerical quadrature
+weights.</p>
+<p>The symbol <span class="math notranslate nohighlight">\(\odot\)</span> denotes element-wise multiplication.</p>
+<p>Survey-volume normalization, density factors, projection
+windows, and noise contributions are supplied by the
+physical covariance calculation described in
+<a class="reference internal" href="covariance.html"><span class="doc"> Covariance</span></a>.</p>
+</section>
+<section id="numerical-backends">
+<h2>Numerical backends<a class="headerlink" href="#numerical-backends" title="Link to this heading">¶</a></h2>
+<p>DSF provides three numerical backends through the
+<a class="reference internal" href="../api/dsf.hankel.transform.html#dsf.hankel.transform.HankelTransform" title="dsf.hankel.transform.HankelTransform"><code class="xref py py-class docutils literal notranslate"><span class="pre">HankelTransform</span></code></a> interface.</p>
+<div class="table-wrapper colwidths-given docutils container">
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 23.0%" />
+<col style="width: 23.0%" />
+<col style="width: 24.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Backend</p></th>
+<th class="head"><p>Projected correlation</p></th>
+<th class="head"><p>Spherical correlation</p></th>
+<th class="head"><p>Projected covariance</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fftlog</span></code></p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">matrix_zeros</span></code></p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">matrix_direct</span></code></p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="fftlog">
+<h3>FFTLog<a class="headerlink" href="#fftlog" title="Link to this heading">¶</a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">fftlog</span></code> backend uses logarithmic sampling and
+FFT-based transformations.</p>
+<p>It is the default backend of <code class="docutils literal notranslate"><span class="pre">HankelTransform</span></code> and
+is suitable for one-dimensional projected and spherical
+correlation calculations.</p>
+</section>
+<section id="matrix-transform-using-bessel-zeros">
+<h3>Matrix transform using Bessel zeros<a class="headerlink" href="#matrix-transform-using-bessel-zeros" title="Link to this heading">¶</a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">matrix_zeros</span></code> backend constructs quadrature grids
+from the positive zeros <span class="math notranslate nohighlight">\(x_{n,i}\)</span> of <span class="math notranslate nohighlight">\(J_n\)</span>.</p>
+<p>For <span class="math notranslate nohighlight">\(N\)</span> zeros and an upper wavenumber limit
+<span class="math notranslate nohighlight">\(k_{\max}\)</span>, the grids are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[k_i
+=
+k_{\max}\frac{x_{n,i}}{x_{n,N}},\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[R_i
+=
+\frac{x_{n,i}}{k_{\max}}.\]</div>
+</div>
+<p>The quadrature weights are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[w_i
+=
+\frac{k_{\max}^2}
+     {\pi x_{n,N}^2 J_{n+1}^2(x_{n,i})}.\]</div>
+</div>
+<p>The backend adjusts the number of zeros and the upper
+wavenumber limit to cover the requested radial and
+wavenumber ranges.</p>
+<p>The radial grid can subsequently be restricted and pruned.</p>
+</section>
+<section id="matrix-transform-using-direct-quadrature">
+<h3>Matrix transform using direct quadrature<a class="headerlink" href="#matrix-transform-using-direct-quadrature" title="Link to this heading">¶</a></h3>
+<p>The <code class="docutils literal notranslate"><span class="pre">matrix_direct</span></code> backend constructs logarithmically
+spaced wavenumber and radial grids.</p>
+<p>Using</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[k\,\mathrm{d}k
+=
+k^2\,\mathrm{d}\ln k,\]</div>
+</div>
+<p>the quadrature weights are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[w_i
+=
+\frac{k_i^2\Delta\ln k_i}{2\pi},\]</div>
+</div>
+<p>with trapezoidal endpoint weights.</p>
+<p>The accuracy depends on the wavenumber range, radial
+range, and sampling resolution.</p>
+</section>
+</section>
+<section id="radial-bin-averaging">
+<h2>Radial-bin averaging<a class="headerlink" href="#radial-bin-averaging" title="Link to this heading">¶</a></h2>
+<p>For a projected radial statistic, the annular average
+over radial bin <span class="math notranslate nohighlight">\(a\)</span> is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{\xi}_a
+=
+\frac{
+    \int_{R_a^-}^{R_a^+}
+    \mathrm{d}R\,R\,\xi(R)
+}{
+    \int_{R_a^-}^{R_a^+}
+    \mathrm{d}R\,R
+}.\]</div>
+</div>
+<section id="analytical-annular-kernels">
+<h3>Analytical annular kernels<a class="headerlink" href="#analytical-annular-kernels" title="Link to this heading">¶</a></h3>
+<p>For a radial bin bounded by <span class="math notranslate nohighlight">\(R_a^-\)</span> and
+<span class="math notranslate nohighlight">\(R_a^+\)</span>, define the area-weighted Bessel kernel</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{n,a}(k)
+=
+\frac{2}{(R_a^+)^2-(R_a^-)^2}
+\int_{R_a^-}^{R_a^+}
+\mathrm{d}R\,R J_n(kR).\]</div>
+</div>
+<p>Introduce the dimensionless variables</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[x_a=kR_a^-,
+\qquad
+y_a=kR_a^+.\]</div>
+</div>
+<p>For Bessel order zero, the identity</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\frac{\mathrm{d}}{\mathrm{d}x}
+\left[xJ_1(x)\right]
+=
+xJ_0(x)\]</div>
+</div>
+<p>gives the analytical annular kernel</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{0,a}(k)
+=
+\frac{
+    2\left[y_aJ_1(y_a)-x_aJ_1(x_a)\right]
+}{
+    y_a^2-x_a^2
+}.\]</div>
+</div>
+<p>For Bessel order two, the recurrence relation</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[J_2(x)
+=
+\frac{2J_1(x)}{x}-J_0(x)\]</div>
+</div>
+<p>gives</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\int \mathrm{d}x\,xJ_2(x)
+=
+-2J_0(x)-xJ_1(x).\]</div>
+</div>
+<p>Defining</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[F_2(x)=-2J_0(x)-xJ_1(x),\]</div>
+</div>
+<p>the corresponding annular kernel is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{2,a}(k)
+=
+\frac{
+    2\left[F_2(y_a)-F_2(x_a)\right]
+}{
+    y_a^2-x_a^2
+}.\]</div>
+</div>
+<section id="small-argument-stabilization">
+<h4>Small-argument stabilization<a class="headerlink" href="#small-argument-stabilization" title="Link to this heading">¶</a></h4>
+<p>Direct evaluation of these expressions can suffer from
+numerical cancellation at small arguments.</p>
+<p>DSF uses Taylor expansions in this regime.
+The leading terms for order zero are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{0,a}(k)
+=
+1
+-\frac{x_a^2+y_a^2}{8}
++\frac{x_a^4+x_a^2y_a^2+y_a^4}{192}
++\mathcal{O}(y_a^6).\]</div>
+</div>
+<p>For order two,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{2,a}(k)
+=
+\frac{x_a^2+y_a^2}{16}
+-\frac{x_a^4+x_a^2y_a^2+y_a^4}{288}
++\mathcal{O}(y_a^6).\]</div>
+</div>
+<p>The numerical implementation retains additional
+higher-order terms.</p>
+<p>The kernels satisfy the limiting relations</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{0,a}(0)=1,
+\qquad
+\overline{J}_{2,a}(0)=0.\]</div>
+</div>
+</section>
+<section id="direct-annular-covariance-projection">
+<h4>Direct annular covariance projection<a class="headerlink" href="#direct-annular-covariance-projection" title="Link to this heading">¶</a></h4>
+<p>The matrix covariance transformation can be evaluated
+directly in the requested radial bins,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{\mathbf{K}}
+=
+\overline{\mathbf{J}}
+\operatorname{diag}
+\left(
+    \mathbf{w}\odot\mathbf{P}_1\odot\mathbf{P}_2
+\right)
+\overline{\mathbf{J}}^{\mathsf{T}},\]</div>
+</div>
+<p>where</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{J}_{ai}
+=
+\overline{J}_{n,a}(k_i).\]</div>
+</div>
+<p>Both matrix backends support this transformation for
+Bessel orders zero and two.</p>
+<p>The radial integration is analytical, while the
+Fourier integration uses the numerical quadrature
+weights of the selected backend.</p>
+<p>This approach avoids constructing an intermediate
+covariance matrix on the internal radial grid.</p>
+<p>For <span class="math notranslate nohighlight">\(N_R\)</span> internal radial samples,
+<span class="math notranslate nohighlight">\(N_b\)</span> requested radial bins, and
+<span class="math notranslate nohighlight">\(N_k\)</span> Fourier samples, the Bessel kernel
+storage is reduced from</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mathcal{O}(N_RN_k)\]</div>
+</div>
+<p>to</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mathcal{O}(N_bN_k).\]</div>
+</div>
+<p>The pointwise Bessel matrices are constructed lazily
+when required by a pointwise transformation.</p>
+<p>For repeated annular covariance projections, each
+matrix backend caches the most recently requested
+annular kernel for each Bessel order.</p>
+<p>The exact integration of constant pure-noise
+contributions is performed separately by the
+physical covariance calculation described in
+<a class="reference internal" href="covariance.html"><span class="doc"> Covariance</span></a>.</p>
+</section>
+</section>
+<section id="numerical-radial-grid-averaging">
+<h3>Numerical radial-grid averaging<a class="headerlink" href="#numerical-radial-grid-averaging" title="Link to this heading">¶</a></h3>
+<p>The matrix backends also support numerical averaging of radial
+vectors, matrices, and higher-dimensional tensors.</p>
+<p>For a covariance matrix, averaging is applied independently
+along both radial axes,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{\mathbf{C}}
+=
+\mathbf{B}\mathbf{C}\mathbf{B}^{\mathsf{T}},\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\mathbf{B}\)</span> is the normalized radial-bin
+averaging operator.</p>
+<p>Three radial weighting methods are available:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">voronoi</span></code>: integrates the annular measure over
+midpoint cells clipped to the radial-bin boundaries.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gradient</span></code>: estimates radial sample spacing using
+numerical gradients.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">polynomial</span></code>: estimates radial sample spacing using
+local polynomial regression through DerivKit.</p></li>
+</ul>
+<p>Within numerical radial-grid averaging, the default
+Voronoi method assigns a piecewise-constant value to
+each radial cell.</p>
+<p>For the intersection of radial cell <span class="math notranslate nohighlight">\(i\)</span> with
+annulus <span class="math notranslate nohighlight">\(a\)</span>, the weight is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[W_{ai}
+=
+\frac{1}{2}
+\left(U_{ai}^2-L_{ai}^2\right),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(L_{ai}\)</span> and <span class="math notranslate nohighlight">\(U_{ai}\)</span> are the clipped
+lower and upper cell boundaries.</p>
+<p>Non-overlapping cells receive zero weight.</p>
+<p>The normalized averaging operator is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[B_{ai}
+=
+\frac{W_{ai}}{\sum_j W_{aj}}.\]</div>
+</div>
+<p>Unlike the gradient and polynomial methods, Voronoi
+weighting allows a radial cell crossing a bin boundary
+to contribute to both neighboring bins.</p>
+</section>
+</section>
+<section id="spectrum-tapering">
+<h2>Spectrum tapering<a class="headerlink" href="#spectrum-tapering" title="Link to this heading">¶</a></h2>
+<p>Finite wavenumber limits can introduce numerical ringing
+in oscillatory Hankel integrals.</p>
+<p>Spectrum tapering is disabled by default throughout DSF.
+When explicitly enabled, cosine tapering is applied to the input spectra,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{\rm tapered}(k)=T(k)P(k),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(T(k)\)</span> smoothly suppresses power near the
+specified low- and high-wavenumber boundaries.</p>
+<p>By default, the taper windows are inferred from the input
+wavenumber grid and extend by at most a factor of two from
+each boundary.
+Explicit wavenumber limits can be supplied through
+<code class="docutils literal notranslate"><span class="pre">taper_kwargs</span></code> when <code class="docutils literal notranslate"><span class="pre">taper=True</span></code>.</p>
+<p>For covariance projections, tapering is applied to each
+input spectrum before their product is formed.</p>
+<p>Consequently, applying the same taper to both spectra
+introduces a factor of <span class="math notranslate nohighlight">\(T^2(k)\)</span> into the covariance
+integrand.</p>
+<p>Tapering changes the numerical integral and should be
+chosen consistently with the trusted spectral range.
+It is not a physical modification of the power spectrum.</p>
+</section>
+<section id="units-and-numerical-accuracy">
+<h2>Units and numerical accuracy<a class="headerlink" href="#units-and-numerical-accuracy" title="Link to this heading">¶</a></h2>
+<p>The Hankel transformations require consistent reciprocal
+units for their Fourier-space and radial coordinates.</p>
+<p>For example, wavenumbers in <span class="math notranslate nohighlight">\(h/\mathrm{Mpc}\)</span>
+produce radial coordinates in <span class="math notranslate nohighlight">\(\mathrm{Mpc}/h\)</span>.</p>
+<p>The transformation itself does not perform cosmological
+unit conversions.</p>
+<p>Interpolated transformations evaluate the statistic on
+the internal Hankel grid before interpolating it to the
+requested radial coordinates.</p>
+<p>The numerical accuracy depends on the spectral range,
+sampling resolution, interpolation, Bessel order, and
+tapering settings.</p>
+<p>For practical examples and backend selection, see
+<a class="reference internal" href="../examples/hankel.html"><span class="doc"> Hankel transforms</span></a>.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="forecasting.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"> Forecasting</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="covariance.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"> Covariance</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, LSST Dark Energy Science Collaboration
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/LSSTDESC/dsf" aria-label="GitHub">
+            <svg stroke="currentColor" fill="currentColor" stroke-width="0"
+                 viewBox="0 0 16 16">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53
+                5.47 7.59.4.07.55-.17.55-.38
+                0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94
+                -.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53
+                .63-.01 1.08.58 1.23.82.72 1.21 1.87.87
+                2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89
+                -3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02
+                .08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1
+                8 3.87c.68 0 1.36.09 2 .26
+                1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12
+                .51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65
+                3.95.29.25.54.73.54 1.48
+                0 1.07-.01 1.93-.01 2.2
+                0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8
+                c0-4.42-3.58-8-8-8z"></path>
+            </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#"> Hankel transforms</a><ul>
+<li><a class="reference internal" href="#projected-hankel-transforms">Projected Hankel transforms</a></li>
+<li><a class="reference internal" href="#spherical-hankel-transforms">Spherical Hankel transforms</a></li>
+<li><a class="reference internal" href="#covariance-transformations">Covariance transformations</a></li>
+<li><a class="reference internal" href="#numerical-backends">Numerical backends</a><ul>
+<li><a class="reference internal" href="#fftlog">FFTLog</a></li>
+<li><a class="reference internal" href="#matrix-transform-using-bessel-zeros">Matrix transform using Bessel zeros</a></li>
+<li><a class="reference internal" href="#matrix-transform-using-direct-quadrature">Matrix transform using direct quadrature</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#radial-bin-averaging">Radial-bin averaging</a><ul>
+<li><a class="reference internal" href="#analytical-annular-kernels">Analytical annular kernels</a><ul>
+<li><a class="reference internal" href="#small-argument-stabilization">Small-argument stabilization</a></li>
+<li><a class="reference internal" href="#direct-annular-covariance-projection">Direct annular covariance projection</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#numerical-radial-grid-averaging">Numerical radial-grid averaging</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#spectrum-tapering">Spectrum tapering</a></li>
+<li><a class="reference internal" href="#units-and-numerical-accuracy">Units and numerical accuracy</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    </body>
+</html>

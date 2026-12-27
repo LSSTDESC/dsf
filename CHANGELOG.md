@@ -4,6 +4,8 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
 ### Changed
 - Migrated lens-source bin selection to the Binny 2.6 analysis API.
 - Raised the minimum Binny version to 2.6.0.

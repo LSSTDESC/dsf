@@ -7,6 +7,15 @@ All notable changes to DSF are documented here.
 ## [1.3.0] - 2026-12-26
 
 ### Changed
+- Optimized critical surface density calculations for flat cosmologies
+  by reusing angular diameter distances (#110).
+- Accelerated source-averaged inverse critical surface density calculations
+  using one-dimensional summations for flat cosmologies (#110).
+- Reduced lensing-window interpolation costs by excluding lens redshifts
+  with zero weight (#110).
+- Optimized annular Bessel kernels using specialized SciPy functions
+  and shared bin-edge evaluations (#110).
+- Automated citation version synchronization during version bumps.
 - Migrated lens-source bin selection to the Binny 2.6 analysis API.
 - Raised the minimum Binny version to 2.6.0.
 - Adopted the official DESI DR1 LRG SGC redshift distribution and tabulated population statistics as the default lens sample.

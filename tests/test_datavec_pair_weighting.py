@@ -8,6 +8,8 @@ from binny.tomography.core import build_tomography
 from scipy.integrate import trapezoid
 
 from dsf import DataVector, Model, Projection, Tomography
+from dsf.data_vector import calculator as calculator_module
+from dsf.hankel.transform import HankelTransform
 from dsf.lensing.sigma_crit import _sigma_crit_inverse_grid
 
 
@@ -293,6 +295,42 @@ def photoz_tomography(tomography):
         **tomography,
         "source_result": source,
     }
+
+
+@pytest.mark.parametrize("prebuilt", [False, True])
+def test_calculator_reuses_hankel_backend(cosmo, photoz_tomography, monkeypatch, prebuilt):
+    """Check that single-redshift, lens-bin, and stacked projections share a transform."""
+    config = {"backend": "matrix_direct", "n_r": 64, "n_k": 128}
+    hankel = HankelTransform(**config, k_min=1e-3, k_max=30.0) if prebuilt else config
+    pk2d = cosmo.get_linear_power()
+    calc = DataVector(pk2d=pk2d, pk_gi=pk2d, hankel=hankel)
+    projections = []
+
+    def record_projection(**kwargs):
+        """Record each projection built by the calculator."""
+        projection = Projection(**kwargs)
+        projections.append(projection)
+        return projection
+
+    monkeypatch.setattr(calculator_module, "Projection", record_projection)
+
+    k = np.geomspace(1e-3, 30.0, 128)
+    r = np.array([1.0, 2.0, 5.0])
+    calc.delta_sigma(r, 0.7, cosmo, k=k)
+    narrower_k = np.geomspace(1e-2, 10.0, 64)
+    calc.delta_sigma_lens_bin(r, (np.array([0.2, 0.5, 0.8]), np.ones(3)), cosmo, k=narrower_k)
+    calc.stacked_delta_sigma(r, photoz_tomography, cosmo, k=k)
+
+    assert len(projections) == 4
+    assert all(projection.hankel is calc.hankel for projection in projections)
+    assert calc.hankel.backend_name == "matrix_direct"
+    assert calc.hankel.backend.n_r == 64
+    np.testing.assert_array_equal(calc.hankel.backend.k[2][[0, -1]], k[[0, -1]])
+    sampling_k = projections[1].k
+    inside = (sampling_k >= narrower_k[0]) & (sampling_k <= narrower_k[-1])
+    np.testing.assert_array_equal(sampling_k[inside], narrower_k)
+    if prebuilt:
+        assert calc.hankel is hankel
 
 
 @pytest.mark.parametrize("amplitude", [-2.0, -1.0, 0.0, 1.0, 2.0])

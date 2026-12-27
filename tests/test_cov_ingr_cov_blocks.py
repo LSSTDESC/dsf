@@ -7,11 +7,25 @@ import pytest
 
 from dsf.covariance.ingredients.cov_blocks import (
     _covariance_on_requested_radius_grid,
+    _use_analytical_binning,
     delta_sigma_gg_covariance,
     delta_sigma_gm_covariance,
     delta_sigma_gm_gg_cross_covariance,
     joint_delta_sigma_covariance,
 )
+
+
+def test_analytical_binning_uses_backend_capability():
+    """Allow a backend to advertise its own supported orders."""
+    hankel = SimpleNamespace(
+        backend=SimpleNamespace(supports_analytical_binning=lambda order: order == 4)
+    )
+    edges = np.asarray([1.0, 2.0])
+
+    assert _use_analytical_binning(hankel, edges, 4, True)
+    assert not _use_analytical_binning(hankel, edges, 2, True)
+    assert not _use_analytical_binning(hankel, edges, 4, False)
+    assert not _use_analytical_binning(hankel, None, 4, True)
 
 
 @pytest.fixture

@@ -18,6 +18,7 @@ __all__ = [
     "occupied_redshift_range_from_nz",
     "validate_1d_pair",
     "validate_bin_pair",
+    "validate_covariance_matrix",
     "validate_finite_scalar",
     "validate_forecast_vector_and_covariance",
     "validate_hankel_1d_grid_spacing",
@@ -751,3 +752,19 @@ def validate_pk2d_grids(
         validate_scale_factor(float(a))
 
     return k_arr, a_arr
+
+
+def validate_covariance_matrix(covariance: FloatArray) -> FloatArray:
+    """Return a finite, square float matrix with a strictly positive diagonal."""
+    covariance_arr = np.asarray(covariance, dtype=float)
+
+    if covariance_arr.ndim != 2:
+        raise ValueError("covariance must be two-dimensional.")
+    if covariance_arr.shape[0] != covariance_arr.shape[1]:
+        raise ValueError("covariance must be square.")
+    if np.any(~np.isfinite(covariance_arr)):
+        raise ValueError("covariance must contain only finite values.")
+    if np.any(np.diag(covariance_arr) <= 0.0):
+        raise ValueError("covariance diagonal must contain only positive values.")
+
+    return covariance_arr

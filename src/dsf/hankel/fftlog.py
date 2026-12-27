@@ -28,49 +28,6 @@ class HankelFFTLog(HankelBase):
     Spherical transforms support order zero only.
     """
 
-    def _evaluate_spectrum(
-        self,
-        spectrum: SpectrumInput,
-        order: float | int = 0,
-        radial_input: ArrayLike | None = None,
-        taper: bool = False,
-        taper_kwargs: Mapping[str, Any] | None = None,
-        **kwargs: Any,
-    ) -> FloatArray:
-        """Evaluate a spectrum on a supplied wavenumber grid.
-
-        Args:
-            spectrum: Tabulated spectrum values or callable spectrum.
-            order: Bessel order retained for backend interface compatibility.
-            radial_input: Radial grid for tabulated spectra (k or ell).
-            taper: Whether to suppress low-k and high-k edge power.
-            taper_kwargs: Optional settings for the spectrum taper.
-            **kwargs: Extra arguments passed to callable spectra.
-
-        Returns:
-            Spectrum evaluated on the supplied wavenumber grid.
-        """
-        if radial_input is None:
-            raise ValueError("radial_input must be supplied.")
-
-        if callable(spectrum):
-            values = np.asarray(spectrum(radial_input, **kwargs), dtype=float)
-        else:
-            values = as_1d_float_array(spectrum, "spectrum", min_size=2)
-
-        if taper:
-            taper_kwargs = {} if taper_kwargs is None else taper_kwargs
-            values = self.taper_spectrum(
-                radial_input,
-                values,
-                **taper_kwargs,
-            )
-
-        if np.any(~np.isfinite(values)):
-            raise ValueError("Evaluated spectrum must contain only finite values.")
-
-        return values
-
     def projected_correlation(
         self,
         radial_input: ArrayLike | None = None,

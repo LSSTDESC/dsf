@@ -1,9 +1,7 @@
 """Shared interface for Hankel transform backends.
 
-Defines the common interface for FFTLog, direct matrix, and Bessel
-zero based transforms. Backends implement the supported projected
-and spherical transforms, covariance projections, and radial averaging
-operations.
+Provides spectrum evaluation and optional covariance postprocessing for
+backends implementing radial correlations and covariance projections.
 """
 
 from __future__ import annotations
@@ -11,16 +9,32 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from dsf.hankel.hankel_utils import apply_taper_spectrum
+import numpy as np
+
+from dsf.hankel.hankel_utils import (
+    RadialWeightMethod,
+    _bin_radial_matrix,
+    apply_taper_spectrum,
+    compute_correlation_matrix,
+    compute_diagonal_error,
+)
 from dsf.utils.types import ArrayLike, FloatArray, SpectrumInput
 from dsf.utils.validators import (
     as_1d_float_array,
+    validate_covariance_matrix,
     validate_power_spectrum_inputs,
 )
 
 
 class HankelBase:
     """Shared interface for Hankel transform backends."""
+
+    _supports_covariance_postprocessing = False
+    radial_weight_method: RadialWeightMethod = "voronoi"
+
+    def supports_analytical_binning(self, order: float | int) -> bool:
+        """Return whether covariance can be projected into annuli for this order."""
+        return False
 
     def taper_spectrum(
         self,
@@ -85,25 +99,66 @@ class HankelBase:
     def _evaluate_spectrum(
         self,
         spectrum: SpectrumInput,
-        *,
         order: float | int = 0,
         radial_input: ArrayLike | None = None,
+        taper: bool = False,
+        taper_kwargs: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> FloatArray:
-        """Evaluate a spectrum on the backend Fourier grid.
+        """Evaluate a spectrum on a supplied wavenumber grid.
 
         Args:
-            spectrum: Tabulated values or callable spectrum.
-            order: Bessel order.
-            radial_input: Input Fourier grid.
-            **kwargs: Backend options and callable spectrum arguments.
+            spectrum: Tabulated spectrum values or callable spectrum.
+            order: Bessel order retained for backend interface compatibility.
+            radial_input: Radial grid for tabulated spectra (k or ell).
+            taper: Whether to suppress low-k and high-k edge power.
+            taper_kwargs: Optional settings for the spectrum taper.
+            **kwargs: Extra arguments passed to callable spectra.
 
         Returns:
-            Spectrum evaluated on the backend Fourier grid.
+            Spectrum evaluated on the supplied wavenumber grid.
         """
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support _evaluate_spectrum()."
+        if radial_input is None:
+            raise ValueError("radial_input must be supplied.")
+
+        if callable(spectrum):
+            values = np.asarray(spectrum(radial_input, **kwargs), dtype=float)
+        else:
+            values = spectrum
+
+        if taper:
+            taper_kwargs = {} if taper_kwargs is None else taper_kwargs
+            values = self.taper_spectrum(
+                radial_input,
+                values,
+                **taper_kwargs,
+            )
+
+        return as_1d_float_array(values, "evaluated spectrum", min_size=2)
+
+    def _evaluate_covariance_spectra(
+        self,
+        pk1: SpectrumInput | None,
+        pk2: SpectrumInput | None,
+        *,
+        order: float | int,
+        radial_input: ArrayLike | None,
+        taper: bool,
+        taper_kwargs: Mapping[str, Any] | None,
+        **kwargs: Any,
+    ) -> tuple[FloatArray, FloatArray]:
+        """Helper function to evaluate two input spectra at once."""
+        if pk1 is None or pk2 is None:
+            raise ValueError("pk1 and pk2 must both be supplied.")
+
+        options = dict(
+            order=order,
+            radial_input=radial_input,
+            taper=taper,
+            taper_kwargs=taper_kwargs,
+            **kwargs,
         )
+        return self._evaluate_spectrum(pk1, **options), self._evaluate_spectrum(pk2, **options)
 
     def projected_correlation(
         self,
@@ -201,9 +256,11 @@ class HankelBase:
         Raises:
             NotImplementedError: If radial averaging is unsupported.
         """
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support bin_radial_matrix()."
-        )
+        if not self._supports_covariance_postprocessing:
+            raise NotImplementedError(
+                f"{self.__class__.__name__} does not support bin_radial_matrix()."
+            )
+        return _bin_radial_matrix(r, matrix, r_bins, radial_weight_method=self.radial_weight_method)
 
     def correlation_matrix(self, covariance: FloatArray) -> FloatArray:
         """Return the correlation matrix associated with a covariance matrix.
@@ -214,9 +271,11 @@ class HankelBase:
         Raises:
             NotImplementedError: If the backend does not support correlation matrices.
         """
-        raise NotImplementedError(
-            f"{self.__class__.__name__} does not support correlation_matrix()."
-        )
+        if not self._supports_covariance_postprocessing:
+            raise NotImplementedError(
+                f"{self.__class__.__name__} does not support correlation_matrix()."
+            )
+        return compute_correlation_matrix(validate_covariance_matrix(covariance))
 
     def diagonal_error(self, covariance: FloatArray) -> FloatArray:
         """Return one-sigma errors from a covariance matrix.
@@ -227,8 +286,8 @@ class HankelBase:
         Raises:
             NotImplementedError: If the backend does not support diagonal errors.
         """
-        raise NotImplementedError(f"{self.__class__.__name__} does not support diagonal_error().")
-
-    def _validate_orders(self) -> None:
-        """Validate the requested Bessel orders."""
-        raise NotImplementedError(f"{self.__class__.__name__} does not support _validate_orders().")
+        if not self._supports_covariance_postprocessing:
+            raise NotImplementedError(
+                f"{self.__class__.__name__} does not support diagonal_error()."
+            )
+        return compute_diagonal_error(validate_covariance_matrix(covariance))

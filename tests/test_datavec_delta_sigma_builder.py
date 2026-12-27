@@ -19,6 +19,7 @@ class DummyProfile:
     def __init__(self, pk2d, **kwargs):
         """Store the projection inputs."""
         self.pk2d = pk2d
+        self.hankel = kwargs.get("hankel")
         self.kwargs = kwargs
         self.calls = []
 

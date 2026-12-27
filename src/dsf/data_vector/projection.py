@@ -15,8 +15,8 @@ density and :math:`P_{gm}` is the galaxy-matter power spectrum.
 The input CCL ``Pk2D`` supplies the density-weighted spectrum
 :math:`\bar{\rho}_{m,0}P_{gm}` in native CCL units.
 
-Numerical projections use a finite wavenumber grid and the
-SciPy FFTLog implementation through DSF's Hankel interface.
+Numerical projections use a finite wavenumber grid and a configurable
+Hankel backend. The default is SciPy FFTLog.
 """
 
 from __future__ import annotations
@@ -60,18 +60,27 @@ class Projection:
         k: NDArray[np.float64] | None = None,
         taper: bool = False,
         taper_kwargs: Mapping[str, Any] | None = None,
+        hankel: Mapping[str, Any] | HankelTransform | None = None,
     ) -> None:
         r"""Initialize the radial projection.
 
         Args:
             pk2d: Input CCL power spectrum in native CCL units.
-            k: Positive, logarithmically spaced comoving wavenumbers
-                in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+            k: Positive, increasing comoving wavenumbers in
+                :math:`h_{\rm ref}/\mathrm{Mpc}`. FFTLog requires logarithmic spacing.
                 If None, use 10000 points spanning
                 :math:`10^{-6}` to :math:`10^6`.
             taper: Whether to taper the spectrum before projection.
             taper_kwargs: Spectrum taper settings, with wavenumber
                 limits in :math:`h_{\rm ref}/\mathrm{Mpc}`.
+            hankel: A backend configuration containing ``backend`` and
+                its constructor options, or an existing Hankel transform
+                supporting order two. Defaults to ``fftlog``.
+                ``matrix_direct`` defaults to the bounds of ``k``, while
+                ``matrix_zeros`` defaults to ``k_min=0.01`` in reference units.
+                The spectrum sampling grid is extended as needed to cover
+                the matrix backend's Fourier grid. Set ``r_min`` and ``r_max``
+                to cover the requested radii.
         """
         if k is not None:
             k_arr = validate_positive_strictly_increasing_1d_array(k, "k", min_size=2)
@@ -82,7 +91,38 @@ class Projection:
         self.taper_kwargs = dict(taper_kwargs or {})
         self.pk2d = pk2d
         self.k = k_arr
-        self.hankel = HankelTransform(backend="fftlog")
+
+        if isinstance(hankel, HankelTransform):
+            self.hankel = hankel
+        else:
+            config = dict(hankel or {})
+            configured_taper = config.pop("taper", self.taper)
+            configured_taper_kwargs = dict(config.pop("taper_kwargs", self.taper_kwargs) or {})
+            if configured_taper != self.taper or configured_taper_kwargs != self.taper_kwargs:
+                raise ValueError(
+                    "Projection taper settings do not match Hankel backend taper settings."
+                )
+
+            backend = config.setdefault("backend", "fftlog")
+            if backend in ("matrix_direct", "matrix_zeros"):
+                config.setdefault("orders", (2,))
+            if backend == "matrix_direct":
+                config.setdefault("k_min", float(k_arr[0]))
+                config.setdefault("k_max", float(k_arr[-1]))
+            elif backend == "matrix_zeros":
+                # A wide FFTLog grid would require too many Bessel zeros.
+                config.setdefault("k_min", 1.0e-2)
+            self.hankel = HankelTransform(**config)
+
+        backend_k = getattr(self.hankel.backend, "k", None)
+        if isinstance(backend_k, dict):
+            if 2 not in backend_k:
+                raise ValueError("Projection requires a Hankel transform with order 2.")
+            k_order = backend_k[2]
+            if self.k[0] > k_order[0] or self.k[-1] < k_order[-1]:
+                self.k = np.concatenate(
+                    (k_order[k_order < self.k[0]], self.k, k_order[k_order > self.k[-1]])
+                )
 
     def delta_sigma(
         self,

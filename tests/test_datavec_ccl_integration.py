@@ -6,6 +6,7 @@ from scipy.integrate import quad
 from scipy.special import jv
 
 from dsf.data_vector.projection import Projection
+from dsf.hankel.transform import HankelTransform
 
 
 class DummyPk2D:
@@ -36,6 +37,62 @@ def test_delta_sigma_uses_fftlog_backend():
     projection = Projection(pk2d=DummyPk2D())
 
     assert projection.hankel.backend_name == "fftlog"
+
+
+@pytest.mark.parametrize(
+    ("backend", "settings", "prebuilt"),
+    [
+        ("matrix_direct", {"k_min": 1e-4, "k_max": 20.0, "orders": (0, 2)}, False),
+        ("matrix_direct", {"k_min": 1e-4, "k_max": 20.0}, True),
+        ("matrix_zeros", {"r_min": 0.25, "r_max": 4.0, "k_max": 30.0}, False),
+    ],
+)
+def test_radial_projections_use_configured_hankel_backend(backend, settings, prebuilt):
+    """Check both order-two projections with alternate Hankel backends."""
+    config = {"backend": backend, **settings}
+    hankel = HankelTransform(**config) if prebuilt else config
+    k = np.geomspace(1e-3, 15.0, 512)
+    projection = Projection(pk2d=DummyPk2D(), k=k, hankel=hankel)
+
+    assert projection.hankel.backend_name == backend
+    assert projection.hankel.backend.available_orders() == settings.get(
+        "orders", (0, 2) if prebuilt else (2,)
+    )
+    if prebuilt:
+        assert projection.hankel is hankel
+    else:
+        assert hankel == {"backend": backend, **settings}
+
+    r = np.array([0.5, 1.0, 2.0])
+    x = r**2 / 4.0
+    expected = (1.0 - (1.0 + x) * np.exp(-x)) / (np.pi * r**2)
+    np.testing.assert_allclose(projection.delta_sigma({"h": 1.0}, r, 1.0), expected, rtol=5e-3)
+    intrinsic = projection.projected_galaxy_intrinsic({"h": 1.0}, r, 1.0)
+    np.testing.assert_allclose(intrinsic / 1e12, expected, rtol=5e-3)
+
+
+@pytest.mark.parametrize("prebuilt", [False, True])
+def test_matrix_projection_requires_order_two(prebuilt):
+    """Report a missing order when constructing the projection."""
+    config = {"backend": "matrix_direct", "orders": (0,), "n_r": 8, "n_k": 8}
+    hankel = HankelTransform(**config) if prebuilt else config
+
+    with pytest.raises(ValueError, match="requires a Hankel transform with order 2"):
+        Projection(pk2d=DummyPk2D(), hankel=hankel)
+
+
+def test_matrix_projection_samples_spectrum_outside_supplied_grid():
+    """Recover the broad-grid result when the input covers only part of the backend grid."""
+    hankel = HankelTransform(backend="matrix_direct", orders=(2,), k_min=1e-4, k_max=20.0, n_k=128)
+    k = hankel.backend.k[2]
+    full = Projection(pk2d=DummyPk2D(), k=k, hankel=hankel)
+    narrow = Projection(pk2d=DummyPk2D(), k=k[80:90], hankel=hankel)
+
+    r = np.array([0.5, 1.0, 2.0])
+    np.testing.assert_array_equal(narrow.k, k)
+    np.testing.assert_array_equal(
+        narrow.delta_sigma({"h": 1.0}, r, 1.0), full.delta_sigma({"h": 1.0}, r, 1.0)
+    )
 
 
 @pytest.mark.parametrize(

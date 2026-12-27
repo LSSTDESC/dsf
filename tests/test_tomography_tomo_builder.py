@@ -34,7 +34,7 @@ def test_tomography_builder_stores_configuration():
     """Tests that the tomography builder stores user configuration."""
     lens = {
         "survey": "desi",
-        "sample": "lrg",
+        "sample": "lrg_sgc",
         "year": "2025",
         "scenario": "lens-scenario",
         "role": "foreground",
@@ -84,7 +84,7 @@ def test_sample_passes_expected_arguments_to_binny(monkeypatch):
         {
             "survey": "desi",
             "role": "lens",
-            "sample": "lrg",
+            "sample": "lrg_sgc",
             "year": "1",
             "scenario": "baseline",
             "overrides": {"sample": 2},
@@ -98,7 +98,7 @@ def test_sample_passes_expected_arguments_to_binny(monkeypatch):
             "role": "lens",
             "year": "1",
             "scenario": "baseline",
-            "sample": "lrg",
+            "sample": "lrg_sgc",
             "overrides": {"sample": 2},
             "include_tomo_metadata": True,
         }
@@ -109,7 +109,7 @@ def test_default_tomography_configuration():
     """Tests that default lens and source configurations are correct."""
     builder = Tomography()
 
-    assert builder.lens == {"survey": "desi", "sample": "lrg"}
+    assert builder.lens == {"survey": "desi", "sample": "lrg_sgc"}
     assert builder.source == {
         "survey": "lsst",
         "year": "1",
@@ -127,97 +127,79 @@ def test_invalid_overlap_threshold(threshold):
         Tomography(overlap_threshold=threshold)
 
 
-def test_pair_selection_overlap_threshold(monkeypatch):
-    """Tests that pair selection delegates overlap filtering to Binny."""
+@pytest.mark.parametrize(
+    ("source_behind_lens", "expected_where"),
+    [
+        (False, "overlap() <= 0.25"),
+        (True, "overlap() <= 0.25 and mean_z[1] > mean_z[0]"),
+    ],
+)
+def test_pair_selection_delegates_to_binny(monkeypatch, source_behind_lens, expected_where):
+    """Tests that pair selection delegates the expected conditions to Binny."""
     calls = []
     lens = object()
     source = object()
 
-    class DummyFilter:
-        def select(self, spec):
-            calls.append(("select", spec))
-            return self
+    def fake_bin_pairs(tomo, other, **kwargs):
+        calls.append((tomo, other, kwargs))
+        return [(0, 1)]
 
-        def values(self):
-            calls.append(("values",))
-            return [(0, 1)]
-
-    def fake_make_bin_combo_filter(tomo, other):
-        calls.append(("factory", tomo, other))
-        return DummyFilter()
-
-    monkeypatch.setattr(
-        tomography_module,
-        "make_bin_combo_filter",
-        fake_make_bin_combo_filter,
-    )
+    monkeypatch.setattr(tomography_module, "bin_pairs", fake_bin_pairs)
 
     builder = Tomography(
         overlap_threshold=0.25,
-        source_behind_lens=False,
+        source_behind_lens=source_behind_lens,
     )
 
-    pairs = builder._selected_pairs(lens, source)
-
-    assert pairs == [(0, 1)]
+    assert builder._selected_pairs(lens, source) == [(0, 1)]
     assert calls == [
-        ("factory", lens, source),
         (
-            "select",
+            lens,
+            source,
             {
-                "topology": {"name": "pairs_cartesian"},
-                "filters": [
-                    {
-                        "name": "overlap_fraction",
-                        "threshold": 0.25,
-                        "compare": "le",
-                    }
-                ],
+                "topology": "cartesian",
+                "where": expected_where,
             },
-        ),
-        ("values",),
+        )
     ]
 
 
-def test_pair_selection_source_ordering(monkeypatch):
-    """Tests that source ordering is included when requested."""
-    specs = []
+@pytest.mark.parametrize(
+    ("source_behind_lens", "expected"),
+    [
+        (False, [(3, 2), (3, 9)]),
+        (True, [(3, 9)]),
+    ],
+)
+def test_pair_selection_with_real_binny(source_behind_lens, expected):
+    """Tests overlap rejection, redshift ordering, and original bin indices."""
+    z = np.linspace(0.0, 2.0, 401)
 
-    class DummyFilter:
-        def select(self, spec):
-            specs.append(spec)
-            return self
+    def distribution(center):
+        return np.exp(-0.5 * ((z - center) / 0.05) ** 2)
 
-        def values(self):
-            return [(0, 1)]
-
-    monkeypatch.setattr(
-        tomography_module,
-        "make_bin_combo_filter",
-        lambda tomo, other: DummyFilter(),
+    lens = tomography_module.build_predefined_tomography(
+        z=z,
+        bins={3: distribution(0.8)},
+        normalize_bins=True,
     )
 
-    builder = Tomography(source_behind_lens=True)
-    pairs = builder._selected_pairs(object(), object())
+    source = tomography_module.build_predefined_tomography(
+        z=z,
+        bins={
+            2: distribution(0.3),
+            5: distribution(0.8),
+            9: distribution(1.4),
+        },
+        normalize_bins=True,
+    )
 
-    assert pairs == [(0, 1)]
-    assert specs == [
-        {
-            "topology": {"name": "pairs_cartesian"},
-            "filters": [
-                {
-                    "name": "overlap_fraction",
-                    "threshold": 0.10,
-                    "compare": "le",
-                },
-                {
-                    "name": "score_relation",
-                    "score": "mean",
-                    "relation": "gt",
-                },
-            ],
-        }
-    ]
+    builder = Tomography(
+        overlap_threshold=0.10,
+        source_behind_lens=source_behind_lens,
+    )
+
+    assert builder._selected_pairs(lens, source) == expected
 
 
 def test_prepare_bins_no_pairs(monkeypatch):
@@ -395,27 +377,38 @@ def test_default_population_densities():
     lens = prepared["lens_population_stats"]
     source = prepared["source_population_stats"]
 
-    assert lens["comoving_density_per_bin"] == {0: 5e-4}
+    assert lens["comoving_density_per_bin"] == pytest.approx({0: 0.0003932863314632042})
+    assert lens["total_count_per_bin"][0] == pytest.approx(956042.6773259187)
+    assert lens["volume_per_bin"][0] == pytest.approx(2430907460.650882)
     assert source["fraction_mode"] == "selected"
     assert source["angular_density_total"] == pytest.approx(10.0)
     assert sum(source["angular_density_per_bin"].values()) == pytest.approx(10.0)
 
 
 def test_rebinned_comoving_population():
-    """Tests that constant comoving density is preserved when rebinning."""
+    """Tests aggregation of DESI tabulated comoving densities when rebinning."""
     prepared = Tomography(
         lens={
             "survey": "desi",
-            "sample": "lrg",
+            "sample": "lrg_sgc",
             "overrides": {"bins": {"edges": [0.4, 0.6, 0.8, 1.0]}},
         },
     ).prepare_bins()
 
-    assert prepared["lens_population_stats"]["comoving_density_per_bin"] == {
-        0: 5e-4,
-        1: 5e-4,
-        2: 5e-4,
-    }
+    population = prepared["lens_population_stats"]
+
+    assert population["comoving_density_per_bin"] == pytest.approx(
+        {
+            0: 0.0005327779246830674,
+            1: 0.0005307501041280874,
+            2: 0.0003818193827069208,
+        }
+    )
+
+    for index, density in population["comoving_density_per_bin"].items():
+        assert population["total_count_per_bin"][index] == pytest.approx(
+            density * population["volume_per_bin"][index]
+        )
 
 
 @pytest.mark.parametrize("normalize_bins", [False, True])

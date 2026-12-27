@@ -4,6 +4,15 @@ All notable changes to DSF are documented here.
 
 ## [Unreleased]
 
+### Changed
+- Migrated lens-source bin selection to the Binny 2.6 analysis API.
+- Raised the minimum Binny version to 2.6.0.
+- Adopted the official DESI DR1 LRG SGC redshift distribution and tabulated population statistics as the default lens sample.
+- Dropped Python 3.10 support and added Python 3.13 and 3.14 support.
+
+### Fixed
+- Resolved tomography import failures with recent Binny releases.
+
 ## [1.2.1] - 2026-12-07
 
 ### Added

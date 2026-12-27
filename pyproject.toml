@@ -130,7 +130,7 @@ select = ["B", "E", "F", "I", "UP"]
 [tool.bumpversion]
 current_version = "1.2.1"
 commit = true
-tag = true
+tag = false
 
 [[tool.bumpversion.files]]
 filename = "pyproject.toml"
@@ -141,6 +141,11 @@ replace = 'current_version = "{new_version}"'
 filename = "pyproject.toml"
 search = 'version = "{current_version}"'
 replace = 'version = "{new_version}"'
+
+[[tool.bumpversion.files]]
+filename = "CITATION.cff"
+search = "version: {current_version}"
+replace = "version: {new_version}"
 
 # =============================================================================
 # Tox: base configuration

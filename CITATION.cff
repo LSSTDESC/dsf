@@ -24,8 +24,8 @@ repository-code: "https://github.com/LSSTDESC/dsf"
 url: "https://lsstdesc.org/dsf/"
 license: BSD-3-Clause
 
-version: 0.1.0
-date-released: 2026-07-27
+version: 1.3.0
+date-released: 2026-12-26
 
 keywords:
   - cosmology

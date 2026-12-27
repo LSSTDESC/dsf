@@ -1,0 +1,997 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Covariance" href="covariance.html"><link rel="prev" title="Physical modelling" href="modelling.html">
+        <link rel="canonical" href="https://lsstdesc.org/dsf/theory/data_vector.html">
+        <link rel="prefetch" href="../_static/dsf_logo.svg" as="image">
+
+    <link rel="shortcut icon" href="../_static/dsf_logo.svg"><!-- Generated with Sphinx 8.2.3 and Furo 2025.12.19 -->
+        <title>Data vector - DSF</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=917f0717" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">DSF</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/dsf_logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">DSF</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation.html"> Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../public_api.html">Public API</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../examples/index.html"> Examples</a><input aria-label="Toggle navigation of  Examples" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tomography.html"> Tomography</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/modelling.html"> Physical modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/data_vector.html"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/covariance.html"> Analytical covariance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/forecast.html"> End-to-end forecast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/hankel.html"> Hankel transforms</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html"> Theory</a><input aria-label="Toggle navigation of  Theory" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="conventions.html"> Unit conventions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="modelling.html"> Physical modelling</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="covariance.html"> Covariance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hankel.html"> Hankel transforms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="forecasting.html"> Forecasting</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../ecosystem.html"> Ecosystem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html"> Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../team.html"> Team</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">dsf</a><input aria-label="Toggle navigation of dsf" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../api/dsf.html">dsf package</a><input aria-label="Toggle navigation of dsf package" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.covariance.html">dsf.covariance package</a><input aria-label="Toggle navigation of dsf.covariance package" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../api/dsf.covariance.ingredients.html">dsf.covariance.ingredients package</a><input aria-label="Toggle navigation of dsf.covariance.ingredients package" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.cov_blocks.html">dsf.covariance.ingredients.cov_blocks module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.galaxy_bias.html">dsf.covariance.ingredients.galaxy_bias module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.geometry.html">dsf.covariance.ingredients.geometry module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.noise.html">dsf.covariance.ingredients.noise module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.power_spectrum.html">dsf.covariance.ingredients.power_spectrum module</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.covariance.builder.html">dsf.covariance.builder module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.data_vector.html">dsf.data_vector package</a><input aria-label="Toggle navigation of dsf.data_vector package" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.calculator.html">dsf.data_vector.calculator module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.projection.html">dsf.data_vector.projection module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.hankel.html">dsf.hankel package</a><input aria-label="Toggle navigation of dsf.hankel package" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.base.html">dsf.hankel.base module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.fftlog.html">dsf.hankel.fftlog module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.hankel_utils.html">dsf.hankel.hankel_utils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_direct.html">dsf.hankel.matrix_direct module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_zeros.html">dsf.hankel.matrix_zeros module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.transform.html">dsf.hankel.transform module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.lensing.html">dsf.lensing package</a><input aria-label="Toggle navigation of dsf.lensing package" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.pair_weights.html">dsf.lensing.pair_weights module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.sigma_crit.html">dsf.lensing.sigma_crit module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.modelling.html">dsf.modelling package</a><input aria-label="Toggle navigation of dsf.modelling package" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.baryons.html">dsf.modelling.baryons module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.clf_hod.html">dsf.modelling.clf_hod module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.cosmology.html">dsf.modelling.cosmology module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.halo.html">dsf.modelling.halo module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.intrinsic_alignments.html">dsf.modelling.intrinsic_alignments module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.mag_bias.html">dsf.modelling.mag_bias module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.model.html">dsf.modelling.model module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.tomography.html">dsf.tomography package</a><input aria-label="Toggle navigation of dsf.tomography package" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.builder.html">dsf.tomography.builder module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.population.html">dsf.tomography.population module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.utils.html">dsf.utils package</a><input aria-label="Toggle navigation of dsf.utils package" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.converters.html">dsf.utils.converters module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.geometry.html">dsf.utils.geometry module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.integrators.html">dsf.utils.integrators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.interpolators.html">dsf.utils.interpolators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.thread_limits.html">dsf.utils.thread_limits module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.types.html">dsf.utils.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.validators.html">dsf.utils.validators module</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.forecast.html">dsf.forecast module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.style.html">dsf.style module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/blob/main/docs/theory/data_vector.rst?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/edit/main/docs/theory/data_vector.rst" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="dsflogo-data-vector">
+<h1><a class="inline-dsf-logo reference internal" href="../_images/dsf_logo.svg"><img alt="DSF logo" class="inline-dsf-logo" src="../_images/dsf_logo.svg" style="height: 40px;" /></a> Data vector<a class="headerlink" href="#dsflogo-data-vector" title="Link to this heading">¶</a></h1>
+<p>DSF predicts the excess surface density measured through
+galaxy-galaxy lensing.
+The theoretical prediction combines physical power spectra,
+tomographic redshift distributions, lensing geometry, and
+photometric-redshift uncertainties.</p>
+<p>The physical spectra are described in <a class="reference internal" href="modelling.html"><span class="doc"> Physical modelling</span></a>, and
+the unit conventions are summarized in <a class="reference internal" href="conventions.html"><span class="doc"> Unit conventions</span></a>.</p>
+<section id="excess-surface-density">
+<h2>Excess surface density<a class="headerlink" href="#excess-surface-density" title="Link to this heading">¶</a></h2>
+<p>The excess surface density is defined as</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma(R,z)
+=
+\overline{\Sigma}(&lt;R,z)-\Sigma(R,z),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\Sigma(R,z)\)</span> is the projected surface density and</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\overline{\Sigma}(&lt;R,z)
+=
+\frac{2}{R^2}
+\int_0^R \mathrm{d}R'\,R'\Sigma(R',z).\]</div>
+</div>
+<p>The gravitational galaxy-matter contribution is obtained from
+the second-order Hankel transform</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_{\rm gm}(R,z)
+=
+\bar{\rho}_{m,0}
+\int_0^\infty
+\frac{k\,\mathrm{d}k}{2\pi}
+P_{gm}(k,z)J_2(kR),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(P_{gm}\)</span> is the galaxy-matter power spectrum,
+<span class="math notranslate nohighlight">\(\bar{\rho}_{m,0}\)</span> is the mean comoving matter density,
+and <span class="math notranslate nohighlight">\(J_2\)</span> is the Bessel function of the first kind
+of order two.</p>
+<p>DSF evaluates this integral using the density-weighted power
+spectrum represented by a native CCL <code class="docutils literal notranslate"><span class="pre">Pk2D</span></code> object.
+The resulting profile is expressed in
+<span class="math notranslate nohighlight">\(h M_\odot/\mathrm{pc}^2\)</span>.</p>
+<p>The gravitational projection is independent of the galaxy
+occupation prescription used to construct the underlying
+galaxy-matter power spectrum.
+Both the standard halo occupation distribution and the conditional
+luminosity function model described in <a class="reference internal" href="modelling.html"><span class="doc"> Physical modelling</span></a> use
+the same excess surface density projection.</p>
+</section>
+<section id="critical-surface-density">
+<h2>Critical surface density<a class="headerlink" href="#critical-surface-density" title="Link to this heading">¶</a></h2>
+<p>The gravitational tangential shear is related to the excess
+surface density through</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\gamma_t^{\rm G}(R,z_l,z_s)
+=
+\Sigma_{\rm crit}^{-1}(z_l,z_s)
+\Delta\Sigma_{\rm gm}(R,z_l).\]</div>
+</div>
+<p>In comoving coordinates, the inverse critical surface density is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Sigma_{\rm crit}^{-1}(z_l,z_s)
+=
+\frac{4\pi G}{c^2}
+(1+z_l)^2
+\frac{D_lD_{ls}}{D_s},\]</div>
+</div>
+<p>for <span class="math notranslate nohighlight">\(z_s&gt;z_l\)</span>, and zero otherwise.</p>
+<p>Here <span class="math notranslate nohighlight">\(D_l\)</span>, <span class="math notranslate nohighlight">\(D_s\)</span>, and <span class="math notranslate nohighlight">\(D_{ls}\)</span> are angular
+diameter distances.
+DSF evaluates these distances using CCL.</p>
+<p>The true and estimated inverse critical surface densities
+are denoted by</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[q_{\rm true}(z_l,z_s)
+=
+\Sigma_{\rm crit}^{-1}
+(z_l,z_s;\mathcal{C}),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[q_{\rm obs}(z_l,z_{\rm ph})
+=
+\Sigma_{\rm crit}^{-1}
+(z_l,z_{\rm ph};\mathcal{C}_{\rm ref}),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\mathcal{C}\)</span> is the evaluated cosmology,
+<span class="math notranslate nohighlight">\(\mathcal{C}_{\rm ref}\)</span> is the reference cosmology,
+and <span class="math notranslate nohighlight">\(z_{\rm ph}\)</span> is the estimated source redshift.</p>
+<p>Both inverse critical surface densities are expressed in
+<span class="math notranslate nohighlight">\(\mathrm{pc}^2/(h M_\odot)\)</span>.</p>
+</section>
+<section id="photometric-redshift-selection">
+<h2>Photometric-redshift selection<a class="headerlink" href="#photometric-redshift-selection" title="Link to this heading">¶</a></h2>
+<p>Let <span class="math notranslate nohighlight">\(n_s(z_s)\)</span> denote the parent source redshift
+distribution and <span class="math notranslate nohighlight">\(p_j(z_{\rm ph}|z_s)\)</span> the conditional
+photometric-redshift distribution used for source bin <span class="math notranslate nohighlight">\(j\)</span>.</p>
+<p>Binny provides the photometric-redshift model and tomographic
+selection probabilities.</p>
+<p>The conditional distribution can include a Gaussian core
+and a Gaussian outlier population,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[p_j(z_{\rm ph}|z_s)
+=
+(1-f_{{\rm out},j})p_{{\rm core},j}(z_{\rm ph}|z_s)
++
+f_{{\rm out},j}p_{{\rm out},j}(z_{\rm ph}|z_s).\]</div>
+</div>
+<p>Each Gaussian component has a mean and scatter of the form</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mu(z_s)=s_z z_s-b_z,\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\sigma(z_s)=\sigma_z(1+z_s),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(s_z\)</span> is the mean scaling,
+<span class="math notranslate nohighlight">\(b_z\)</span> is the mean offset, and
+<span class="math notranslate nohighlight">\(\sigma_z\)</span> is the scatter scale.</p>
+<p>For photometric-redshift bin boundaries
+<span class="math notranslate nohighlight">\(z_{{\rm ph},j}^{-}\)</span> and <span class="math notranslate nohighlight">\(z_{{\rm ph},j}^{+}\)</span>,
+the selection probability is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[S_j(z_s)
+=
+\int_{z_{{\rm ph},j}^{-}}^{z_{{\rm ph},j}^{+}}
+\mathrm{d}z_{\rm ph}\,
+p_j(z_{\rm ph}|z_s).\]</div>
+</div>
+<p>The selected source population has normalization</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_j
+=
+\int \mathrm{d}z_s\,n_s(z_s)S_j(z_s).\]</div>
+</div>
+<p>Its normalized true-redshift distribution is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[n_{s,j}(z_s)
+=
+\frac{n_s(z_s)S_j(z_s)}{N_j}.\]</div>
+</div>
+<p>The conditional photometric-redshift distribution is retained
+when calculating the lensing weights.
+The selected true-redshift distribution alone does not
+generally contain sufficient information to reconstruct
+these weights.</p>
+</section>
+<section id="lensing-efficiency-moments">
+<h2>Lensing-efficiency moments<a class="headerlink" href="#lensing-efficiency-moments" title="Link to this heading">¶</a></h2>
+<p>The conditional first and second moments of the estimated
+inverse critical surface density are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[K_{m,j}(z_l,z_s)
+=
+\int_{z_{{\rm ph},j}^{-}}^{z_{{\rm ph},j}^{+}}
+\mathrm{d}z_{\rm ph}\,
+p_j(z_{\rm ph}|z_s)
+q_{\rm obs}^{m}(z_l,z_{\rm ph}),\]</div>
+</div>
+<p>for <span class="math notranslate nohighlight">\(m=1,2\)</span>.</p>
+<p>These moments include the photometric selection probability
+and are not normalized separately at each true source redshift.</p>
+<p>The source-averaged first and second moments are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{1,j}(z_l)
+=
+\frac{1}{N_j}
+\int \mathrm{d}z_s\,
+n_s(z_s)K_{1,j}(z_l,z_s),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{2,j}(z_l)
+=
+\frac{1}{N_j}
+\int \mathrm{d}z_s\,
+n_s(z_s)K_{2,j}(z_l,z_s).\]</div>
+</div>
+<p>The mixed true-reference moment is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{G,j}(z_l)
+=
+\frac{1}{N_j}
+\int \mathrm{d}z_s\,
+n_s(z_s)
+K_{1,j}(z_l,z_s)
+q_{\rm true}(z_l,z_s).\]</div>
+</div>
+<p>The second moment is generally different from the square
+of the first moment,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{2,j}(z_l)\neq M_{1,j}^2(z_l).\]</div>
+</div>
+<p>DSF evaluates the conditional moments using Gauss-Legendre
+quadrature and the redshift integrals using trapezoidal
+integration.
+Zero-scatter photometric-redshift components are evaluated
+deterministically.</p>
+</section>
+<section id="reference-geometry">
+<h2>Reference geometry<a class="headerlink" href="#reference-geometry" title="Link to this heading">¶</a></h2>
+<p>The reference cosmology defines the projected coordinates
+and estimated lensing efficiencies of the theoretical observable.</p>
+<p>For a fixed reference comoving annulus, its angular area
+is proportional to the geometric factor</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[G_{\rm ref}(z_l)
+=
+D_{M,\rm ref}^{-2}(z_l),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(D_M\)</span> is the transverse comoving distance.</p>
+<p>The corresponding projected radius in the evaluated cosmology is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[R_{\rm true}(R,z_l)
+=
+R
+\frac{D_{M,\rm true}(z_l)}
+     {D_{M,\rm ref}(z_l)}.\]</div>
+</div>
+<p>Here <span class="math notranslate nohighlight">\(R\)</span> denotes the reference projected radius.</p>
+<p>When the evaluated and reference cosmologies coincide,
+the radial remapping factor is unity.
+The geometric weighting nevertheless remains redshift dependent.</p>
+</section>
+<section id="pair-weighted-tomographic-prediction">
+<h2>Pair-weighted tomographic prediction<a class="headerlink" href="#pair-weighted-tomographic-prediction" title="Link to this heading">¶</a></h2>
+<p>For constant source ellipticity variance, the conventional
+inverse-critical-surface-density weighting assigns a weight
+proportional to <span class="math notranslate nohighlight">\(q_{\rm obs}^2\)</span> to each lens-source pair.</p>
+<p>The corresponding estimator has the schematic form</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\widehat{\Delta\Sigma}
+=
+\frac{
+    \sum_{ls}q_{\rm obs}^{ls}e_t^{ls}
+}{
+    \sum_{ls}(q_{\rm obs}^{ls})^2
+},\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(e_t^{ls}\)</span> is the tangential source ellipticity
+in the adopted shear convention.</p>
+<p>DSF predicts the continuous theoretical counterpart of this
+estimator without constructing individual galaxy pairs.</p>
+<p>For lens bin <span class="math notranslate nohighlight">\(i\)</span> and source bin <span class="math notranslate nohighlight">\(j\)</span>, define the
+total weight</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[W_{ij}
+=
+\int \mathrm{d}z_l\,
+n_{l,i}(z_l)
+G_{\rm ref}(z_l)
+M_{2,j}(z_l),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(n_{l,i}\)</span> is the lens redshift distribution.</p>
+<p>The gravitational contribution is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_{\rm G}^{ij}(R)
+=
+\frac{1}{W_{ij}}
+\int \mathrm{d}z_l\,
+n_{l,i}(z_l)
+G_{\rm ref}(z_l)
+M_{G,j}(z_l)
+\Delta\Sigma_{\rm gm}(R_{\rm true},z_l).\]</div>
+</div>
+<p>The prediction therefore depends on both the lens and
+source tomographic populations.</p>
+<p>Even in the absence of photometric-redshift errors,
+different source bins can produce different gravitational
+profiles through their redshift-dependent lensing weights.</p>
+</section>
+<section id="intrinsic-alignments">
+<h2>Intrinsic alignments<a class="headerlink" href="#intrinsic-alignments" title="Link to this heading">¶</a></h2>
+<p>Intrinsic alignments contribute to the tangential ellipticity
+through correlations between lens galaxies and intrinsic
+source shapes.</p>
+<p>Under the Limber approximation, the direct galaxy-intrinsic
+contribution is localized at equal true lens and source redshifts.</p>
+<p>The corresponding source kernel is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{I,j}(z_l)
+=
+\frac{n_s(z_l)}{N_j}
+K_{1,j}(z_l,z_l).\]</div>
+</div>
+<p>The projected galaxy-intrinsic correlation is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[w_{gI,j}(R,z)
+=
+\int_0^\infty
+\frac{k\,\mathrm{d}k}{2\pi}
+P_{gI,j}(k,z)J_2(kR),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(P_{gI,j}\)</span> includes the intrinsic-alignment
+amplitude appropriate to source bin <span class="math notranslate nohighlight">\(j\)</span>.</p>
+<p>The projected correlation has dimensions of comoving length.
+When expressed numerically in <span class="math notranslate nohighlight">\(\mathrm{Mpc}/h\)</span>,
+its conversion to a dimensionless intrinsic profile is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mathcal{I}_j(R,z)
+=
+\frac{H(z)}{ch}
+w_{gI,j}(R,z).\]</div>
+</div>
+<p>Here <span class="math notranslate nohighlight">\(H(z)\)</span> is evaluated in the model cosmology,
+while <span class="math notranslate nohighlight">\(h\)</span> defines the fixed reference units.</p>
+<p>The resulting excess surface density contribution is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_{\rm IA}^{ij}(R)
+=
+\frac{1}{W_{ij}}
+\int \mathrm{d}z_l\,
+n_{l,i}(z_l)
+G_{\rm ref}(z_l)
+M_{I,j}(z_l)
+\mathcal{I}_j(R_{\rm true},z_l).\]</div>
+</div>
+<p>For exact source redshifts,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[K_{1,j}(z_l,z_l)=0,\]</div>
+</div>
+<p>and the direct galaxy-intrinsic contribution vanishes
+under the adopted Limber and weighting approximations.</p>
+<p>Photometric-redshift errors allow physically associated
+sources to receive nonzero estimated lensing weights,
+producing a nonzero intrinsic-alignment contribution.</p>
+</section>
+<section id="lens-magnification">
+<h2>Lens magnification<a class="headerlink" href="#lens-magnification" title="Link to this heading">¶</a></h2>
+<p>Magnification modifies the observed lens population and
+introduces additional correlations with source shapes.</p>
+<p>The source distribution weighted by the conditional first
+lensing moment is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[u_j(z_s;z_l)
+=
+\frac{n_s(z_s)}{N_j}
+K_{1,j}(z_l,z_s).\]</div>
+</div>
+<p>Its integral is the first source-averaged moment,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\int \mathrm{d}z_s\,u_j(z_s;z_l)
+=
+M_{1,j}(z_l).\]</div>
+</div>
+<p>For nonzero <span class="math notranslate nohighlight">\(M_{1,j}\)</span>, the normalized weighted
+source distribution is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\widetilde{u}_j(z_s;z_l)
+=
+\frac{u_j(z_s;z_l)}{M_{1,j}(z_l)}.\]</div>
+</div>
+<p>The angular separation corresponding to the reference
+projected radius is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\vartheta(R,z_l)
+=
+\frac{R}{hD_{M,\rm ref}(z_l)},\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(R\)</span> is expressed numerically in
+<span class="math notranslate nohighlight">\(\mathrm{Mpc}/h\)</span> and the distance is in Mpc.</p>
+<p>DSF evaluates the angular magnification correlation using
+CCL number-count and weak-lensing tracers.
+A narrow redshift distribution represents each lens plane,
+and the normalized weighted source distribution defines
+the source tracer.</p>
+<p>The angular correlation is projected using</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\gamma_{t,j}^{\rm mag,unit}(\vartheta,z_l)
+=
+\int_0^\infty
+\frac{\ell\,\mathrm{d}\ell}{2\pi}
+C_{\ell,j}^{\rm mag,unit}(z_l)
+J_2(\ell\vartheta),\]</div>
+</div>
+<p>where the unit response corresponds to
+<span class="math notranslate nohighlight">\(\alpha_{\rm lens}=2\)</span>.</p>
+<p>The angular spectrum includes the magnification-gravitational
+correlation and, when intrinsic alignments are enabled,
+the magnification-intrinsic correlation.</p>
+<p>The weighted magnification contribution at each lens redshift is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\mathcal{M}_{ij}(R,z_l)
+=
+[\alpha_{{\rm lens},i}(z_l)-1]
+M_{1,j}(z_l)
+\gamma_{t,j}^{\rm mag,unit}(\vartheta,z_l).\]</div>
+</div>
+<p>The corresponding excess surface density contribution is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_{\rm mag}^{ij}(R)
+=
+\frac{1}{W_{ij}}
+\int \mathrm{d}z_l\,
+n_{l,i}(z_l)
+G_{\rm ref}(z_l)
+\mathcal{M}_{ij}(R,z_l).\]</div>
+</div>
+<p>The magnification contribution vanishes when
+<span class="math notranslate nohighlight">\(\alpha_{\rm lens}=1\)</span>.</p>
+</section>
+<section id="combined-prediction">
+<h2>Combined prediction<a class="headerlink" href="#combined-prediction" title="Link to this heading">¶</a></h2>
+<p>The complete tomographic prediction is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma^{ij}(R)
+=
+\Delta\Sigma_{\rm G}^{ij}(R)
++
+\Delta\Sigma_{\rm IA}^{ij}(R)
++
+\Delta\Sigma_{\rm mag}^{ij}(R),\]</div>
+</div>
+<p>with the intrinsic-alignment and magnification terms
+included when enabled.</p>
+<p>Baryonic modifications enter through the underlying
+physical power spectra rather than as a separate
+additive contribution.</p>
+</section>
+<section id="lens-averaged-profiles">
+<h2>Lens-averaged profiles<a class="headerlink" href="#lens-averaged-profiles" title="Link to this heading">¶</a></h2>
+<p>DSF also supports a simpler lens-averaged gravitational profile,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_{\rm avg}^{i}(R)
+=
+\frac{
+    \int \mathrm{d}z_l\,
+    n_{l,i}(z_l)\Delta\Sigma_{\rm gm}(R,z_l)
+}{
+    \int \mathrm{d}z_l\,n_{l,i}(z_l)
+}.\]</div>
+</div>
+<p>This calculation does not include source-dependent pair
+weighting and is distinct from the tomographic prediction.</p>
+<p>For exact source redshifts and identical evaluated and
+reference cosmologies,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[M_{G,j}(z_l)=M_{2,j}(z_l).\]</div>
+</div>
+<p>The gravitational prediction then reduces to a weighted
+lens average with weights proportional to</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[n_{l,i}(z_l)G_{\rm ref}(z_l)M_{2,j}(z_l).\]</div>
+</div>
+<p>The simple and pair-weighted lens averages coincide in
+the narrow-lens-bin limit, provided the total lensing
+weight remains nonzero.</p>
+</section>
+<section id="stellar-point-mass">
+<h2>Stellar point mass<a class="headerlink" href="#stellar-point-mass" title="Link to this heading">¶</a></h2>
+<p>A central stellar point mass contributes</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Delta\Sigma_\star(R)
+=
+\frac{M_\star}{\pi R^2}.\]</div>
+</div>
+<p>DSF provides this contribution as a separate calculation.
+It is not automatically included in the stacked tomographic
+prediction.</p>
+</section>
+<section id="data-vector-construction">
+<h2>Data-vector construction<a class="headerlink" href="#data-vector-construction" title="Link to this heading">¶</a></h2>
+<p>For selected lens-source bin pairs
+<span class="math notranslate nohighlight">\((i_1,j_1),\ldots,(i_{N_{\rm pairs}},j_{N_{\rm pairs}})\)</span>,
+the data vector is constructed by concatenating the radial
+profiles,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\begin{split}\boldsymbol{\mu}
+=
+\begin{pmatrix}
+    \Delta\Sigma^{i_1j_1}(R_1) \\
+    \vdots \\
+    \Delta\Sigma^{i_1j_1}(R_{N_R}) \\
+    \vdots \\
+    \Delta\Sigma^{i_{N_{\rm pairs}}j_{N_{\rm pairs}}}(R_1) \\
+    \vdots \\
+    \Delta\Sigma^{i_{N_{\rm pairs}}j_{N_{\rm pairs}}}(R_{N_R})
+\end{pmatrix}.\end{split}\]</div>
+</div>
+<p>The resulting vector has length</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_{\rm data}=N_{\rm pairs}N_R.\]</div>
+</div>
+<p>The ordering follows the selected tomographic bin pairs,
+with radial coordinates varying within each pair.</p>
+</section>
+<section id="assumptions">
+<h2>Assumptions<a class="headerlink" href="#assumptions" title="Link to this heading">¶</a></h2>
+<p>The theoretical prediction adopts:</p>
+<ul class="simple">
+<li><p>Spectroscopic lens redshifts treated as true redshifts
+in the lensing geometry.</p></li>
+<li><p>Conditional source photometric-redshift distributions
+when available.</p></li>
+<li><p>Constant source ellipticity variance in the pair weighting.</p></li>
+<li><p>Uniform angular source density within each selected population.</p></li>
+<li><p>Fixed reference comoving radial coordinates.</p></li>
+<li><p>The Limber approximation for the intrinsic-alignment
+and magnification projections.</p></li>
+</ul>
+<p>For source populations without conditional photometric-redshift
+information, exact-redshift weighting can be explicitly assumed
+through <code class="docutils literal notranslate"><span class="pre">assume_perfect_redshifts=True</span></code>.
+This preserves the selected true-redshift population while
+using its true redshifts for the lensing weights.</p>
+<p>DSF evaluates the theoretical observable at the supplied
+projected radii rather than averaging the signal over
+finite radial annuli.</p>
+<p>The calculation predicts population-level observables and
+does not require individual galaxy positions, ellipticities,
+or measured lens-source pair counts.</p>
+<p>For practical calculations, see <a class="reference internal" href="../examples/data_vector.html"><span class="doc"> Data vector</span></a>.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="covariance.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"> Covariance</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="modelling.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"> Physical modelling</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, LSST Dark Energy Science Collaboration
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/LSSTDESC/dsf" aria-label="GitHub">
+            <svg stroke="currentColor" fill="currentColor" stroke-width="0"
+                 viewBox="0 0 16 16">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53
+                5.47 7.59.4.07.55-.17.55-.38
+                0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94
+                -.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53
+                .63-.01 1.08.58 1.23.82.72 1.21 1.87.87
+                2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89
+                -3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02
+                .08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1
+                8 3.87c.68 0 1.36.09 2 .26
+                1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12
+                .51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65
+                3.95.29.25.54.73.54 1.48
+                0 1.07-.01 1.93-.01 2.2
+                0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8
+                c0-4.42-3.58-8-8-8z"></path>
+            </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#"> Data vector</a><ul>
+<li><a class="reference internal" href="#excess-surface-density">Excess surface density</a></li>
+<li><a class="reference internal" href="#critical-surface-density">Critical surface density</a></li>
+<li><a class="reference internal" href="#photometric-redshift-selection">Photometric-redshift selection</a></li>
+<li><a class="reference internal" href="#lensing-efficiency-moments">Lensing-efficiency moments</a></li>
+<li><a class="reference internal" href="#reference-geometry">Reference geometry</a></li>
+<li><a class="reference internal" href="#pair-weighted-tomographic-prediction">Pair-weighted tomographic prediction</a></li>
+<li><a class="reference internal" href="#intrinsic-alignments">Intrinsic alignments</a></li>
+<li><a class="reference internal" href="#lens-magnification">Lens magnification</a></li>
+<li><a class="reference internal" href="#combined-prediction">Combined prediction</a></li>
+<li><a class="reference internal" href="#lens-averaged-profiles">Lens-averaged profiles</a></li>
+<li><a class="reference internal" href="#stellar-point-mass">Stellar point mass</a></li>
+<li><a class="reference internal" href="#data-vector-construction">Data-vector construction</a></li>
+<li><a class="reference internal" href="#assumptions">Assumptions</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    </body>
+</html>

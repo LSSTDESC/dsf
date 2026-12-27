@@ -1,0 +1,1005 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Data vector" href="data_vector.html"><link rel="prev" title="Unit conventions" href="conventions.html">
+        <link rel="canonical" href="https://lsstdesc.org/dsf/theory/modelling.html">
+        <link rel="prefetch" href="../_static/dsf_logo.svg" as="image">
+
+    <link rel="shortcut icon" href="../_static/dsf_logo.svg"><!-- Generated with Sphinx 8.2.3 and Furo 2025.12.19 -->
+        <title>Physical modelling - DSF</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/plot_directive.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=917f0717" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">DSF</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/dsf_logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">DSF</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../installation.html"> Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../public_api.html">Public API</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../examples/index.html"> Examples</a><input aria-label="Toggle navigation of  Examples" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tomography.html"> Tomography</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/modelling.html"> Physical modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/data_vector.html"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/covariance.html"> Analytical covariance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/forecast.html"> End-to-end forecast</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/hankel.html"> Hankel transforms</a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html"> Theory</a><input aria-label="Toggle navigation of  Theory" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="conventions.html"> Unit conventions</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#"> Physical modelling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="data_vector.html"> Data vector</a></li>
+<li class="toctree-l2"><a class="reference internal" href="covariance.html"> Covariance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hankel.html"> Hankel transforms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="forecasting.html"> Forecasting</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../ecosystem.html"> Ecosystem</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing.html"> Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../team.html"> Team</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html">dsf</a><input aria-label="Toggle navigation of dsf" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../api/dsf.html">dsf package</a><input aria-label="Toggle navigation of dsf package" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.covariance.html">dsf.covariance package</a><input aria-label="Toggle navigation of dsf.covariance package" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../api/dsf.covariance.ingredients.html">dsf.covariance.ingredients package</a><input aria-label="Toggle navigation of dsf.covariance.ingredients package" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.cov_blocks.html">dsf.covariance.ingredients.cov_blocks module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.galaxy_bias.html">dsf.covariance.ingredients.galaxy_bias module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.geometry.html">dsf.covariance.ingredients.geometry module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.noise.html">dsf.covariance.ingredients.noise module</a></li>
+<li class="toctree-l5"><a class="reference internal" href="../api/dsf.covariance.ingredients.power_spectrum.html">dsf.covariance.ingredients.power_spectrum module</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.covariance.builder.html">dsf.covariance.builder module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.data_vector.html">dsf.data_vector package</a><input aria-label="Toggle navigation of dsf.data_vector package" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.calculator.html">dsf.data_vector.calculator module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.data_vector.projection.html">dsf.data_vector.projection module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.hankel.html">dsf.hankel package</a><input aria-label="Toggle navigation of dsf.hankel package" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.base.html">dsf.hankel.base module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.fftlog.html">dsf.hankel.fftlog module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.hankel_utils.html">dsf.hankel.hankel_utils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_direct.html">dsf.hankel.matrix_direct module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.matrix_zeros.html">dsf.hankel.matrix_zeros module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.hankel.transform.html">dsf.hankel.transform module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.lensing.html">dsf.lensing package</a><input aria-label="Toggle navigation of dsf.lensing package" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.pair_weights.html">dsf.lensing.pair_weights module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.lensing.sigma_crit.html">dsf.lensing.sigma_crit module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.modelling.html">dsf.modelling package</a><input aria-label="Toggle navigation of dsf.modelling package" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.baryons.html">dsf.modelling.baryons module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.clf_hod.html">dsf.modelling.clf_hod module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.cosmology.html">dsf.modelling.cosmology module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.halo.html">dsf.modelling.halo module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.intrinsic_alignments.html">dsf.modelling.intrinsic_alignments module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.mag_bias.html">dsf.modelling.mag_bias module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.modelling.model.html">dsf.modelling.model module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.tomography.html">dsf.tomography package</a><input aria-label="Toggle navigation of dsf.tomography package" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.builder.html">dsf.tomography.builder module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.tomography.population.html">dsf.tomography.population module</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../api/dsf.utils.html">dsf.utils package</a><input aria-label="Toggle navigation of dsf.utils package" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.converters.html">dsf.utils.converters module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.geometry.html">dsf.utils.geometry module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.integrators.html">dsf.utils.integrators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.interpolators.html">dsf.utils.interpolators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.thread_limits.html">dsf.utils.thread_limits module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.types.html">dsf.utils.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../api/dsf.utils.validators.html">dsf.utils.validators module</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.forecast.html">dsf.forecast module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dsf.style.html">dsf.style module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/blob/main/docs/theory/modelling.rst?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/LSSTDESC/dsf/edit/main/docs/theory/modelling.rst" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="dsflogo-physical-modelling">
+<h1><a class="inline-dsf-logo reference internal" href="../_images/dsf_logo.svg"><img alt="DSF logo" class="inline-dsf-logo" src="../_images/dsf_logo.svg" style="height: 40px;" /></a> Physical modelling<a class="headerlink" href="#dsflogo-physical-modelling" title="Link to this heading">¶</a></h1>
+<p>DSF constructs the physical power spectra required for theoretical
+galaxy-galaxy lensing predictions using native CCL halo-model components.
+The physical model is independent of the subsequent observable
+projection, covariance calculation, and parameter forecast.</p>
+<section id="cosmology">
+<h2>Cosmology<a class="headerlink" href="#cosmology" title="Link to this heading">¶</a></h2>
+<p>The cosmological background, growth of structure, matter power spectra,
+and distance calculations are provided by CCL.</p>
+<p>Cosmological parameters determine the expansion history, matter
+distribution, and halo population.
+The unit conventions used when evaluating different cosmologies are
+described in <a class="reference internal" href="conventions.html"><span class="doc"> Unit conventions</span></a>.</p>
+</section>
+<section id="halo-model">
+<h2>Halo model<a class="headerlink" href="#halo-model" title="Link to this heading">¶</a></h2>
+<p>The halo model describes the matter and galaxy distributions through
+contributions from within individual dark matter halos and correlations
+between distinct halos.</p>
+<p>The galaxy-matter and galaxy-galaxy power spectra are decomposed as</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gm}(k,z)
+=
+P_{gm}^{1\mathrm{h}}(k,z)
++
+P_{gm}^{2\mathrm{h}}(k,z),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gg}(k,z)
+=
+P_{gg}^{1\mathrm{h}}(k,z)
++
+P_{gg}^{2\mathrm{h}}(k,z).\]</div>
+</div>
+<p>The one-halo terms describe correlations within the same halo,
+while the two-halo terms describe correlations between distinct halos.</p>
+<p>DSF delegates the evaluation and normalization of these contributions
+to CCL.</p>
+<p>The default halo-model configuration uses:</p>
+<div class="table-wrapper colwidths-given docutils container">
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Component</p></th>
+<th class="head"><p>Default prescription</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Halo mass definition</p></td>
+<td><p><span class="math notranslate nohighlight">\(200\rho_{\rm crit}\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>Halo mass function</p></td>
+<td><p>Tinker et al. (2010)</p></td>
+</tr>
+<tr class="row-even"><td><p>Halo bias</p></td>
+<td><p>Tinker et al. (2010)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Concentration-mass relation</p></td>
+<td><p>Duffy et al. (2008)</p></td>
+</tr>
+<tr class="row-even"><td><p>Matter density profile</p></td>
+<td><p>Navarro-Frenk-White (NFW)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Galaxy occupation</p></td>
+<td><p>CCL halo occupation distribution</p></td>
+</tr>
+<tr class="row-even"><td><p>Galaxy two-point profile</p></td>
+<td><p>CCL HOD two-point profile</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Alternative prescriptions can be supplied through native CCL
+halo-model components.</p>
+</section>
+<section id="halo-occupation-distribution">
+<h2>Halo occupation distribution<a class="headerlink" href="#halo-occupation-distribution" title="Link to this heading">¶</a></h2>
+<p>The halo occupation distribution (HOD) describes the statistical
+relationship between galaxies and their host dark matter halos.</p>
+<p>The central and satellite occupation functions in the default
+CCL prescription are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_c(M)
+=
+\frac{1}{2}
+\left[
+1+
+\operatorname{erf}
+\left(
+\frac{\ln(M/M_{\min})}{\sigma_{\ln M}}
+\right)
+\right],\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_s(M)
+=
+\Theta(M-M_0)
+\left(
+\frac{M-M_0}{M_1}
+\right)^\alpha,\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\Theta\)</span> is the Heaviside step function.</p>
+<p>The characteristic masses <span class="math notranslate nohighlight">\(M_{\min}\)</span>, <span class="math notranslate nohighlight">\(M_0\)</span>, and
+<span class="math notranslate nohighlight">\(M_1\)</span> control central occupation and satellite abundance.
+The parameter <span class="math notranslate nohighlight">\(\sigma_{\ln M}\)</span> controls the width of the
+central occupation transition, and <span class="math notranslate nohighlight">\(\alpha\)</span> controls the
+satellite occupation slope.</p>
+<p>The full galaxy profile, central-satellite prescription, satellite
+spatial distribution, and galaxy two-point moments are evaluated
+by CCL.</p>
+<section id="redshift-evolution">
+<h3>Redshift evolution<a class="headerlink" href="#redshift-evolution" title="Link to this heading">¶</a></h3>
+<p>The CCL HOD prescription supports scale-factor-dependent parameters
+of the form</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[X(a)
+=
+X_0 + X_p(a-a_{\rm pivot}),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(X_0\)</span> is the parameter value at the pivot scale factor
+and <span class="math notranslate nohighlight">\(X_p\)</span> controls its evolution.</p>
+<p>For logarithmic mass parameters, this evolution is applied to the
+logarithmic mass rather than the mass itself.</p>
+<p>DSF preserves the native CCL parameterization while converting
+logarithmic mass inputs to native CCL units.</p>
+</section>
+</section>
+<section id="conditional-luminosity-function">
+<h2>Conditional luminosity function<a class="headerlink" href="#conditional-luminosity-function" title="Link to this heading">¶</a></h2>
+<p>An alternative to the standard halo occupation distribution is to
+describe the galaxy population through its conditional luminosity
+function (CLF).</p>
+<p>The CLF specifies the expected number of galaxies per unit luminosity
+in a halo of mass <span class="math notranslate nohighlight">\(M\)</span>,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Phi(L|M)
+=
+\Phi_c(L|M)+\Phi_s(L|M),\]</div>
+</div>
+<p>where the central and satellite contributions describe distinct
+galaxy populations.</p>
+<p>DSF implements the Cacciato-style CLF occupation prescription
+described in <span class="bibtex-citation" id="id1">van den Bosch <em>et al.</em> [<a class="reference internal" href="../index.html#id4" title="Frank C. van den Bosch, Surhud More, Marcello Cacciato, Houjun Mo, and Xiaohu Yang. Cosmological constraints from a combination of galaxy clustering and lensing – i. theoretical framework. Monthly Notices of the Royal Astronomical Society, 430(2):725–746, 2013. URL: https://arxiv.org/abs/1206.6890, arXiv:1206.6890, doi:10.1093/mnras/sts006.">vdBMC+13</a>]</span> and
+<span class="bibtex-citation" id="id2">Cacciato <em>et al.</em> [<a class="reference internal" href="../index.html#id5" title="Marcello Cacciato, Frank C. van den Bosch, Surhud More, Houjun Mo, and Xiaohu Yang. Cosmological constraints from a combination of galaxy clustering and lensing – iii. application to sdss data. Monthly Notices of the Royal Astronomical Society, 430(2):767–786, 2013. URL: https://arxiv.org/abs/1207.0503, arXiv:1207.0503, doi:10.1093/mnras/sts525.">CvdBM+13</a>]</span> through
+<a class="reference internal" href="../api/dsf.modelling.clf_hod.html#dsf.modelling.clf_hod.HaloProfileCacciato" title="dsf.modelling.clf_hod.HaloProfileCacciato"><code class="xref py py-class docutils literal notranslate"><span class="pre">HaloProfileCacciato</span></code></a>.
+The luminosity functions and their integrals are evaluated by
+<a class="reference external" href="https://cosmology-kit.github.io/lfkit/">LFKit</a>, while the spatial
+halo profiles and power spectra are evaluated by CCL.</p>
+<section id="central-galaxies">
+<h3>Central galaxies<a class="headerlink" href="#central-galaxies" title="Link to this heading">¶</a></h3>
+<p>The central conditional luminosity function is lognormal in
+luminosity,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Phi_c(L|M)
+=
+\frac{1}{\sqrt{2\pi}\ln(10)\sigma_c L}
+\exp\left[
+    -\frac{
+        [\log_{10}L-\log_{10}L_c(M)]^2
+    }{2\sigma_c^2}
+\right],\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\sigma_c\)</span> is the scatter in logarithmic luminosity.</p>
+<p>The characteristic central luminosity is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[L_c(M)
+=
+L_0
+\frac{(M/M_1)^{\gamma_1}}
+     {(1+M/M_1)^{\gamma_1-\gamma_2}}.\]</div>
+</div>
+<p>The parameters <span class="math notranslate nohighlight">\(\gamma_1\)</span> and <span class="math notranslate nohighlight">\(\gamma_2\)</span> control the
+low-mass and high-mass slopes, respectively.
+The parameters <span class="math notranslate nohighlight">\(M_1\)</span> and <span class="math notranslate nohighlight">\(L_0\)</span> set the characteristic
+halo mass and luminosity scales.</p>
+<p>The central CLF is normalized such that</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\int_0^\infty \mathrm{d}L\,\Phi_c(L|M)=1.\]</div>
+</div>
+</section>
+<section id="satellite-galaxies">
+<h3>Satellite galaxies<a class="headerlink" href="#satellite-galaxies" title="Link to this heading">¶</a></h3>
+<p>The satellite conditional luminosity function is described by a
+modified Schechter function,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Phi_s(L|M)
+=
+\frac{\phi_s^*(M)}{L_s^*(M)}
+\left(\frac{L}{L_s^*(M)}\right)^{\alpha_s}
+\exp\left[
+    -\left(\frac{L}{L_s^*(M)}\right)^2
+\right].\]</div>
+</div>
+<p>The characteristic satellite luminosity is related to the central
+luminosity through</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[L_s^*(M)=f_L L_c(M),\]</div>
+</div>
+<p>with <span class="math notranslate nohighlight">\(f_L=0.562\)</span> in the original prescription.</p>
+<p>The satellite normalization depends on halo mass,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\log_{10}\phi_s^*(M)
+=
+b_0+b_1 x+b_2 x^2,\]</div>
+</div>
+<p>where</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[x=\log_{10}
+\left(\frac{M}{10^{12}M_\odot/h}\right).\]</div>
+</div>
+<p>The parameters <span class="math notranslate nohighlight">\(b_0\)</span>, <span class="math notranslate nohighlight">\(b_1\)</span>, and <span class="math notranslate nohighlight">\(b_2\)</span> control
+the mass dependence of the satellite abundance, while
+<span class="math notranslate nohighlight">\(\alpha_s\)</span> controls the faint-end luminosity slope.</p>
+</section>
+<section id="magnitude-representation">
+<h3>Magnitude representation<a class="headerlink" href="#magnitude-representation" title="Link to this heading">¶</a></h3>
+<p>LFKit evaluates the conditional luminosity functions per unit
+absolute magnitude.</p>
+<p>For an absolute magnitude <span class="math notranslate nohighlight">\(\mathcal{M}\)</span> and reference
+magnitude <span class="math notranslate nohighlight">\(\mathcal{M}_{\rm ref}\)</span>, the numerical luminosity
+in the corresponding reference luminosity units is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[L(\mathcal{M})
+=
+10^{0.4(\mathcal{M}_{\rm ref}-\mathcal{M})}.\]</div>
+</div>
+<p>The luminosity and magnitude representations are related by</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Phi_{\mathcal{M}}(\mathcal{M}|M)
+=
+0.4\ln(10)L(\mathcal{M})
+\Phi_L(L(\mathcal{M})|M).\]</div>
+</div>
+<p>The reference magnitude and luminosity units must be consistent
+with the adopted CLF parameter calibration.</p>
+</section>
+<section id="occupation-numbers">
+<h3>Occupation numbers<a class="headerlink" href="#occupation-numbers" title="Link to this heading">¶</a></h3>
+<p>For a galaxy sample selected within absolute magnitude limits
+<span class="math notranslate nohighlight">\(\mathcal{M}_{\rm bright}\)</span> and
+<span class="math notranslate nohighlight">\(\mathcal{M}_{\rm faint}\)</span>, the central and satellite
+occupation numbers are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_c(M)
+=
+\int_{\mathcal{M}_{\rm bright}}^{\mathcal{M}_{\rm faint}}
+\mathrm{d}\mathcal{M}\,
+\Phi_c(\mathcal{M}|M),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_s(M)
+=
+\int_{\mathcal{M}_{\rm bright}}^{\mathcal{M}_{\rm faint}}
+\mathrm{d}\mathcal{M}\,
+\Phi_s(\mathcal{M}|M).\]</div>
+</div>
+<p>Here the conditional luminosity functions are expressed per unit
+absolute magnitude.</p>
+<p>The central occupation satisfies <span class="math notranslate nohighlight">\(0\leq N_c\leq 1\)</span>,
+while the satellite occupation is a non-negative expected count.</p>
+<p>The satellite occupation is not multiplied by the probability
+that the central galaxy lies within the same magnitude interval.
+A halo can therefore contain selected satellite galaxies even
+when its central galaxy is outside the sample selection.</p>
+<p>The total expected occupation is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[N_g(M)=N_c(M)+N_s(M).\]</div>
+</div>
+<p>The occupation integrals are evaluated by LFKit and supplied
+to the native CCL halo occupation profile.</p>
+</section>
+<section id="galaxy-population-statistics">
+<h3>Galaxy population statistics<a class="headerlink" href="#galaxy-population-statistics" title="Link to this heading">¶</a></h3>
+<p>Let <span class="math notranslate nohighlight">\(n_h(M,z)=\mathrm{d}n_h/\mathrm{d}M\)</span> denote the
+differential halo mass function.</p>
+<p>The central and satellite comoving number densities are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\bar{n}_c(z)
+=
+\int \mathrm{d}M\,n_h(M,z)N_c(M),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\bar{n}_s(z)
+=
+\int \mathrm{d}M\,n_h(M,z)N_s(M).\]</div>
+</div>
+<p>The total galaxy number density and satellite fraction are</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\bar{n}_g(z)=\bar{n}_c(z)+\bar{n}_s(z),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[f_{\rm sat}(z)
+=
+\frac{\bar{n}_s(z)}{\bar{n}_g(z)}.\]</div>
+</div>
+<p>The effective galaxy bias is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[b_g(z)
+=
+\frac{1}{\bar{n}_g(z)}
+\int \mathrm{d}M\,
+n_h(M,z)b_h(M,z)N_g(M),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(b_h(M,z)\)</span> is the halo bias.</p>
+<p>The luminosity function of the full galaxy population is related
+to the conditional luminosity function through</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\Phi(L,z)
+=
+\int \mathrm{d}M\,n_h(M,z)\Phi(L|M).\]</div>
+</div>
+<p>These relations describe the population implied by the CLF and
+halo model.
+They do not automatically replace the tomographic population
+densities supplied to the DSF covariance calculation.</p>
+</section>
+<section id="halo-model-power-spectra">
+<h3>Halo-model power spectra<a class="headerlink" href="#halo-model-power-spectra" title="Link to this heading">¶</a></h3>
+<p>The CLF determines the occupation numbers, while CCL determines
+the spatial distribution of galaxies within halos and evaluates
+the halo-model power spectra.</p>
+<p>For central galaxies located at the halo centre and a normalized
+satellite Fourier profile <span class="math notranslate nohighlight">\(u_s(k|M,z)\)</span>, the galaxy Fourier
+kernel is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[U_g(k|M,z)
+=
+N_c(M)+N_s(M)u_s(k|M,z).\]</div>
+</div>
+<p>For a normalized matter Fourier profile <span class="math notranslate nohighlight">\(u_m(k|M,z)\)</span>,
+the corresponding matter kernel is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[U_m(k|M,z)=M u_m(k|M,z).\]</div>
+</div>
+<p>The one-halo galaxy-matter power spectrum is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gm}^{1\mathrm{h}}(k,z)
+=
+\frac{1}{\bar{n}_g(z)\bar{\rho}_{m,0}}
+\int \mathrm{d}M\,
+n_h(M,z)U_g(k|M,z)U_m(k|M,z).\]</div>
+</div>
+<p>Assuming independent central selection and Poisson satellite
+counts, the galaxy pair kernel is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[U_{gg}(k|M,z)
+=
+2N_c(M)N_s(M)u_s(k|M,z)
++
+N_s^2(M)u_s^2(k|M,z).\]</div>
+</div>
+<p>The corresponding one-halo galaxy-galaxy power spectrum is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gg}^{1\mathrm{h}}(k,z)
+=
+\frac{1}{\bar{n}_g^2(z)}
+\int \mathrm{d}M\,
+n_h(M,z)U_{gg}(k|M,z).\]</div>
+</div>
+<p>The self-pair contribution is excluded from this expression.</p>
+<p>For the standard separable two-halo prescription, define</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[I_g(k,z)
+=
+\frac{1}{\bar{n}_g(z)}
+\int \mathrm{d}M\,
+n_h(M,z)b_h(M,z)U_g(k|M,z),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[I_m(k,z)
+=
+\frac{1}{\bar{\rho}_{m,0}}
+\int \mathrm{d}M\,
+n_h(M,z)b_h(M,z)U_m(k|M,z).\]</div>
+</div>
+<p>The two-halo contributions are then</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gm}^{2\mathrm{h}}(k,z)
+=
+I_g(k,z)I_m(k,z)P_{\rm lin}(k,z),\]</div>
+</div>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gg}^{2\mathrm{h}}(k,z)
+=
+I_g^2(k,z)P_{\rm lin}(k,z).\]</div>
+</div>
+<p>These expressions describe the underlying halo-model
+prescription.
+The numerical mass integration and normalization corrections
+are handled by CCL.</p>
+</section>
+<section id="implementation-and-assumptions">
+<h3>Implementation and assumptions<a class="headerlink" href="#implementation-and-assumptions" title="Link to this heading">¶</a></h3>
+<p>The CLF occupation model uses the following assumptions:</p>
+<ul class="simple">
+<li><p>Central galaxies are located at the halo centre.</p></li>
+<li><p>Central selection and satellite occupation are independent.</p></li>
+<li><p>Satellite counts follow Poisson statistics at fixed halo mass.</p></li>
+<li><p>Satellite spatial profiles follow the native CCL HOD
+prescription.</p></li>
+<li><p>The CLF parameters are redshift independent in the current
+implementation.</p></li>
+<li><p>Halo mass functions, halo bias, concentration relations,
+and matter profiles are supplied through CCL.</p></li>
+</ul>
+<p>The Cacciato CLF parameters are defined using halo masses in
+<span class="math notranslate nohighlight">\(M_\odot/h\)</span>.
+DSF converts the native CCL halo masses to these units before
+evaluating the occupation integrals.</p>
+<p>The CLF occupation prescription does not require a particular
+CCL halo mass definition, but the adopted definition must be
+consistent with the calibration of the CLF parameters.
+The original Cacciato calibration uses halos defined relative
+to 200 times the mean matter density <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../index.html#id5" title="Marcello Cacciato, Frank C. van den Bosch, Surhud More, Houjun Mo, and Xiaohu Yang. Cosmological constraints from a combination of galaxy clustering and lensing – iii. application to sdss data. Monthly Notices of the Royal Astronomical Society, 430(2):767–786, 2013. URL: https://arxiv.org/abs/1207.0503, arXiv:1207.0503, doi:10.1093/mnras/sts525.">CvdBM+13</a>]</span>.</p>
+<p>The implementation reproduces the Cacciato central and satellite
+occupation prescription within the native CCL halo model.
+It does not reproduce all ingredients of the original
+Cacciato power-spectrum calculation, including its specific
+halo-exclusion and scale-dependent halo-bias prescriptions
+described in <span class="bibtex-citation" id="id4">van den Bosch <em>et al.</em> [<a class="reference internal" href="../index.html#id4" title="Frank C. van den Bosch, Surhud More, Marcello Cacciato, Houjun Mo, and Xiaohu Yang. Cosmological constraints from a combination of galaxy clustering and lensing – i. theoretical framework. Monthly Notices of the Royal Astronomical Society, 430(2):725–746, 2013. URL: https://arxiv.org/abs/1206.6890, arXiv:1206.6890, doi:10.1093/mnras/sts006.">vdBMC+13</a>]</span>.</p>
+<p>Both the standard HOD and CLF occupation models provide the same
+physical power-spectrum interface to the subsequent DSF
+data-vector and covariance calculations.</p>
+</section>
+</section>
+<section id="baryonic-effects">
+<h2>Baryonic effects<a class="headerlink" href="#baryonic-effects" title="Link to this heading">¶</a></h2>
+<p>Baryonic processes can redistribute matter within dark matter halos
+and modify their internal density profiles.</p>
+<p>DSF provides a phenomenological concentration-rescaling prescription,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[c_{\rm modified}(M,z)
+=
+f_c\,c_{\rm baseline}(M,z),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(f_c\)</span> is a dimensionless parameter.</p>
+<p>The baseline model is recovered when <span class="math notranslate nohighlight">\(f_c=1\)</span>.
+The modified concentration relation is supplied to the halo profiles
+constructed by DSF.</p>
+<p>This prescription modifies halo structure through concentration
+rescaling and is not a complete hydrodynamical feedback model.</p>
+</section>
+<section id="intrinsic-alignments">
+<h2>Intrinsic alignments<a class="headerlink" href="#intrinsic-alignments" title="Link to this heading">¶</a></h2>
+<p>Intrinsic alignments arise from correlations between galaxy shapes
+and the surrounding matter distribution.</p>
+<p>DSF uses a nonlinear alignment (NLA) prescription for the
+galaxy-intrinsic power spectrum,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gI}(k,z)
+=
+-b_g(z) A_{\rm IA}(z)
+C_1\rho_{\rm crit,0}
+\frac{\Omega_m}{D(z)}
+P_{mm}^{\rm NL}(k,z),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(b_g\)</span> is the effective galaxy bias,
+<span class="math notranslate nohighlight">\(A_{\rm IA}\)</span> is the intrinsic-alignment amplitude,
+<span class="math notranslate nohighlight">\(D(z)\)</span> is the linear growth factor normalized at redshift zero,
+and <span class="math notranslate nohighlight">\(P_{mm}^{\rm NL}\)</span> is the nonlinear matter power spectrum.</p>
+<p>The default normalization is</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[C_1\rho_{\rm crit,0}=0.0134.\]</div>
+</div>
+<p>The effective galaxy bias can be supplied explicitly or calculated
+from the large-scale limit of the halo-model galaxy profile.</p>
+<p>The intrinsic-alignment amplitude can depend on redshift and
+tomographic bin.
+Its contribution to the excess surface density is described in
+<a class="reference internal" href="data_vector.html"><span class="doc"> Data vector</span></a>.</p>
+</section>
+<section id="lens-magnification">
+<h2>Lens magnification<a class="headerlink" href="#lens-magnification" title="Link to this heading">¶</a></h2>
+<p>Gravitational magnification modifies the observed lens population
+through flux magnification and angular-area distortion.</p>
+<p>The magnification contribution is controlled by the lens number-count
+slope <span class="math notranslate nohighlight">\(\alpha_{\rm lens}\)</span>, with the response proportional to</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\alpha_{\rm lens}-1.\]</div>
+</div>
+<p>The contribution vanishes for <span class="math notranslate nohighlight">\(\alpha_{\rm lens}=1\)</span>.</p>
+<p>DSF evaluates the corresponding angular correlations using CCL.
+Their conversion into an excess surface density contribution is
+described in <a class="reference internal" href="data_vector.html"><span class="doc"> Data vector</span></a>.</p>
+</section>
+<section id="power-spectra">
+<h2>Power spectra<a class="headerlink" href="#power-spectra" title="Link to this heading">¶</a></h2>
+<p>The physical model provides the galaxy-matter and galaxy-galaxy
+power spectra,</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{gm}(k,z), \qquad P_{gg}(k,z),\]</div>
+</div>
+<p>and, when intrinsic alignments are enabled, the galaxy-intrinsic
+power spectrum <span class="math notranslate nohighlight">\(P_{gI}(k,z)\)</span>.</p>
+<p>For the gravitational excess surface density projection, DSF
+constructs the density-weighted spectrum</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[P_{\Delta\Sigma}(k,z)
+=
+\bar{\rho}_{m,0}P_{gm}(k,z),\]</div>
+</div>
+<p>where <span class="math notranslate nohighlight">\(\bar{\rho}_{m,0}\)</span> is the present-day mean comoving
+matter density.</p>
+<p>These spectra are represented by native CCL <code class="docutils literal notranslate"><span class="pre">Pk2D</span></code> objects.
+The density-weighted spectrum is used for the excess surface density
+projection, while the galaxy-matter and galaxy-galaxy spectra enter
+the covariance calculation.</p>
+<p>For practical model configuration and parameter variation, see
+<a class="reference internal" href="../examples/modelling.html"><span class="doc"> Physical modelling</span></a>.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="data_vector.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title"> Data vector</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="conventions.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title"> Unit conventions</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, LSST Dark Energy Science Collaboration
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/LSSTDESC/dsf" aria-label="GitHub">
+            <svg stroke="currentColor" fill="currentColor" stroke-width="0"
+                 viewBox="0 0 16 16">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53
+                5.47 7.59.4.07.55-.17.55-.38
+                0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94
+                -.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53
+                .63-.01 1.08.58 1.23.82.72 1.21 1.87.87
+                2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89
+                -3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02
+                .08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1
+                8 3.87c.68 0 1.36.09 2 .26
+                1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12
+                .51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65
+                3.95.29.25.54.73.54 1.48
+                0 1.07-.01 1.93-.01 2.2
+                0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8
+                c0-4.42-3.58-8-8-8z"></path>
+            </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#"> Physical modelling</a><ul>
+<li><a class="reference internal" href="#cosmology">Cosmology</a></li>
+<li><a class="reference internal" href="#halo-model">Halo model</a></li>
+<li><a class="reference internal" href="#halo-occupation-distribution">Halo occupation distribution</a><ul>
+<li><a class="reference internal" href="#redshift-evolution">Redshift evolution</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#conditional-luminosity-function">Conditional luminosity function</a><ul>
+<li><a class="reference internal" href="#central-galaxies">Central galaxies</a></li>
+<li><a class="reference internal" href="#satellite-galaxies">Satellite galaxies</a></li>
+<li><a class="reference internal" href="#magnitude-representation">Magnitude representation</a></li>
+<li><a class="reference internal" href="#occupation-numbers">Occupation numbers</a></li>
+<li><a class="reference internal" href="#galaxy-population-statistics">Galaxy population statistics</a></li>
+<li><a class="reference internal" href="#halo-model-power-spectra">Halo-model power spectra</a></li>
+<li><a class="reference internal" href="#implementation-and-assumptions">Implementation and assumptions</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#baryonic-effects">Baryonic effects</a></li>
+<li><a class="reference internal" href="#intrinsic-alignments">Intrinsic alignments</a></li>
+<li><a class="reference internal" href="#lens-magnification">Lens magnification</a></li>
+<li><a class="reference internal" href="#power-spectra">Power spectra</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script async="async" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    </body>
+</html>

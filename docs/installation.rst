@@ -40,7 +40,7 @@ Alternatively, DSF can be installed through
 
    conda install -c conda-forge lsst-desc-dsf
 
-DSF requires Python 3.10 or newer.
+DSF requires Python 3.11 or newer.
 
 Verify the installation
 ~~~~~~~~~~~~~~~~~~~~~~~

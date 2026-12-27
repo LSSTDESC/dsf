@@ -10,7 +10,7 @@ import numpy as np
 import pyccl as ccl
 import yaml
 from binny.analysis import (
-    make_bin_combo_filter,
+    bin_pairs,
     shape_stats,
 )
 from binny.surveys import build_survey_tomography, survey_population_stats
@@ -53,7 +53,7 @@ class Tomography:
 
         Args:
             lens: Binny survey preset or custom tomography configuration.
-                If None, use the DESI LRG sample.
+                If None, use the DESI DR1 LRG SGC sample.
             source: Binny survey preset or custom tomography configuration.
                 If None, use the LSST Y1 source sample.
             overlap_threshold: Maximum allowed distribution overlap
@@ -64,7 +64,7 @@ class Tomography:
         Raises:
             ValueError: If the overlap threshold is outside [0, 1].
         """
-        self.lens = dict(lens) if lens is not None else {"survey": "desi", "sample": "lrg"}
+        self.lens = dict(lens) if lens is not None else {"survey": "desi", "sample": "lrg_sgc"}
         self.source = (
             dict(source)
             if source is not None
@@ -466,26 +466,14 @@ class Tomography:
         Returns:
             Selected (lens, source) pairs using the original bin indices.
         """
-        filters = [
-            {
-                "name": "overlap_fraction",
-                "threshold": self.overlap_threshold,
-                "compare": "le",
-            }
-        ]
+        where = f"overlap() <= {self.overlap_threshold}"
 
         if self.source_behind_lens:
-            filters.append(
-                {
-                    "name": "score_relation",
-                    "score": "mean",
-                    "relation": "gt",
-                }
-            )
+            where += " and mean_z[1] > mean_z[0]"
 
-        spec = {
-            "topology": {"name": "pairs_cartesian"},
-            "filters": filters,
-        }
-
-        return list(make_bin_combo_filter(lens_result, source_result).select(spec).values())
+        return bin_pairs(
+            lens_result,
+            source_result,
+            topology="cartesian",
+            where=where,
+        )

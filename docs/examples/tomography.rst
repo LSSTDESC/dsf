@@ -60,7 +60,7 @@ distributions are filled.
    tomo = Tomography(
        lens={
            "survey": "desi",
-           "sample": "lrg",
+           "sample": "lrg_sgc",
            "role": "lens",
            "overrides": {
                "bins": {"edges": [0.4, 0.6, 0.8, 1.0]},
@@ -285,7 +285,7 @@ comoving distance rather than redshift.
    tomo = Tomography(
        lens={
            "survey": "desi",
-           "sample": "lrg",
+           "sample": "lrg_sgc",
            "role": "lens",
            "overrides": {
                "bins": {"edges": edges.tolist()},
@@ -313,7 +313,7 @@ Configuration
 For survey presets, the supported entries include:
 
 * ``survey``: Survey name, such as ``"desi"`` or ``"lsst"``.
-* ``sample``: Galaxy sample, such as ``"lrg"``.
+* ``sample``: Galaxy sample, such as ``"lrg_sgc"``.
 * ``year``: Survey observing year.
 * ``role``: Sample role, ``"lens"`` or ``"source"``.
 * ``scenario``: Optional survey scenario.
